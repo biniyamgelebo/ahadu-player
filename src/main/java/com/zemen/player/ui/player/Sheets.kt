@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zemen.player.data.cleanTag
 import com.zemen.player.PlayerViewModel
 import com.zemen.player.data.Chapter
 import com.zemen.player.data.MediaKind
@@ -972,7 +973,7 @@ fun QueueSheet(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        track.artist ?: track.album ?: track.folder ?: "",
+                                        track.artist.cleanTag() ?: track.album.cleanTag() ?: track.folder ?: "",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.onSurfaceVariant,
                                         maxLines = 1,

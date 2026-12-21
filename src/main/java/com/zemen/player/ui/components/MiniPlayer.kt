@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.zemen.player.data.cleanTag
 import com.zemen.player.ui.PlayerUiState
 
 @Composable
@@ -88,7 +89,7 @@ fun MiniPlayer(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = state.artist ?: state.album ?: "Now playing",
+                        text = state.artist.cleanTag() ?: state.album.cleanTag() ?: "Now playing",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

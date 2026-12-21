@@ -1,5 +1,9 @@
 package com.zemen.player.ui.player
 
+import com.zemen.player.data.cleanTag
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -7,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,6 +38,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -123,19 +130,52 @@ fun AudioStage(
             )
         }
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(22.dp))
+        val statusLabel = when {
+            state.isLoading -> "Loading"
+            state.isPlaying -> "Playing"
+            else -> "Paused"
+        }
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = colors.surface.copy(alpha = 0.9f),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (state.isPlaying) colors.primary
+                            else colors.onSurfaceVariant.copy(alpha = 0.55f)
+                        )
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    statusLabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                    color = if (state.isPlaying) colors.primary else colors.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Text(
             text = state.title ?: "Nothing playing",
             style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val subtitle = listOfNotNull(state.artist, state.album)
-            .map { it.trim() }
-            .firstOrNull { it.isNotEmpty() && !it.equals("<unknown>", true) && !it.equals("unknown artist", true) }
+        val subtitle = state.artist.cleanTag() ?: state.album.cleanTag()
         if (subtitle != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.titleSmall,
@@ -146,7 +186,7 @@ fun AudioStage(
             )
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         if (state.isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
@@ -159,9 +199,9 @@ fun AudioStage(
             playing = state.isPlaying,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(42.dp),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         PlayerSeekBar(
             positionMs = state.positionMs,
@@ -186,30 +226,30 @@ fun AudioStage(
             )
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CaptionedControl(label = "Shuffle") {
-                IconButton(onClick = viewModel::toggleShuffle) {
-                                Icon(
-                                    Icons.Rounded.Shuffle,
-                                    contentDescription = if (state.shuffle) "Shuffle on" else "Shuffle off",
-                                    tint = if (state.shuffle) colors.primary else colors.onSurfaceVariant,
-                                )
-                            }
-            }
-            CaptionedControl(label = "Previous") {
-                IconButton(onClick = viewModel::previous) {
-                                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
-                            }
+            TonalControl(
+                icon = Icons.Rounded.Shuffle,
+                label = if (state.shuffle) "Shuffle on" else "Shuffle off",
+                active = state.shuffle,
+                onClick = viewModel::toggleShuffle,
+            )
+            IconButton(onClick = viewModel::previous, modifier = Modifier.size(56.dp)) {
+                Icon(
+                    Icons.Rounded.SkipPrevious,
+                    contentDescription = "Previous",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(36.dp),
+                )
             }
             Box(
                 modifier = Modifier
-                    .size(72.dp)
-                    .shadow(14.dp, CircleShape)
+                    .size(76.dp)
+                    .shadow(16.dp, CircleShape)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(colors.primary, colors.secondary)))
                     .clickable(
@@ -222,65 +262,55 @@ fun AudioStage(
                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(40.dp),
                 )
             }
-            CaptionedControl(label = "Next") {
-                IconButton(onClick = viewModel::next) {
-                                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
-                            }
+            IconButton(onClick = viewModel::next, modifier = Modifier.size(56.dp)) {
+                Icon(
+                    Icons.Rounded.SkipNext,
+                    contentDescription = "Next",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(36.dp),
+                )
             }
-            CaptionedControl(label = "Repeat") {
-                IconButton(onClick = viewModel::cycleRepeat) {
-                                Icon(
-                                    imageVector = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                                    contentDescription = when (state.repeatMode) {
-                                        Player.REPEAT_MODE_ONE -> "Repeat one"
-                                        Player.REPEAT_MODE_ALL -> "Repeat all"
-                                        else -> "Repeat off"
-                                    },
-                                    tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.primary else colors.onSurfaceVariant,
-                                )
-                            }
-            }
+            TonalControl(
+                icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                label = when (state.repeatMode) {
+                    Player.REPEAT_MODE_ONE -> "Repeat one"
+                    Player.REPEAT_MODE_ALL -> "Repeat all"
+                    else -> "Repeat off"
+                },
+                active = state.repeatMode != Player.REPEAT_MODE_OFF,
+                onClick = viewModel::cycleRepeat,
+            )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(18.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val chipColors = AssistChipDefaults.assistChipColors(
-                containerColor = colors.surface.copy(alpha = 0.75f),
-                labelColor = colors.onSurface,
-                leadingIconContentColor = colors.primary,
-            )
-            val chipBorder = AssistChipDefaults.assistChipBorder(
-                enabled = true,
-                borderColor = colors.outline.copy(alpha = 0.25f),
-            )
-            AssistChip(
+            PillButton(
+                label = formatSpeed(state.speed),
+                icon = Icons.Rounded.Speed,
                 onClick = onSpeed,
-                label = { Text(formatSpeed(state.speed)) },
-                colors = chipColors,
-                border = chipBorder,
+                modifier = Modifier.weight(1f),
             )
-            AssistChip(
+            Spacer(Modifier.width(12.dp))
+            PillButton(
+                label = "Playlist",
+                icon = Icons.AutoMirrored.Rounded.QueueMusic,
                 onClick = onQueue,
-                label = { Text("Playlist") },
-                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
-                colors = chipColors,
-                border = chipBorder,
+                modifier = Modifier.weight(1f),
             )
         }
 
         if (queue.upNext.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = colors.surface,
-                tonalElevation = 1.dp,
+                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.12f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -292,7 +322,7 @@ fun AudioStage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(onClickLabel = "Play ${track.title}") { viewModel.playQueueItem(index) }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Artwork(
@@ -311,7 +341,7 @@ fun AudioStage(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                track.artist ?: track.album ?: "",
+                                track.artist.cleanTag() ?: track.album.cleanTag() ?: "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 1,
@@ -327,15 +357,56 @@ fun AudioStage(
     }
 }
 
-/** An icon button with a caption underneath, so each control is easy to learn. */
+/** A compact tonal button used for secondary transport controls. */
 @Composable
-private fun CaptionedControl(label: String, content: @Composable () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        content()
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun TonalControl(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    FilledIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(46.dp),
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = if (active) {
+                colors.primary.copy(alpha = 0.16f)
+            } else {
+                colors.surfaceVariant.copy(alpha = 0.55f)
+            },
+            contentColor = if (active) colors.primary else colors.onSurfaceVariant,
+        ),
+    ) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** A wide pill button for the secondary actions under the transport. */
+@Composable
+private fun PillButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
+        modifier = modifier.height(46.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        }
     }
 }

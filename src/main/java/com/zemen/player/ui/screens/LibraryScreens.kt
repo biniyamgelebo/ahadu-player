@@ -103,6 +103,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zemen.player.PlayerViewModel
 import com.zemen.player.data.MediaKind
 import com.zemen.player.data.MediaTrack
+import com.zemen.player.data.cleanTag
 import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.components.Artwork
 import com.zemen.player.ui.components.PillChip
@@ -836,7 +837,7 @@ private fun MusicRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    listOfNotNull(track.artist, track.album).joinToString(" · ").ifBlank { track.folder ?: "" },
+                    listOfNotNull(track.artist.cleanTag(), track.album.cleanTag()).joinToString(" · ").ifBlank { track.folder ?: "" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -979,7 +980,7 @@ private fun TrackInfoDialog(track: MediaTrack?, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 InfoLine("Title", track.title)
-                track.artist?.let { InfoLine("Artist", it) }
+                track.artist.cleanTag()?.let { InfoLine("Artist", it) }
                 track.album?.let { InfoLine("Album", it) }
                 track.folder?.let { InfoLine("Folder", it) }
                 InfoLine("Type", track.mimeType ?: "Unknown")

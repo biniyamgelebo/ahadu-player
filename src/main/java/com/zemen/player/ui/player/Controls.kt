@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import com.zemen.player.data.cleanTag
 import com.zemen.player.PlayerViewModel
 import com.zemen.player.data.Chapter
 import com.zemen.player.ui.PlayerUiState
@@ -124,7 +125,7 @@ fun VideoControls(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = state.artist ?: state.album ?: "",
+                    text = state.artist.cleanTag() ?: state.album.cleanTag() ?: "",
                     style = MaterialTheme.typography.bodySmall,
                     color = ControlTint.copy(alpha = 0.7f),
                     maxLines = 1,

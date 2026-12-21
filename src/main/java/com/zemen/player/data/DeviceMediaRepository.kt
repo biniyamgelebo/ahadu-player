@@ -118,8 +118,8 @@ class DeviceMediaRepository(private val context: Context) {
                         title = cursor.getString(titleColumn)
                             ?: cursor.getString(nameColumn)?.substringBeforeLast('.')
                             ?: "Audio",
-                        artist = cursor.getString(artistColumn),
-                        album = cursor.getString(albumColumn),
+                        artist = cursor.getString(artistColumn).cleanTag(),
+                        album = cursor.getString(albumColumn).cleanTag(),
                         artworkUri = ContentUris
                             .withAppendedId(ALBUM_ART_URI, albumId)
                             .toString()

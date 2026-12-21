@@ -59,3 +59,12 @@ data class MediaTrack(
     val drm: DrmSpec? = null,
     val chapters: List<Chapter> = emptyList(),
 )
+
+/** MediaStore reports missing tags as "<unknown>"; treat those as absent. */
+fun String?.cleanTag(): String? = this?.trim()?.takeIf {
+    it.isNotEmpty() &&
+        !it.equals("<unknown>", ignoreCase = true) &&
+        !it.equals("unknown", ignoreCase = true) &&
+        !it.equals("unknown artist", ignoreCase = true) &&
+        !it.equals("unknown album", ignoreCase = true)
+}

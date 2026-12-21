@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import com.zemen.player.data.cleanTag
 import com.zemen.player.PlayerViewModel
 import com.zemen.player.data.MediaKind
 import com.zemen.player.data.MediaTrack
@@ -199,7 +200,7 @@ fun QueueScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                current.artist ?: current.album ?: current.folder ?: "",
+                                current.artist.cleanTag() ?: current.album.cleanTag() ?: current.folder ?: "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.82f),
                                 maxLines = 1,
