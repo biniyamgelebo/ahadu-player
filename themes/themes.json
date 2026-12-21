@@ -1,0 +1,12 @@
+{
+  "themes": [
+    { "id": "sunset",   "name": "Sunset",      "author": "Ahadu", "primary": "#FF6B6B", "secondary": "#FFD93D" },
+    { "id": "ocean",    "name": "Deep Ocean",  "author": "Ahadu", "primary": "#2563EB", "secondary": "#06B6D4" },
+    { "id": "forest",   "name": "Forest",      "author": "Ahadu", "primary": "#16A34A", "secondary": "#84CC16" },
+    { "id": "midnight", "name": "Midnight",    "author": "Ahadu", "primary": "#6366F1", "secondary": "#8B5CF6" },
+    { "id": "candy",    "name": "Candy",       "author": "Ahadu", "primary": "#EC4899", "secondary": "#A855F7" },
+    { "id": "ember",    "name": "Ember",       "author": "Ahadu", "primary": "#F97316", "secondary": "#EF4444" },
+    { "id": "mint",     "name": "Mint",        "author": "Ahadu", "primary": "#10B981", "secondary": "#22D3EE" },
+    { "id": "gold",     "name": "Royal Gold",  "author": "Ahadu", "primary": "#EAB308", "secondary": "#F59E0B" }
+  ]
+}
