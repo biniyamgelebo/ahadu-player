@@ -574,29 +574,44 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         player.seekTo(0)
     }
 
+    private fun trackForUri(uri: Uri): MediaTrack {
+        val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Local media"
+        val mimeType = runCatching { app.contentResolver.getType(uri) }.getOrNull()
+            ?: uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+        val kind = when {
+            mimeType?.startsWith("video/") == true -> MediaKind.Video
+            mimeType?.startsWith("audio/") == true -> MediaKind.Audio
+            else -> null
+        }
+        return MediaTrack(
+            id = uri.toString(),
+            uri = uri.toString(),
+            title = name.substringBeforeLast('.').ifBlank { name },
+            mimeType = mimeType,
+            kind = kind,
+        )
+    }
+
     fun addLocalFile(uri: Uri) {
         viewModelScope.launch {
-            val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Local media"
-            val mimeType = runCatching { app.contentResolver.getType(uri) }.getOrNull()
-                ?: uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
-            val kind = when {
-                mimeType?.startsWith("video/") == true -> MediaKind.Video
-                mimeType?.startsWith("audio/") == true -> MediaKind.Audio
-                else -> null
-            }
-            val track = MediaTrack(
-                id = uri.toString(),
-                uri = uri.toString(),
-                title = name.substringBeforeLast('.').ifBlank { name },
-                mimeType = mimeType,
-                kind = kind,
-            )
+            val track = trackForUri(uri)
             prefs.addLocalTrack(track)
             // The intent can arrive before the media service has connected.
             _controller.filterNotNull().first()
             playNow(track)
+        }
+    }
+
+    fun importLocalFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            uris.forEach { prefs.addLocalTrack(trackForUri(it)) }
+            _messages.tryEmit(
+                if (uris.size == 1) "Added 1 file to the library"
+                else "Added ${uris.size} files to the library"
+            )
         }
     }
 

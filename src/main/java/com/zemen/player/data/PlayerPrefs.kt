@@ -27,7 +27,10 @@ data class SavedQueue(
 
 enum class ThemeMode { System, Light, Dark }
 
-enum class Accent(val label: String) { Violet("Violet"), Teal("Teal"), Amber("Amber"), Rose("Rose") }
+enum class Accent(val label: String) {
+    Violet("Violet"), Teal("Teal"), Amber("Amber"), Rose("Rose"),
+    Ocean("Ocean"), Lime("Lime"),
+}
 
 enum class CaptionTextColor { White, Yellow, Cyan }
 

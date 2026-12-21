@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -146,15 +147,28 @@ fun VideoLibraryScreen(
     val history by viewModel.history.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
+    val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        viewModel.importLocalFiles(uris)
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(MediaSort.Date) }
 
     val recent = remember(history, privateIds) { history.filter { it.kind == MediaKind.Video && it.id !in privateIds }.take(8) }
 
-    val folders = remember(device.videos) { device.videos.mapNotNull { it.folder }.distinct().sorted() }
-    val visible = remember(device.videos, privateIds, query, folder, sort) {
-        device.videos
+    val videos = remember(device.videos, localTracks) {
+        (device.videos + localTracks.filter { it.kind != MediaKind.Audio }).distinctBy { it.id }
+    }
+    val folders = remember(videos) { videos.mapNotNull { it.folder }.distinct().sorted() }
+    val visible = remember(videos, privateIds, query, folder, sort) {
+        videos
             .filterNot { it.id in privateIds }
             .filter { folder == null || it.folder == folder }
             .filter { it.matches(query) }
@@ -169,7 +183,7 @@ fun VideoLibraryScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Wordmark(subtitle = "${device.videos.size} videos · fully offline")
+            Wordmark(subtitle = "${videos.size} videos · fully offline")
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -182,6 +196,9 @@ fun VideoLibraryScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 SortMenu(sort = sort, onSort = { sort = it })
+                IconButton(onClick = { importFiles.launch(arrayOf("video/*", "audio/*")) }) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add media files")
+                }
             }
         }
 
@@ -488,15 +505,28 @@ fun MusicLibraryScreen(
     val history by viewModel.history.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
+    val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        viewModel.importLocalFiles(uris)
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(MediaSort.Name) }
 
     val recent = remember(history, privateIds) { history.filter { it.kind != MediaKind.Video && it.id !in privateIds }.take(8) }
 
-    val folders = remember(device.audio) { device.audio.mapNotNull { it.folder }.distinct().sorted() }
-    val visible = remember(device.audio, privateIds, query, folder, sort) {
-        device.audio
+    val songs = remember(device.audio, localTracks) {
+        (device.audio + localTracks.filter { it.kind != MediaKind.Video }).distinctBy { it.id }
+    }
+    val folders = remember(songs) { songs.mapNotNull { it.folder }.distinct().sorted() }
+    val visible = remember(songs, privateIds, query, folder, sort) {
+        songs
             .filterNot { it.id in privateIds }
             .filter { folder == null || it.folder == folder }
             .filter { it.matches(query) }
@@ -515,7 +545,7 @@ fun MusicLibraryScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Wordmark(subtitle = "${device.audio.size} songs · fully offline")
+            Wordmark(subtitle = "${songs.size} songs · fully offline")
         }
 
         item {
@@ -528,6 +558,9 @@ fun MusicLibraryScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 SortMenu(sort = sort, onSort = { sort = it })
+                IconButton(onClick = { importFiles.launch(arrayOf("video/*", "audio/*")) }) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add media files")
+                }
             }
         }
 

@@ -33,6 +33,8 @@ fun accentColors(accent: Accent): Pair<Color, Color> = when (accent) {
     Accent.Teal -> Color(0xFF14B8A6) to Color(0xFF38BDF8)
     Accent.Amber -> Color(0xFFF59E0B) to Color(0xFFF97316)
     Accent.Rose -> Color(0xFFF43F5E) to Color(0xFFFB7185)
+    Accent.Ocean -> Color(0xFF3B82F6) to Color(0xFF06B6D4)
+    Accent.Lime -> Color(0xFF84CC16) to Color(0xFF22C55E)
 }
 
 private fun darkScheme(primary: Color, secondary: Color) = darkColorScheme(
