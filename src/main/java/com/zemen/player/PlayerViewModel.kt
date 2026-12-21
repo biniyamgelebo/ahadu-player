@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -93,6 +94,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _lastClearedQueue = MutableStateFlow<SavedQueue?>(null)
     val lastClearedQueue: StateFlow<SavedQueue?> = _lastClearedQueue.asStateFlow()
+
+    // Undo/redo history for playlist edits (remove, reorder, clear).
+    private val _undoStack = MutableStateFlow<List<SavedQueue>>(emptyList())
+    private val _redoStack = MutableStateFlow<List<SavedQueue>>(emptyList())
+    val undoDepth: StateFlow<Int> =
+        _undoStack.map { it.size }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val redoDepth: StateFlow<Int> =
+        _redoStack.map { it.size }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     fun setPlayerVisible(visible: Boolean) {
         _playerVisible.value = visible
@@ -234,6 +243,52 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    private fun snapshotQueue(player: Player): SavedQueue? {
+        if (player.mediaItemCount == 0) return null
+        return SavedQueue(
+            items = (0 until player.mediaItemCount)
+                .mapNotNull { player.getMediaItemAt(it).toTrackOrNull() },
+            index = player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount - 1),
+            positionMs = player.currentPosition.coerceAtLeast(0),
+        )
+    }
+
+    private fun recordQueueChange(player: Player) {
+        val snapshot = snapshotQueue(player) ?: return
+        _undoStack.update { (it + snapshot).takeLast(MAX_QUEUE_HISTORY) }
+        _redoStack.value = emptyList()
+    }
+
+    private fun applyQueueSnapshot(player: MediaController, snapshot: SavedQueue) {
+        if (snapshot.items.isEmpty()) {
+            player.clearMediaItems()
+            player.stop()
+            updateQueue(player)
+            return
+        }
+        val items = snapshot.items.map { it.toMediaItem() }
+        player.setMediaItems(items, snapshot.index.coerceIn(0, items.lastIndex), snapshot.positionMs)
+        player.prepare()
+        updateQueue(player)
+    }
+
+    fun undoQueue() = withController { player ->
+        val snapshot = _undoStack.value.lastOrNull() ?: return@withController
+        _undoStack.update { it.dropLast(1) }
+        snapshotQueue(player)?.let { current -> _redoStack.update { it + current } }
+        _lastClearedQueue.value = null
+        applyQueueSnapshot(player, snapshot)
+        _messages.tryEmit("Change undone")
+    }
+
+    fun redoQueue() = withController { player ->
+        val snapshot = _redoStack.value.lastOrNull() ?: return@withController
+        _redoStack.update { it.dropLast(1) }
+        snapshotQueue(player)?.let { current -> _undoStack.update { it + current } }
+        applyQueueSnapshot(player, snapshot)
+        _messages.tryEmit("Change redone")
+    }
+
     private fun restoreQueueIfNeeded(player: MediaController) {
         if (player.mediaItemCount > 0) return
         viewModelScope.launch {
@@ -296,10 +351,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
         }
+        _messages.tryEmit(
+            when (player.repeatMode) {
+                Player.REPEAT_MODE_ONE -> "Repeat one"
+                Player.REPEAT_MODE_ALL -> "Repeat all"
+                else -> "Repeat off"
+            }
+        )
     }
 
     fun toggleShuffle() = withController { player ->
         player.shuffleModeEnabled = !player.shuffleModeEnabled
+        _messages.tryEmit(if (player.shuffleModeEnabled) "Shuffle on" else "Shuffle off")
     }
 
     fun adjustVolume(direction: Int) {
@@ -457,21 +520,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun removeQueueItem(index: Int) = withController { player ->
         if (index !in 0 until player.mediaItemCount) return@withController
+        recordQueueChange(player)
+        val title = player.getMediaItemAt(index).toTrackOrNull()?.title
         player.removeMediaItem(index)
         if (player.mediaItemCount == 0) player.stop()
         updateQueue(player)
+        _messages.tryEmit(title?.let { "Removed $it from playlist" } ?: "Removed from playlist")
     }
 
     fun moveQueueItem(from: Int, to: Int) = withController { player ->
         if (from !in 0 until player.mediaItemCount || to !in 0 until player.mediaItemCount) {
             return@withController
         }
+        recordQueueChange(player)
         player.moveMediaItem(from, to)
         updateQueue(player)
+        _messages.tryEmit("Playlist reordered")
     }
 
     fun clearQueue() = withController { player ->
         if (player.mediaItemCount == 0) return@withController
+        recordQueueChange(player)
         _lastClearedQueue.value = SavedQueue(
             items = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).toTrackOrNull() },
             index = player.currentMediaItemIndex,
@@ -482,17 +551,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         updateQueue(player)
     }
 
-    fun undoClearQueue() {
-        val saved = _lastClearedQueue.value ?: return
-        _lastClearedQueue.value = null
-        withController { player ->
-            if (saved.items.isEmpty()) return@withController
-            val items = saved.items.map { it.toMediaItem() }
-            player.setMediaItems(items, saved.index.coerceIn(0, items.lastIndex), saved.positionMs)
-            player.prepare()
-            updateQueue(player)
-        }
-    }
+    fun undoClearQueue() = undoQueue()
 
     fun restart() = withController { player ->
         player.seekTo(0)
@@ -544,6 +603,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         sleepTimerJob?.cancel()
         sleepTimerJob = null
         _uiState.update { it.copy(sleepTimerMinutes = minutes) }
+        _messages.tryEmit(if (minutes == null) "Sleep timer off" else "Sleep timer: $minutes min")
         if (minutes == null) return
         sleepTimerJob = viewModelScope.launch {
             delay(minutes * 60_000L)
@@ -588,8 +648,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---- settings ----
 
-    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
-    fun setAccent(accent: Accent) = viewModelScope.launch { prefs.setAccent(accent) }
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
+        prefs.setThemeMode(mode)
+        _messages.tryEmit("Theme: ${mode.name.lowercase().replaceFirstChar { it.uppercase() }}")
+    }
+    fun setAccent(accent: Accent) = viewModelScope.launch {
+        prefs.setAccent(accent)
+        _messages.tryEmit("Accent: ${accent.name}")
+    }
     fun setResumeEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setResumeEnabled(enabled) }
     fun setAutoplayNext(enabled: Boolean) = viewModelScope.launch { prefs.setAutoplayNext(enabled) }
     fun setCaptionScale(scale: Float) = viewModelScope.launch { prefs.setCaptionScale(scale) }
@@ -621,6 +687,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     companion object {
+        private const val MAX_QUEUE_HISTORY = 20
         val SPEED_PRESETS = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
     }
 }

@@ -1,6 +1,8 @@
 package com.zemen.player.ui.screens
 
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,6 +75,8 @@ fun QueueScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lastCleared by viewModel.lastClearedQueue.collectAsStateWithLifecycle()
+    val undoDepth by viewModel.undoDepth.collectAsStateWithLifecycle()
+    val redoDepth by viewModel.redoDepth.collectAsStateWithLifecycle()
 
     val repeatLabel = when (state.repeatMode) {
         Player.REPEAT_MODE_ONE -> "Repeat one"
@@ -92,6 +96,28 @@ fun QueueScreen(
                     "${queue.items.size} items · saved for next time",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = viewModel::undoQueue, enabled = undoDepth > 0) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.Undo,
+                    contentDescription = "Undo playlist change",
+                    tint = if (undoDepth > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    },
+                )
+            }
+            IconButton(onClick = viewModel::redoQueue, enabled = redoDepth > 0) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.Redo,
+                    contentDescription = "Redo playlist change",
+                    tint = if (redoDepth > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    },
                 )
             }
         }
