@@ -608,9 +608,9 @@ fun Wordmark(subtitle: String? = null, modifier: Modifier = Modifier) {
             )
             Box(
                 Modifier
-                    .padding(start = 5.dp, top = 8.dp)
-                    .size(10.dp)
-                    .clip(RoundedCornerShape(50))
+                    .padding(start = 8.dp, top = 4.dp)
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(
@@ -618,8 +618,16 @@ fun Wordmark(subtitle: String? = null, modifier: Modifier = Modifier) {
                                 MaterialTheme.colorScheme.secondary,
                             )
                         )
-                    )
-            )
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         subtitle?.let {
             Text(
