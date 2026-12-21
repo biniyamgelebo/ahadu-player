@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -506,6 +508,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Local media"
             val mimeType = runCatching { app.contentResolver.getType(uri) }.getOrNull()
+                ?: uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
             val kind = when {
                 mimeType?.startsWith("video/") == true -> MediaKind.Video
                 mimeType?.startsWith("audio/") == true -> MediaKind.Audio
@@ -519,6 +524,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 kind = kind,
             )
             prefs.addLocalTrack(track)
+            // The intent can arrive before the media service has connected.
+            _controller.filterNotNull().first()
             playNow(track)
         }
     }
@@ -595,9 +602,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---- helpers ----
 
-    private fun queryDisplayName(uri: Uri): String? = app.contentResolver
-        .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        app.contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    }.getOrNull()
 
     private inline fun withController(block: (MediaController) -> Unit) {
         connectedController?.takeIf { it.isConnected }?.let(block)
@@ -608,6 +617,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         connectedController = null
         _controller.value = null
         MediaController.releaseFuture(controllerFuture)
+        super.onCleared()
     }
 
     companion object {
