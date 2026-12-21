@@ -652,6 +652,28 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Plays an https media link without saving it to the library. */
+    fun openStream(url: String) {
+        val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return
+        if (uri.scheme != "https") {
+            _messages.tryEmit("Use an https link")
+            return
+        }
+        val track = MediaTrack(
+            id = uri.toString(),
+            uri = uri.toString(),
+            title = uri.lastPathSegment
+                ?.substringBefore('?')
+                ?.substringBeforeLast('.')
+                ?.ifBlank { "Stream" }
+                ?: "Stream",
+        )
+        viewModelScope.launch {
+            _controller.filterNotNull().first()
+            playNow(track)
+        }
+    }
+
     fun importLocalFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {

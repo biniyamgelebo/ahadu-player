@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -159,6 +160,7 @@ fun VideoLibraryScreen(
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var linkDialog by remember { mutableStateOf(false) }
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             runCatching {
@@ -189,6 +191,15 @@ fun VideoLibraryScreen(
     }
 
     TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
+    if (linkDialog) {
+        OpenLinkDialog(
+            onDismiss = { linkDialog = false },
+            onOpen = { url ->
+                linkDialog = false
+                viewModel.openStream(url)
+            },
+        )
+    }
     TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
     TrackInfoDialog(pendingInfo) { pendingInfo = null }
 
@@ -213,9 +224,10 @@ fun VideoLibraryScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 SortMenu(sort = sort, onSort = { sort = it })
-                IconButton(onClick = { importFiles.launch(arrayOf("video/*", "audio/*")) }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add media files")
-                }
+                AddMediaButton(
+                    onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
+                    onOpenLink = { linkDialog = true },
+                )
             }
         }
 
@@ -570,6 +582,7 @@ fun MusicLibraryScreen(
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var linkDialog by remember { mutableStateOf(false) }
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             runCatching {
@@ -606,6 +619,15 @@ fun MusicLibraryScreen(
     }
 
     TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
+    if (linkDialog) {
+        OpenLinkDialog(
+            onDismiss = { linkDialog = false },
+            onOpen = { url ->
+                linkDialog = false
+                viewModel.openStream(url)
+            },
+        )
+    }
     TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
     TrackInfoDialog(pendingInfo) { pendingInfo = null }
 
@@ -628,9 +650,10 @@ fun MusicLibraryScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 SortMenu(sort = sort, onSort = { sort = it })
-                IconButton(onClick = { importFiles.launch(arrayOf("video/*", "audio/*")) }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add media files")
-                }
+                AddMediaButton(
+                    onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
+                    onOpenLink = { linkDialog = true },
+                )
             }
         }
 
@@ -863,6 +886,63 @@ private fun MusicRow(
 }
 
 // ---------------- shared ----------------
+
+@Composable
+private fun AddMediaButton(onAddFiles: () -> Unit, onOpenLink: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Rounded.Add, contentDescription = "Add media")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Add files") },
+                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                onClick = { open = false; onAddFiles() },
+            )
+            DropdownMenuItem(
+                text = { Text("Open link") },
+                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                onClick = { open = false; onOpenLink() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpenLinkDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
+    var url by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Open link") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("Media link") },
+                    placeholder = { Text("https://example.com/video.mp4") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Streams audio or video over the internet. Use an https link.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (url.isNotBlank()) onOpen(url.trim()) },
+                enabled = url.isNotBlank(),
+            ) { Text("Play") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
 
 @Composable
 private fun TrackInfoDialog(track: MediaTrack?, onDismiss: () -> Unit) {

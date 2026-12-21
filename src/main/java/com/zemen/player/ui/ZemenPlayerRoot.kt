@@ -73,7 +73,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     More("More", Icons.Outlined.Apps),
 }
 
-private enum class Overlay { Settings, Equalizer, Private, ThemeStore, Privacy, Terms }
+private enum class Overlay { Settings, Appearance, Equalizer, Private, ThemeStore, Privacy, Terms }
 
 @Composable
 fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
@@ -121,6 +121,13 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
         AppBackground {
             Box(Modifier.fillMaxSize()) {
             when (route) {
+                Overlay.Appearance -> SettingsScreen(
+                    viewModel = viewModel,
+                    modifier = Modifier.fillMaxSize(),
+                    onBack = { overlay = null },
+                    appearanceOnly = true,
+                    onOpenThemeStore = { overlay = Overlay.ThemeStore },
+                )
                 Overlay.Settings -> SettingsScreen(
                     viewModel = viewModel,
                     modifier = Modifier.fillMaxSize(),
@@ -212,6 +219,7 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                     Tab.More -> MoreScreen(
                         viewModel = viewModel,
                         onOpenSettings = { overlay = Overlay.Settings },
+                        onOpenAppearance = { overlay = Overlay.Appearance },
                         onOpenEqualizer = { overlay = Overlay.Equalizer },
                         onOpenPrivate = { overlay = Overlay.Private },
                         modifier = Modifier.padding(padding),

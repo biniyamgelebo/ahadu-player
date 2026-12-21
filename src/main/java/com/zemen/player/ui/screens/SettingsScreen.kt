@@ -106,6 +106,7 @@ fun SettingsScreen(
     viewModel: PlayerViewModel,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    appearanceOnly: Boolean = false,
     onOpenThemeStore: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     onOpenTerms: () -> Unit = {},
@@ -217,6 +218,8 @@ fun SettingsScreen(
                 onClick = onOpenThemeStore,
             )
         }
+
+        if (appearanceOnly) return@Column
 
         // ---------- Playback ----------
         SettingsCard("Playback", Icons.Rounded.PlayCircle) {
@@ -344,102 +347,6 @@ fun SettingsScreen(
                 value = settings.captionBackground.friendlyLabel,
                 onClick = { dialog = SettingsDialog.Background },
             )
-        }
-
-        // ---------- Playback stats ----------
-        SettingsCard("Playback stats", Icons.Rounded.Insights) {
-            val metrics = listOf(
-                "Plays" to counters.plays,
-                "Loading pauses" to counters.rebuffers,
-                "Errors" to counters.errors,
-                "Skipped frames" to counters.droppedFrames,
-                "Seeks" to counters.seeks,
-                "Quality changes" to counters.bitrateSwitches,
-            )
-            Column(
-                Modifier.padding(top = 12.dp, bottom = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                metrics.chunked(2).forEach { rowItems ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rowItems.forEach { (label, value) ->
-                            Metric(label, value, Modifier.weight(1f))
-                        }
-                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-            RowDivider()
-            SettingRow(
-                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-                title = if (showEvents) "Hide recent activity" else "Show recent activity",
-                onClick = { showEvents = !showEvents },
-            )
-            if (showEvents) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.surfaceVariant.copy(alpha = 0.55f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (events.isEmpty()) {
-                        Text(
-                            "No activity recorded yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                    events.forEach { event ->
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(
-                                event.event.friendlyEvent,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.width(84.dp),
-                            )
-                            Text(
-                                event.detail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-            RowDivider()
-            SettingRow(
-                icon = Icons.Rounded.Refresh,
-                title = "Reset stats",
-                onClick = { confirm = SettingsConfirm.ResetStats },
-            )
-        }
-
-        // ---------- Supported media ----------
-        SettingsCard("Supported media", Icons.Rounded.Movie) {
-            Column(Modifier.padding(top = 6.dp)) {
-                FormatRow("Videos", "MP4, MOV, WebM, MKV, TS and more")
-                RowDivider()
-                FormatRow("Music", "MP3, M4A, OGG, Opus, FLAC, WAV, ALAC and more")
-                RowDivider()
-                FormatRow("Subtitles", "VTT, SRT, TTML, ASS/SSA")
-            }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colors.surfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            ) {
-                Text(
-                    "Some files need a decoder your phone may not have. If a file can't play, you'll see a clear message with Retry and Skip.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-            }
         }
 
         // ---------- About ----------

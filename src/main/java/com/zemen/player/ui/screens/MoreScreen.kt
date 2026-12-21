@@ -69,6 +69,7 @@ import com.zemen.player.playback.PlaybackCounters
 fun MoreScreen(
     viewModel: PlayerViewModel,
     onOpenSettings: () -> Unit,
+    onOpenAppearance: () -> Unit = {},
     onOpenEqualizer: () -> Unit,
     onOpenPrivate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -98,7 +99,7 @@ fun MoreScreen(
                 icon = Icons.Rounded.Palette,
                 colors = listOf(Color(0xFF34D399), Color(0xFF0EA5A5)),
                 modifier = Modifier.weight(1f),
-                onClick = onOpenSettings,
+                onClick = onOpenAppearance,
             )
             FeatureCard(
                 title = "Equalizer",
@@ -144,58 +145,6 @@ fun MoreScreen(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
-        Surface(
-            onClick = { showAbout = true },
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.secondary,
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "BG",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Designed & developed by Biniyam Gelebo",
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Text(
-                        "biniamgelebo@gmail.com",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(
-                    Icons.Rounded.Email,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
         Spacer(Modifier.height(24.dp))
     }
 
