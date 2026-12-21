@@ -1,0 +1,803 @@
+package com.zemen.player.ui.screens
+
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FormatColorText
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zemen.player.BuildConfig
+import com.zemen.player.PlayerViewModel
+import com.zemen.player.data.Accent
+import com.zemen.player.data.CaptionBackground
+import com.zemen.player.data.CaptionTextColor
+import com.zemen.player.data.ThemeMode
+import com.zemen.player.playback.PlaybackAnalytics
+import com.zemen.player.ui.theme.accentColors
+import com.zemen.player.util.formatSpeed
+import kotlin.math.roundToInt
+
+private enum class SettingsDialog { Theme, Speed, TextColor, Background }
+
+@Composable
+fun SettingsScreen(
+    viewModel: PlayerViewModel,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val counters by PlaybackAnalytics.counters.collectAsStateWithLifecycle()
+    val events by PlaybackAnalytics.events.collectAsStateWithLifecycle()
+    var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    var showEvents by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+    ) {
+        if (onBack != null) {
+            SubScreenHeader("Settings", onBack, subtitle = "Personalize your player")
+        } else {
+            Spacer(Modifier.height(1.dp).statusBarsPadding())
+            Text("Settings", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "Personalize your player",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+
+        // ---------- Appearance ----------
+        SettingsCard("Appearance", Icons.Rounded.Palette) {
+            SettingRow(
+                icon = Icons.Rounded.DarkMode,
+                title = "Theme",
+                subtitle = "Choose how Zemen looks",
+                value = settings.themeMode.friendlyLabel,
+                onClick = { dialog = SettingsDialog.Theme },
+            )
+            RowDivider()
+            Column(Modifier.padding(vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingIcon(Icons.Rounded.Palette)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Accent color", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Highlights, controls and sliders",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        settings.accent.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Accent.entries.forEach { accent ->
+                        val selected = accent == settings.accent
+                        val (primary, secondary) = accentColors(accent)
+                        val shape = RoundedCornerShape(16.dp)
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(shape)
+                                .background(Brush.linearGradient(listOf(primary, secondary)))
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(2.dp, colors.onSurface, shape)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .semantics { contentDescription = "${accent.label} accent" }
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = { viewModel.setAccent(accent) },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Playback ----------
+        SettingsCard("Playback", Icons.Rounded.PlayCircle) {
+            SwitchRow(
+                icon = Icons.Rounded.History,
+                title = "Resume where you left off",
+                description = "Continue from your last position in each file.",
+                checked = settings.resumeEnabled,
+                onCheckedChange = viewModel::setResumeEnabled,
+            )
+            RowDivider()
+            SwitchRow(
+                icon = Icons.Rounded.SkipNext,
+                title = "Play the next item",
+                description = "Keep going through your playlist automatically.",
+                checked = settings.autoplayNext,
+                onCheckedChange = viewModel::setAutoplayNext,
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Speed,
+                title = "Default speed",
+                subtitle = "Starting speed for new playback",
+                value = formatSpeed(settings.defaultSpeed),
+                onClick = { dialog = SettingsDialog.Speed },
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.RestartAlt,
+                title = "Clear saved positions",
+                subtitle = "Forget every resume point",
+                onClick = viewModel::clearResumePositions,
+            )
+        }
+
+        // ---------- Subtitles ----------
+        SettingsCard("Subtitles", Icons.Rounded.Subtitles) {
+            var scale by remember(settings.captionScale) { mutableFloatStateOf(settings.captionScale) }
+            Column(Modifier.padding(top = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingIcon(Icons.Rounded.FormatSize)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Text size", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Scale captions and external subtitles",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.primary.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            "${(scale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+                Slider(
+                    value = scale,
+                    onValueChange = { scale = it },
+                    valueRange = 0.75f..2f,
+                    onValueChangeFinished = { viewModel.setCaptionScale(scale) },
+                    colors = SliderDefaults.colors(
+                        thumbColor = colors.primary,
+                        activeTrackColor = colors.primary,
+                        inactiveTrackColor = colors.primary.copy(alpha = 0.18f),
+                    ),
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+
+            // Live caption preview
+            val previewTextColor = when (settings.captionTextColor) {
+                CaptionTextColor.White -> Color.White
+                CaptionTextColor.Yellow -> Color(0xFFFFFF00)
+                CaptionTextColor.Cyan -> Color(0xFF00FFFF)
+            }
+            val previewBackground = when (settings.captionBackground) {
+                CaptionBackground.None -> Color.Transparent
+                CaptionBackground.Solid -> Color.Black
+                CaptionBackground.Translucent -> Color.Black.copy(alpha = 0.66f)
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFF171A26), Color(0xFF090A10)))
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Subtitles look like this",
+                    color = previewTextColor,
+                    fontSize = (17 * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(horizontal = 14.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(previewBackground)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.FormatColorText,
+                title = "Text color",
+                value = settings.captionTextColor.friendlyLabel,
+                onClick = { dialog = SettingsDialog.TextColor },
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Contrast,
+                title = "Background",
+                value = settings.captionBackground.friendlyLabel,
+                onClick = { dialog = SettingsDialog.Background },
+            )
+        }
+
+        // ---------- Playback stats ----------
+        SettingsCard("Playback stats", Icons.Rounded.Insights) {
+            val metrics = listOf(
+                "Plays" to counters.plays,
+                "Loading pauses" to counters.rebuffers,
+                "Errors" to counters.errors,
+                "Skipped frames" to counters.droppedFrames,
+                "Seeks" to counters.seeks,
+                "Quality changes" to counters.bitrateSwitches,
+            )
+            Column(
+                Modifier.padding(top = 12.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                metrics.chunked(2).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowItems.forEach { (label, value) ->
+                            Metric(label, value, Modifier.weight(1f))
+                        }
+                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            RowDivider()
+            SettingRow(
+                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                title = if (showEvents) "Hide recent activity" else "Show recent activity",
+                onClick = { showEvents = !showEvents },
+            )
+            if (showEvents) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.surfaceVariant.copy(alpha = 0.55f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (events.isEmpty()) {
+                        Text(
+                            "No activity recorded yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    events.forEach { event ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(
+                                event.event.friendlyEvent,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.width(84.dp),
+                            )
+                            Text(
+                                event.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Refresh,
+                title = "Reset stats",
+                onClick = { PlaybackAnalytics.reset() },
+            )
+        }
+
+        // ---------- Supported media ----------
+        SettingsCard("Supported media", Icons.Rounded.Movie) {
+            Column(Modifier.padding(top = 6.dp)) {
+                FormatRow("Videos", "MP4, MOV, WebM, MKV, TS and more")
+                RowDivider()
+                FormatRow("Music", "MP3, M4A, OGG, Opus, FLAC, WAV, ALAC and more")
+                RowDivider()
+                FormatRow("Subtitles", "VTT, SRT, TTML, ASS/SSA")
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) {
+                Text(
+                    "Some files need a decoder your phone may not have. If a file can't play, you'll see a clear message with Retry and Skip.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+        }
+
+        // ---------- About ----------
+        SettingsCard("About", Icons.Rounded.Info) {
+            SettingRow(
+                icon = Icons.Rounded.Info,
+                title = "Zemen Player",
+                subtitle = "Offline media player for Android",
+                value = BuildConfig.VERSION_NAME,
+            )
+            RowDivider()
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 12.dp),
+            ) {
+                Row(
+                    Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(listOf(colors.primary, colors.secondary))
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "BG",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Biniyam Gelebo",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            "Developer",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primary,
+                        )
+                        Text(
+                            "biniamgelebo@gmail.com",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Text(
+                "No account, no ads, no internet permission. Made with care for the Zemen project.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+        Spacer(Modifier.height(28.dp))
+    }
+
+    when (dialog) {
+        SettingsDialog.Theme -> ChoiceDialog(
+            title = "Theme",
+            options = ThemeMode.entries.map { it to it.friendlyLabel },
+            selected = settings.themeMode,
+            onSelect = viewModel::setThemeMode,
+            onDismiss = { dialog = null },
+        )
+        SettingsDialog.Speed -> ChoiceDialog(
+            title = "Default speed",
+            options = listOf(0.5f, 1f, 1.25f, 1.5f, 2f).map { it to formatSpeed(it) },
+            selected = settings.defaultSpeed,
+            onSelect = viewModel::setDefaultSpeed,
+            onDismiss = { dialog = null },
+        )
+        SettingsDialog.TextColor -> ChoiceDialog(
+            title = "Subtitle text color",
+            options = CaptionTextColor.entries.map { it to it.friendlyLabel },
+            selected = settings.captionTextColor,
+            onSelect = viewModel::setCaptionTextColor,
+            onDismiss = { dialog = null },
+        )
+        SettingsDialog.Background -> ChoiceDialog(
+            title = "Subtitle background",
+            options = CaptionBackground.entries.map { it to it.friendlyLabel },
+            selected = settings.captionBackground,
+            onSelect = viewModel::setCaptionBackground,
+            onDismiss = { dialog = null },
+        )
+        null -> Unit
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    icon: ImageVector,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.padding(top = 22.dp)) {
+        Row(
+            Modifier.padding(start = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                title.uppercase(),
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = colors.surface,
+            tonalElevation = 1.dp,
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), content = content)
+        }
+    }
+}
+
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 50.dp),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
+    )
+}
+
+@Composable
+private fun SettingIcon(icon: ImageVector) {
+    val tint = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.10f))
+                )
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun ValuePill(value: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+    ) {
+        Text(
+            value,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    value: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingIcon(icon)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        value?.let {
+            Spacer(Modifier.width(8.dp))
+            ValuePill(it)
+        }
+        if (onClick != null) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingIcon(icon)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun <T> ChoiceDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                options.forEach { (value, label) ->
+                    val isSelected = value == selected
+                    val rowColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        } else {
+                            Color.Transparent
+                        },
+                        label = "choiceRow",
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(rowColor)
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                            ) {
+                                onSelect(value)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = isSelected, onClick = null)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        },
+        shape = RoundedCornerShape(30.dp),
+    )
+}
+
+@Composable
+private fun Metric(label: String, value: Int, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                "$value",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FormatRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.width(84.dp),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private val ThemeMode.friendlyLabel: String
+    get() = when (this) {
+        ThemeMode.System -> "Follow system"
+        ThemeMode.Light -> "Light"
+        ThemeMode.Dark -> "Dark"
+    }
+
+private val CaptionTextColor.friendlyLabel: String
+    get() = when (this) {
+        CaptionTextColor.White -> "White"
+        CaptionTextColor.Yellow -> "Yellow"
+        CaptionTextColor.Cyan -> "Blue"
+    }
+
+private val CaptionBackground.friendlyLabel: String
+    get() = when (this) {
+        CaptionBackground.None -> "No background"
+        CaptionBackground.Solid -> "Solid black"
+        CaptionBackground.Translucent -> "Soft black"
+    }
+
+private val String.friendlyEvent: String
+    get() = when (this) {
+        "play" -> "Played"
+        "pause" -> "Paused"
+        "buffer" -> "Loading"
+        "seek" -> "Skipped"
+        "error" -> "Error"
+        "completed" -> "Finished"
+        else -> replaceFirstChar { it.uppercase() }
+    }

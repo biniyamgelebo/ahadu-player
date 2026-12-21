@@ -1,0 +1,96 @@
+package com.zemen.player.ui.player
+
+import android.graphics.Color as AndroidColor
+import android.util.TypedValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import androidx.media3.ui.R as Media3UiR
+import com.zemen.player.data.CaptionBackground
+import com.zemen.player.data.CaptionTextColor
+import com.zemen.player.data.PlayerSettings
+
+enum class VideoScale(val label: String) {
+    Fit("Fit"),
+    Crop("Crop"),
+    Fill("Fill"),
+}
+
+/**
+ * Media3 PlayerView used only as the video surface and subtitle renderer; the
+ * controls are our own Compose implementation.
+ */
+@UnstableApi
+@Composable
+fun VideoSurface(
+    controller: MediaController?,
+    settings: PlayerSettings,
+    scale: VideoScale = VideoScale.Fit,
+    modifier: Modifier = Modifier,
+) {
+    if (controller == null) {
+        Box(modifier.fillMaxSize().background(Color.Black))
+        return
+    }
+    AndroidView(
+        factory = { context ->
+            PlayerView(context).apply {
+                useController = false
+                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setKeepContentOnPlayerReset(true)
+            }
+        },
+        update = { view ->
+            view.player = controller
+            view.resizeMode = scale.toResizeMode()
+            view.findViewById<SubtitleView>(Media3UiR.id.exo_subtitles)?.apply {
+                setApplyEmbeddedStyles(false)
+                setApplyEmbeddedFontSizes(false)
+                setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * settings.captionScale)
+                setStyle(settings.toCaptionStyle())
+            }
+        },
+        onRelease = { view -> view.player = null },
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun VideoScale.toResizeMode(): Int = when (this) {
+    VideoScale.Fit -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    VideoScale.Crop -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    VideoScale.Fill -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+fun PlayerSettings.toCaptionStyle(): CaptionStyleCompat {
+    val textColor = when (captionTextColor) {
+        CaptionTextColor.White -> AndroidColor.WHITE
+        CaptionTextColor.Yellow -> AndroidColor.YELLOW
+        CaptionTextColor.Cyan -> AndroidColor.CYAN
+    }
+    val backgroundColor = when (captionBackground) {
+        CaptionBackground.None -> AndroidColor.TRANSPARENT
+        CaptionBackground.Solid -> AndroidColor.BLACK
+        CaptionBackground.Translucent -> AndroidColor.argb(170, 0, 0, 0)
+    }
+    return CaptionStyleCompat(
+        textColor,
+        backgroundColor,
+        AndroidColor.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+        AndroidColor.BLACK,
+        null,
+    )
+}

@@ -1,0 +1,32 @@
+# Zemen Player
+
+A modern, fully offline video and music player for Android.
+
+## Features
+
+- Plays video and audio from your device library (MP4, MKV, WebM, MP3, FLAC, OGG, WAV and more)
+- Playlist, shuffle and repeat
+- Gesture controls: double-tap seek, volume, lock
+- Subtitle support (embedded tracks and external SRT/VTT files)
+- Equalizer, playback speed, sleep timer, A-B repeat
+- Private folder protected by PIN
+- Picture-in-picture, background playback with media notification
+- Light/dark theme with accent colors
+
+## Requirements
+
+- Android 8.0 (API 26) or newer
+- JDK 17 and the Android SDK to build
+
+## Build
+
+```bash
+./gradlew assembleDebug      # debug APK
+./gradlew assembleRelease    # optimized release APK
+```
+
+The APK is written to `build/outputs/apk/`.
+
+## Developer
+
+Biniyam Gelebo - [biniamgelebo@gmail.com](mailto:biniamgelebo@gmail.com)

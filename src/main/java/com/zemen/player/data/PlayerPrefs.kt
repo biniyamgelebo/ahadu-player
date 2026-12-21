@@ -1,0 +1,212 @@
+package com.zemen.player.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+
+private val Context.playerDataStore: DataStore<Preferences> by preferencesDataStore(name = "zemen_player")
+
+data class SavedQueue(
+    val items: List<MediaTrack>,
+    val index: Int,
+    val positionMs: Long,
+)
+
+enum class ThemeMode { System, Light, Dark }
+
+enum class Accent(val label: String) { Violet("Violet"), Teal("Teal"), Amber("Amber"), Rose("Rose") }
+
+enum class CaptionTextColor { White, Yellow, Cyan }
+
+enum class CaptionBackground { None, Solid, Translucent }
+
+data class PlayerSettings(
+    val themeMode: ThemeMode = ThemeMode.Dark,
+    val accent: Accent = Accent.Amber,
+    val resumeEnabled: Boolean = true,
+    val autoplayNext: Boolean = true,
+    val defaultSpeed: Float = 1f,
+    val captionScale: Float = 1f,
+    val captionTextColor: CaptionTextColor = CaptionTextColor.White,
+    val captionBackground: CaptionBackground = CaptionBackground.Translucent,
+    val eqEnabled: Boolean = false,
+    val eqLevels: List<Float> = DEFAULT_EQ_LEVELS,
+) {
+    companion object {
+        val DEFAULT_EQ_LEVELS = listOf(0.5f, 0.5f, 0.5f, 0.5f, 0.5f)
+    }
+}
+
+/** Local persistence: settings, resume positions, the queue and recently opened files. */
+class PlayerPrefs(context: Context) {
+
+    private val dataStore = context.applicationContext.playerDataStore
+
+    val settings: Flow<PlayerSettings> = dataStore.data.map { prefs ->
+        PlayerSettings(
+            themeMode = prefs[Keys.theme]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.Dark,
+            accent = prefs[Keys.accent]?.let { name -> Accent.entries.firstOrNull { it.name == name } } ?: Accent.Amber,
+            resumeEnabled = prefs[Keys.resume] ?: true,
+            autoplayNext = prefs[Keys.autoplay] ?: true,
+            defaultSpeed = prefs[Keys.speed] ?: 1f,
+            captionScale = prefs[Keys.captionScale] ?: 1f,
+            captionTextColor = prefs[Keys.captionTextColor]?.let { name -> CaptionTextColor.entries.firstOrNull { it.name == name } } ?: CaptionTextColor.White,
+            captionBackground = prefs[Keys.captionBackground]?.let { name -> CaptionBackground.entries.firstOrNull { it.name == name } } ?: CaptionBackground.Translucent,
+            eqEnabled = prefs[Keys.eqEnabled] ?: false,
+            eqLevels = prefs[Keys.eqLevels]
+                ?.split(',')
+                ?.mapNotNull { it.toFloatOrNull() }
+                ?.takeIf { it.size == 5 }
+                ?: PlayerSettings.DEFAULT_EQ_LEVELS,
+        )
+    }
+
+    val localTracks: Flow<List<MediaTrack>> = dataStore.data.map { prefs ->
+        decodeTracks(prefs[Keys.localTracks])
+    }
+
+    val history: Flow<List<MediaTrack>> = dataStore.data.map { prefs ->
+        decodeTracks(prefs[Keys.history])
+    }
+
+    val privateIds: Flow<Set<String>> = dataStore.data.map { prefs ->
+        decodeIdSet(prefs[Keys.privateIds])
+    }
+
+    val pinHash: Flow<String?> = dataStore.data.map { prefs -> prefs[Keys.pinHash] }
+
+    suspend fun setThemeMode(mode: ThemeMode) = dataStore.edit { it[Keys.theme] = mode.name }
+    suspend fun setAccent(accent: Accent) = dataStore.edit { it[Keys.accent] = accent.name }
+    suspend fun setResumeEnabled(enabled: Boolean) = dataStore.edit { it[Keys.resume] = enabled }
+    suspend fun setAutoplayNext(enabled: Boolean) = dataStore.edit { it[Keys.autoplay] = enabled }
+    suspend fun setDefaultSpeed(speed: Float) = dataStore.edit { it[Keys.speed] = speed }
+    suspend fun setCaptionScale(scale: Float) = dataStore.edit { it[Keys.captionScale] = scale }
+    suspend fun setCaptionTextColor(color: CaptionTextColor) = dataStore.edit { it[Keys.captionTextColor] = color.name }
+    suspend fun setCaptionBackground(background: CaptionBackground) = dataStore.edit { it[Keys.captionBackground] = background.name }
+    suspend fun setEqEnabled(enabled: Boolean) = dataStore.edit { it[Keys.eqEnabled] = enabled }
+    suspend fun setEqLevels(levels: List<Float>) = dataStore.edit {
+        it[Keys.eqLevels] = levels.joinToString(",")
+    }
+
+    // ---- Private folder ----
+
+    suspend fun setPinHash(hash: String) = dataStore.edit { it[Keys.pinHash] = hash }
+
+    suspend fun addPrivateId(id: String) = dataStore.edit { prefs ->
+        prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) + id).joinToString("\n")
+    }
+
+    suspend fun removePrivateId(id: String) = dataStore.edit { prefs ->
+        prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) - id).joinToString("\n")
+    }
+
+    // ---- Resume positions ----
+
+    suspend fun savePosition(mediaId: String, positionMs: Long) {
+        if (mediaId.isEmpty() || positionMs < MIN_RESUME_MS) return
+        dataStore.edit { prefs ->
+            val positions = decodePositions(prefs[Keys.positions]) + (mediaId to positionMs)
+            prefs[Keys.positions] = encodePositions(positions)
+        }
+    }
+
+    suspend fun getPosition(mediaId: String): Long =
+        decodePositions(dataStore.data.first()[Keys.positions])[mediaId] ?: 0L
+
+    suspend fun clearPositions() = dataStore.edit { it.remove(Keys.positions) }
+
+    // ---- Queue ----
+
+    suspend fun saveQueue(queue: SavedQueue) = dataStore.edit { prefs ->
+        prefs[Keys.queue] = TrackCodec.encodeQueue(queue)
+    }
+
+    suspend fun loadQueue(): SavedQueue? {
+        val raw = dataStore.data.first()[Keys.queue] ?: return null
+        return TrackCodec.decodeQueue(raw)
+    }
+
+    // ---- Recently opened local files ----
+
+    suspend fun addLocalTrack(track: MediaTrack) = dataStore.edit { prefs ->
+        val existing = decodeTracks(prefs[Keys.localTracks]).filterNot { it.id == track.id }
+        prefs[Keys.localTracks] = encodeTracks((listOf(track) + existing).take(MAX_LOCAL_TRACKS))
+    }
+
+    suspend fun removeLocalTrack(id: String) = dataStore.edit { prefs ->
+        prefs[Keys.localTracks] = encodeTracks(decodeTracks(prefs[Keys.localTracks]).filterNot { it.id == id })
+    }
+
+    suspend fun addToHistory(track: MediaTrack) = dataStore.edit { prefs ->
+        val updated = (listOf(track) + decodeTracks(prefs[Keys.history]).filterNot { it.id == track.id })
+            .take(MAX_HISTORY)
+        prefs[Keys.history] = encodeTracks(updated)
+    }
+
+    // ---- codecs ----
+
+    private fun encodePositions(positions: Map<String, Long>): String = buildJsonObject {
+        positions.forEach { (id, position) -> put(id, position) }
+    }.toString()
+
+    private fun decodePositions(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(raw).jsonObject
+                .mapValues { (_, value) -> value.jsonPrimitive.long }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeTracks(tracks: List<MediaTrack>): String =
+        kotlinx.serialization.json.buildJsonArray { tracks.forEach { add(TrackCodec.toJson(it)) } }.toString()
+
+    private fun decodeTracks(raw: String?): List<MediaTrack> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(raw)
+                .let { it as kotlinx.serialization.json.JsonArray }
+                .mapNotNull { TrackCodec.fromJson(it.jsonObject) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun decodeIdSet(raw: String?): Set<String> =
+        raw?.split('\n')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+    private object Keys {
+        val theme = stringPreferencesKey("theme")
+        val accent = stringPreferencesKey("accent")
+        val resume = booleanPreferencesKey("resume")
+        val autoplay = booleanPreferencesKey("autoplay")
+        val speed = floatPreferencesKey("speed")
+        val captionScale = floatPreferencesKey("caption_scale")
+        val captionTextColor = stringPreferencesKey("caption_text_color")
+        val captionBackground = stringPreferencesKey("caption_background")
+        val positions = stringPreferencesKey("positions")
+        val queue = stringPreferencesKey("queue")
+        val localTracks = stringPreferencesKey("local_tracks")
+        val history = stringPreferencesKey("history")
+        val eqEnabled = booleanPreferencesKey("eq_enabled")
+        val eqLevels = stringPreferencesKey("eq_levels")
+        val privateIds = stringPreferencesKey("private_ids")
+        val pinHash = stringPreferencesKey("pin_hash")
+    }
+
+    companion object {
+        const val MIN_RESUME_MS = 5_000L
+        private const val MAX_LOCAL_TRACKS = 20
+        private const val MAX_HISTORY = 15
+    }
+}

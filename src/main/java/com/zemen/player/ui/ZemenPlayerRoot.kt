@@ -1,0 +1,261 @@
+package com.zemen.player.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zemen.player.PlayerViewModel
+import com.zemen.player.ui.components.AppBackground
+import com.zemen.player.ui.components.MiniPlayer
+import com.zemen.player.ui.player.PlayerScreen
+import com.zemen.player.ui.screens.EqualizerScreen
+import com.zemen.player.ui.screens.MoreScreen
+import com.zemen.player.ui.screens.MusicLibraryScreen
+import com.zemen.player.ui.screens.PrivateScreen
+import com.zemen.player.ui.screens.QueueScreen
+import com.zemen.player.ui.screens.SettingsScreen
+import com.zemen.player.ui.screens.VideoLibraryScreen
+
+enum class Tab(val label: String, val icon: ImageVector) {
+    Videos("Videos", Icons.Outlined.VideoLibrary),
+    Music("Music", Icons.Outlined.LibraryMusic),
+    Queue("Playlist", Icons.Outlined.QueueMusic),
+    More("More", Icons.Outlined.Apps),
+}
+
+private enum class Overlay { Settings, Equalizer, Private }
+
+@Composable
+fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val queue by viewModel.queue.collectAsStateWithLifecycle()
+
+    var tab by rememberSaveable { mutableStateOf(Tab.Videos) }
+    var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var overlay by rememberSaveable { mutableStateOf<Overlay?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.openPlayer.collect { playerOpen = true }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { snackbar.showSnackbar(it) }
+    }
+
+    if (inPip) {
+        PlayerScreen(viewModel = viewModel, state = state, queue = queue, inPip = true, onBack = {})
+        return
+    }
+
+    if (playerOpen) {
+        BackHandler { playerOpen = false }
+        PlayerScreen(
+            viewModel = viewModel,
+            state = state,
+            queue = queue,
+            inPip = false,
+            onBack = { playerOpen = false },
+        )
+        return
+    }
+
+    overlay?.let { route ->
+        BackHandler { overlay = null }
+        AppBackground {
+            when (route) {
+                Overlay.Settings -> SettingsScreen(
+                    viewModel = viewModel,
+                    modifier = Modifier.fillMaxSize(),
+                    onBack = { overlay = null },
+                )
+                Overlay.Equalizer -> EqualizerScreen(
+                    viewModel = viewModel,
+                    onBack = { overlay = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Overlay.Private -> PrivateScreen(
+                    viewModel = viewModel,
+                    onBack = { overlay = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        return
+    }
+
+    AppBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                Column(Modifier.fillMaxWidth()) {
+                    MiniPlayer(
+                        state = state,
+                        onOpen = { playerOpen = true },
+                        onPlayPause = viewModel::playPause,
+                        onNext = viewModel::next,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    FloatingNavBar(selected = tab, onSelect = { tab = it })
+                }
+            },
+        ) { padding ->
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInHorizontally { it / 10 })
+                        .togetherWith(fadeOut(tween(120)))
+                },
+                label = "tab",
+            ) { target ->
+                when (target) {
+                    Tab.Videos -> VideoLibraryScreen(
+                        viewModel = viewModel,
+                        state = state,
+                        modifier = Modifier.padding(padding),
+                    )
+                    Tab.Music -> MusicLibraryScreen(
+                        viewModel = viewModel,
+                        state = state,
+                        modifier = Modifier.padding(padding),
+                    )
+                    Tab.Queue -> QueueScreen(
+                        viewModel = viewModel,
+                        queue = queue,
+                        onBrowseVideos = { tab = Tab.Videos },
+                        onBrowseMusic = { tab = Tab.Music },
+                        modifier = Modifier.padding(padding),
+                    )
+                    Tab.More -> MoreScreen(
+                        viewModel = viewModel,
+                        onOpenSettings = { overlay = Overlay.Settings },
+                        onOpenEqualizer = { overlay = Overlay.Equalizer },
+                        onOpenPrivate = { overlay = Overlay.Private },
+                        modifier = Modifier.padding(padding),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Tab.entries.forEach { tab ->
+                    val active = tab == selected
+                    val containerColor by animateColorAsState(
+                        targetValue = if (active) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(220),
+                        label = "navContainer",
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = if (active) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(220),
+                        label = "navContent",
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = containerColor,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .selectable(
+                                selected = active,
+                                role = Role.Tab,
+                                onClick = { onSelect(tab) },
+                            ),
+                    ) {
+                        Column(
+                            Modifier.padding(vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                tab.icon,
+                                contentDescription = tab.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentColor,
+                                maxLines = 1,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,974 @@
+package com.zemen.player.ui.screens
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zemen.player.PlayerViewModel
+import com.zemen.player.data.MediaKind
+import com.zemen.player.data.MediaTrack
+import com.zemen.player.ui.PlayerUiState
+import com.zemen.player.ui.components.Artwork
+import com.zemen.player.ui.components.PillChip
+import com.zemen.player.ui.components.VideoThumbnail
+import com.zemen.player.util.formatTime
+
+private enum class MediaSort(val label: String) {
+    Date("Date added"),
+    Name("Name"),
+    Duration("Duration"),
+}
+
+private val MediaSort.comparator: Comparator<MediaTrack>
+    get() = when (this) {
+        MediaSort.Date -> compareByDescending { it.dateAddedMs ?: 0L }
+        MediaSort.Name -> compareBy { it.title.lowercase() }
+        MediaSort.Duration -> compareByDescending { it.durationMs ?: 0L }
+    }
+
+private class MediaAccess(val granted: Boolean, val onRequest: () -> Unit)
+
+private class MusicAlbum(
+    val name: String,
+    val artworkUri: String?,
+    val tracks: List<MediaTrack>,
+)
+
+@Composable
+private fun rememberMediaAccess(viewModel: PlayerViewModel): MediaAccess {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(hasMediaPermission(context)) }
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result.values.any { it }) {
+            granted = true
+            viewModel.loadDeviceMedia()
+        }
+    }
+    LaunchedEffect(granted) {
+        if (granted) viewModel.loadDeviceMedia()
+    }
+    return MediaAccess(granted, onRequest = { launcher.launch(mediaPermissions()) })
+}
+
+// ---------------- Videos ----------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun VideoLibraryScreen(
+    viewModel: PlayerViewModel,
+    state: PlayerUiState,
+    modifier: Modifier = Modifier,
+) {
+    val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
+    val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
+    val access = rememberMediaAccess(viewModel)
+    var query by rememberSaveable { mutableStateOf("") }
+    var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf(MediaSort.Date) }
+
+    val recent = remember(history, privateIds) { history.filter { it.kind == MediaKind.Video && it.id !in privateIds }.take(8) }
+
+    val folders = remember(device.videos) { device.videos.mapNotNull { it.folder }.distinct().sorted() }
+    val visible = remember(device.videos, privateIds, query, folder, sort) {
+        device.videos
+            .filterNot { it.id in privateIds }
+            .filter { folder == null || it.folder == folder }
+            .filter { it.matches(query) }
+            .sortedWith(sort.comparator)
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Wordmark(subtitle = "${device.videos.size} videos · fully offline")
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LibrarySearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search videos",
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                SortMenu(sort = sort, onSort = { sort = it })
+            }
+        }
+
+        if (folders.size > 1) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PillChip(
+                        selected = folder == null,
+                        onClick = { folder = null },
+                        label = { Text("All") },
+                    )
+                    folders.forEach { name ->
+                        PillChip(
+                            selected = folder == name,
+                            onClick = { folder = name },
+                            label = { Text(name) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (recent.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                RecentlyPlayed("Continue watching", recent, onPlay = viewModel::playNow)
+            }
+        }
+
+        if (!access.granted) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                PermissionCard(onGrant = access.onRequest)
+            }
+        } else if (visible.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                val filtered = query.isNotBlank() || folder != null
+                if (filtered) {
+                    EmptyHint(
+                        icon = Icons.Rounded.SearchOff,
+                        title = "No videos match",
+                        subtitle = "Try a different search or clear the filters.",
+                        actionLabel = "Clear filters",
+                        onAction = {
+                            query = ""
+                            folder = null
+                        },
+                    )
+                } else {
+                    EmptyHint(
+                        icon = Icons.Rounded.VideoLibrary,
+                        title = "No videos yet",
+                        subtitle = "Videos saved on this phone appear here automatically.",
+                        actionLabel = "Refresh library",
+                        onAction = viewModel::loadDeviceMedia,
+                    )
+                }
+            }
+        } else {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                ListHeader(
+                    label = "${visible.size} videos",
+                    onPlayAll = { viewModel.playAll(visible) },
+                    onShuffle = { viewModel.playAll(visible.shuffled()) },
+                )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                visible.firstOrNull()?.let { featured ->
+                    HeroCard(
+                        track = featured,
+                        onPlay = { viewModel.playAll(visible, 0) },
+                    )
+                }
+            }
+            items(visible, key = { it.id }) { track ->
+                VideoCard(
+                    track = track,
+                    isCurrent = state.mediaId == track.id,
+                    isPlaying = state.isPlaying && state.mediaId == track.id,
+                    onPlay = { viewModel.playAll(visible, visible.indexOf(track)) },
+                    onEnqueue = { viewModel.enqueue(track) },
+                    onPlayNext = { viewModel.playNext(track) },
+                    onMakePrivate = { viewModel.addPrivate(track) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroCard(track: MediaTrack, onPlay: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClickLabel = "Play ${track.title}", onClick = onPlay)
+    ) {
+        VideoThumbnail(
+            uri = track.uri,
+            modifier = Modifier.fillMaxSize(),
+            corner = 24.dp,
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color.Transparent,
+                            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.82f),
+                        )
+                    )
+                )
+        )
+        Badge(
+            text = "Featured",
+            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+            highlighted = true,
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+            ) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(track.folder, track.durationMs?.let(::formatTime)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary,
+                shadowElevation = 4.dp,
+            ) {
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(10.dp).size(26.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoCard(
+    track: MediaTrack,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onPlay: () -> Unit,
+    onEnqueue: () -> Unit,
+    onPlayNext: () -> Unit,
+    onMakePrivate: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.clickable(onClickLabel = "Play ${track.title}", onClick = onPlay)) {
+            Box {
+                VideoThumbnail(
+                    uri = track.uri,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f),
+                    corner = 20.dp,
+                )
+                track.durationMs?.let { duration ->
+                    Badge(
+                        text = formatTime(duration),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                    )
+                }
+                if (isCurrent) {
+                    Badge(
+                        text = if (isPlaying) "Playing" else "Paused",
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                        highlighted = true,
+                    )
+                }
+                Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                    Surface(
+                        onClick = { menuOpen = true },
+                        shape = RoundedCornerShape(50),
+                        color = Color.Black.copy(alpha = 0.45f),
+                        contentColor = Color.White,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = "More options for ${track.title}",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Play now") },
+                            leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                            onClick = { menuOpen = false; onPlay() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add to playlist") },
+                            leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
+                            onClick = { menuOpen = false; onEnqueue() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Play next") },
+                            leadingIcon = { Icon(Icons.Rounded.SkipNext, contentDescription = null) },
+                            onClick = { menuOpen = false; onPlayNext() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Move to private") },
+                            leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
+                            onClick = { menuOpen = false; onMakePrivate() },
+                        )
+                    }
+                }
+            }
+            Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp)) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(track.folder, track.durationMs?.let(::formatTime)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Badge(
+    text: String,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f)
+        },
+        modifier = modifier,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = androidx.compose.ui.graphics.Color.White,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+    }
+}
+
+// ---------------- Music ----------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MusicLibraryScreen(
+    viewModel: PlayerViewModel,
+    state: PlayerUiState,
+    modifier: Modifier = Modifier,
+) {
+    val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
+    val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
+    val access = rememberMediaAccess(viewModel)
+    var query by rememberSaveable { mutableStateOf("") }
+    var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf(MediaSort.Name) }
+
+    val recent = remember(history, privateIds) { history.filter { it.kind != MediaKind.Video && it.id !in privateIds }.take(8) }
+
+    val folders = remember(device.audio) { device.audio.mapNotNull { it.folder }.distinct().sorted() }
+    val visible = remember(device.audio, privateIds, query, folder, sort) {
+        device.audio
+            .filterNot { it.id in privateIds }
+            .filter { folder == null || it.folder == folder }
+            .filter { it.matches(query) }
+            .sortedWith(sort.comparator)
+    }
+    val albums = remember(visible) {
+        visible.filter { !it.album.isNullOrBlank() }
+            .groupBy { it.album }
+            .map { (name, tracks) -> MusicAlbum(name ?: "", tracks.first().artworkUri, tracks) }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Wordmark(subtitle = "${device.audio.size} songs · fully offline")
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LibrarySearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search music",
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                SortMenu(sort = sort, onSort = { sort = it })
+            }
+        }
+
+        if (folders.size > 1) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PillChip(selected = folder == null, onClick = { folder = null }, label = { Text("All") })
+                    folders.forEach { name ->
+                        PillChip(selected = folder == name, onClick = { folder = name }, label = { Text(name) })
+                    }
+                }
+            }
+        }
+
+        if (recent.isNotEmpty()) {
+            item { RecentlyPlayed("Recently played", recent, onPlay = viewModel::playNow) }
+        }
+
+        if (!access.granted) {
+            item { PermissionCard(onGrant = access.onRequest) }
+        } else if (visible.isEmpty()) {
+            item {
+                val filtered = query.isNotBlank() || folder != null
+                if (filtered) {
+                    EmptyHint(
+                        icon = Icons.Rounded.SearchOff,
+                        title = "No songs match",
+                        subtitle = "Try a different search or clear the filters.",
+                        actionLabel = "Clear filters",
+                        onAction = {
+                            query = ""
+                            folder = null
+                        },
+                    )
+                } else {
+                    EmptyHint(
+                        icon = Icons.Rounded.LibraryMusic,
+                        title = "No music yet",
+                        subtitle = "Songs stored on this phone appear here automatically.",
+                        actionLabel = "Refresh library",
+                        onAction = viewModel::loadDeviceMedia,
+                    )
+                }
+            }
+        } else {
+            if (albums.size > 1) {
+                item {
+                    Text(
+                        "Albums",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(albums, key = { it.name }) { album ->
+                            Column(
+                                Modifier
+                                    .width(108.dp)
+                                    .clickable(onClickLabel = "Play ${album.name}") {
+                                        viewModel.playAll(album.tracks)
+                                    }
+                            ) {
+                                Artwork(
+                                    uri = album.artworkUri,
+                                    title = album.name,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f),
+                                    corner = 18.dp,
+                                )
+                                Text(
+                                    album.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                ListHeader(
+                    label = "${visible.size} songs",
+                    onPlayAll = { viewModel.playAll(visible) },
+                    onShuffle = { viewModel.playAll(visible.shuffled()) },
+                )
+            }
+            items(visible, key = { it.id }) { track ->
+                MusicRow(
+                    track = track,
+                    isCurrent = state.mediaId == track.id,
+                    isPlaying = state.isPlaying && state.mediaId == track.id,
+                    onPlay = { viewModel.playAll(visible, visible.indexOf(track)) },
+                    onEnqueue = { viewModel.enqueue(track) },
+                    onPlayNext = { viewModel.playNext(track) },
+                    onMakePrivate = { viewModel.addPrivate(track) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicRow(
+    track: MediaTrack,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onPlay: () -> Unit,
+    onEnqueue: () -> Unit,
+    onPlayNext: () -> Unit,
+    onMakePrivate: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (isCurrent) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .clickable(onClickLabel = "Play ${track.title}", onClick = onPlay)
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Artwork(
+                uri = track.artworkUri,
+                title = track.title,
+                modifier = Modifier.size(48.dp),
+                corner = 12.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(track.artist, track.album).joinToString(" · ").ifBlank { track.folder ?: "" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (isCurrent) {
+                Icon(
+                    if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
+                    contentDescription = "Now playing",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                track.durationMs?.let(::formatTime) ?: "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options for ${track.title}")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Play now") },
+                        leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                        onClick = { menuOpen = false; onPlay() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Add to playlist") },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
+                        onClick = { menuOpen = false; onEnqueue() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Play next") },
+                        leadingIcon = { Icon(Icons.Rounded.SkipNext, contentDescription = null) },
+                        onClick = { menuOpen = false; onPlayNext() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Move to private") },
+                        leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
+                        onClick = { menuOpen = false; onMakePrivate() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------- shared ----------------
+
+@Composable
+private fun RecentlyPlayed(title: String, tracks: List<MediaTrack>, onPlay: (MediaTrack) -> Unit) {
+    Column(Modifier.padding(top = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Rounded.History,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(tracks, key = { it.id }) { track ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.clickable(onClickLabel = "Play ${track.title}") { onPlay(track) },
+                ) {
+                    Row(
+                        Modifier.padding(4.dp).padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (track.kind == MediaKind.Video) {
+                            VideoThumbnail(track.uri, Modifier.size(36.dp), corner = 18.dp)
+                        } else {
+                            Artwork(
+                                uri = track.artworkUri,
+                                title = track.title,
+                                modifier = Modifier.size(36.dp),
+                                corner = 18.dp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            track.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 150.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibrarySearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        trailingIcon = if (query.isNotEmpty()) {
+            {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                }
+            }
+        } else {
+            null
+        },
+        shape = RoundedCornerShape(50),
+        singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedBorderColor = Color.Transparent,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            cursorColor = MaterialTheme.colorScheme.primary,
+        ),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SortMenu(sort: MediaSort, onSort: (MediaSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            onClick = { open = true },
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Sort, contentDescription = "Sort by ${sort.label}")
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MediaSort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    leadingIcon = if (option == sort) {
+                        { Icon(Icons.Rounded.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onSort(option)
+                        open = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListHeader(label: String, onPlayAll: () -> Unit, onShuffle: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onShuffle) {
+            Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Shuffle")
+        }
+        TextButton(onClick = onPlayAll) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Play all")
+        }
+    }
+}
+
+@Composable
+private fun PermissionCard(onGrant: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(52.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(24.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Your media is waiting", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Allow access so Zemen can list the videos and music already on this phone. Nothing leaves the device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) { Text("Allow media access") }
+        }
+    }
+}
+
+@Composable
+private fun EmptyHint(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(64.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(30.dp))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (actionLabel != null && onAction != null) {
+                Spacer(Modifier.height(14.dp))
+                OutlinedButton(onClick = onAction) { Text(actionLabel) }
+            }
+        }
+    }
+}
+
+private fun MediaTrack.matches(query: String): Boolean {
+    if (query.isBlank()) return true
+    val needle = query.trim()
+    return title.contains(needle, ignoreCase = true) ||
+        artist?.contains(needle, ignoreCase = true) == true ||
+        album?.contains(needle, ignoreCase = true) == true ||
+        folder?.contains(needle, ignoreCase = true) == true
+}
+
+private fun mediaPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_AUDIO,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+    )
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_AUDIO,
+    )
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+private fun hasMediaPermission(context: Context): Boolean = when {
+    Build.VERSION.SDK_INT >= 34 ->
+        context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+    Build.VERSION.SDK_INT >= 33 ->
+        context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+    else ->
+        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+}
