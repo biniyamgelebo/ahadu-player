@@ -7,6 +7,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,7 +91,7 @@ fun AudioStage(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.82f)
+                .fillMaxWidth(0.74f)
                 .aspectRatio(1f),
             contentAlignment = Alignment.Center,
         ) {
@@ -98,9 +99,10 @@ fun AudioStage(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .padding(10.dp)
                     .background(
                         Brush.radialGradient(
-                            listOf(colors.primary.copy(alpha = 0.30f), Color.Transparent)
+                            listOf(colors.primary.copy(alpha = 0.22f), Color.Transparent)
                         )
                     )
             )
@@ -109,9 +111,14 @@ fun AudioStage(
                 title = state.title ?: "",
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(12.dp)
-                    .shadow(18.dp, RoundedCornerShape(34.dp)),
-                corner = 34.dp,
+                    .padding(14.dp)
+                    .shadow(22.dp, RoundedCornerShape(30.dp), clip = false)
+                    .border(
+                        1.dp,
+                        Color.White.copy(alpha = 0.35f),
+                        RoundedCornerShape(30.dp),
+                    ),
+                corner = 30.dp,
                 isVideo = state.hasVideo,
             )
         }
@@ -124,19 +131,18 @@ fun AudioStage(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = colors.primary.copy(alpha = 0.12f),
-        ) {
+        val subtitle = listOfNotNull(state.artist, state.album)
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && !it.equals("<unknown>", true) && !it.equals("unknown artist", true) }
+        if (subtitle != null) {
+            Spacer(Modifier.height(10.dp))
             Text(
-                text = state.artist ?: state.album ?: "Ahadu Media Player",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.primary,
+                text = subtitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
             )
         }
 

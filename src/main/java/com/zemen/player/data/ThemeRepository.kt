@@ -2,13 +2,12 @@ package com.zemen.player.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /** A downloadable accent theme from the online catalog. */
-@Serializable
 data class OnlineTheme(
     val id: String,
     val name: String,
@@ -17,11 +16,9 @@ data class OnlineTheme(
     val secondary: String,
 )
 
-@Serializable
 data class ThemeCatalog(val themes: List<OnlineTheme> = emptyList())
 
 /** Latest published release, read from version.json in the repository. */
-@Serializable
 data class AppRelease(
     val versionName: String = "",
     val notes: String = "",
@@ -45,14 +42,12 @@ object VersionCompare {
 /** Fetches the theme catalog published with the project's GitHub repository. */
 class ThemeRepository {
 
-    private val json = Json { ignoreUnknownKeys = true }
-
     suspend fun fetchCatalog(): Result<List<OnlineTheme>> = withContext(Dispatchers.IO) {
-        runCatching { json.decodeFromString<ThemeCatalog>(fetchFirst(CATALOG_URLS)).themes }
+        runCatching { parseCatalog(fetchFirst(CATALOG_URLS)) }
     }
 
     suspend fun fetchLatestRelease(): Result<AppRelease> = withContext(Dispatchers.IO) {
-        runCatching { json.decodeFromString<AppRelease>(fetchFirst(RELEASE_URLS)) }
+        runCatching { parseRelease(fetchFirst(RELEASE_URLS)) }
     }
 
     /** Tries each mirror in order: GitHub raw first, then the jsDelivr CDN. */
@@ -94,5 +89,40 @@ class ThemeRepository {
             "https://cdn.jsdelivr.net/gh/$REPO@main/version.json",
         )
         private const val TIMEOUT_MS = 15_000
+
+        /** Parses the theme catalog JSON. Unknown fields are ignored. */
+        internal fun parseCatalog(raw: String): List<OnlineTheme> {
+            val root = JSONObject(raw)
+            val array = root.optJSONArray("themes") ?: JSONArray()
+            val themes = mutableListOf<OnlineTheme>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val id = item.optString("id").trim()
+                val name = item.optString("name").trim()
+                val primary = item.optString("primary").trim()
+                val secondary = item.optString("secondary").trim()
+                if (id.isEmpty() || name.isEmpty() || primary.isEmpty()) continue
+                themes += OnlineTheme(
+                    id = id,
+                    name = name,
+                    author = item.optString("author").trim().ifEmpty { "Ahadu" },
+                    primary = primary,
+                    secondary = secondary.ifEmpty { primary },
+                )
+            }
+            return themes
+        }
+
+        /** Parses version.json. Missing fields fall back to safe defaults. */
+        internal fun parseRelease(raw: String): AppRelease {
+            val root = JSONObject(raw)
+            return AppRelease(
+                versionName = root.optString("versionName").trim(),
+                notes = root.optString("notes").trim(),
+                url = root.optString("url").trim().ifEmpty {
+                    "https://github.com/biniyamgelebo/ahadu-player"
+                },
+            )
+        }
     }
 }
