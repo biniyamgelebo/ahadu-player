@@ -806,9 +806,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             themeRepository.fetchCatalog()
                 .onSuccess { themes -> _themeStore.value = ThemeStoreState(themes = themes) }
                 .onFailure { error ->
-                    _themeStore.value = ThemeStoreState(
-                        error = error.message ?: "Could not reach the theme store",
-                    )
+                    _themeStore.value = ThemeStoreState(error = friendlyNetworkError(error))
                 }
         }
     }
@@ -835,9 +833,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 .onFailure { error ->
-                    _updateState.value = UpdateState(
-                        error = error.message ?: "Could not check for updates",
-                    )
+                    _updateState.value = UpdateState(error = friendlyNetworkError(error))
                 }
         }
     }
@@ -853,6 +849,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun clearResumePositions() = viewModelScope.launch {
         prefs.clearPositions()
         _messages.tryEmit("Resume positions cleared")
+    }
+
+    /** Turns network/parsing failures into messages users can act on. */
+    private fun friendlyNetworkError(error: Throwable): String = when (error) {
+        is java.net.UnknownHostException,
+        is java.net.ConnectException,
+        is java.net.SocketTimeoutException,
+        -> "No internet connection. Check your network and try again."
+        is org.json.JSONException -> "The server sent an unexpected response. Try again later."
+        else -> "Could not connect right now. Try again in a moment."
     }
 
     // ---- helpers ----
