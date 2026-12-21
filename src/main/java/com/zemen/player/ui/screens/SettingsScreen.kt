@@ -367,19 +367,6 @@ fun SettingsScreen(
             )
             RowDivider()
             SettingRow(
-                icon = Icons.Rounded.Code,
-                title = "Project on GitHub",
-                subtitle = "Source, themes and releases",
-                onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/biniyamgelebo/ahadu-player"))
-                        )
-                    }
-                },
-            )
-            RowDivider()
-            SettingRow(
                 icon = Icons.Rounded.BugReport,
                 title = "Report an issue",
                 subtitle = "Tell us what went wrong",

@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -95,7 +96,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zemen.player.PlayerViewModel
 import com.zemen.player.data.MediaKind
@@ -497,17 +500,7 @@ private fun VideoCard(
                             leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                             onClick = { menuOpen = false; onInfo() },
                         )
-                        DropdownMenuItem(
-                        text = { Text("Rename") },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = { menuOpen = false; onRename() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("File info") },
-                        leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-                        onClick = { menuOpen = false; onInfo() },
-                    )
-                    onRemove?.let { remove ->
+                        onRemove?.let { remove ->
                             DropdownMenuItem(
                                 text = { Text("Remove from library") },
                                 leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
@@ -549,21 +542,43 @@ private fun Badge(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
 ) {
+    val content = if (highlighted) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        Color.White
+    }
     Surface(
         shape = RoundedCornerShape(50),
         color = if (highlighted) {
             MaterialTheme.colorScheme.primary
         } else {
-            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f)
+            Color.Black.copy(alpha = 0.55f)
         },
+        border = BorderStroke(1.dp, content.copy(alpha = 0.20f)),
         modifier = modifier,
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = androidx.compose.ui.graphics.Color.White,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            if (highlighted) {
+                Box(
+                    Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(content)
+                )
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = content,
+                letterSpacing = 0.25.sp,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -864,6 +879,16 @@ private fun MusicRow(
                         text = { Text("Move to private") },
                         leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
                         onClick = { menuOpen = false; onMakePrivate() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = { menuOpen = false; onRename() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("File info") },
+                        leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                        onClick = { menuOpen = false; onInfo() },
                     )
                     onRemove?.let { remove ->
                         DropdownMenuItem(

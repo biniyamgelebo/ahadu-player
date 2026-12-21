@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -75,7 +76,11 @@ fun AudioStage(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(colors.background, colors.surfaceVariant.copy(alpha = 0.45f), colors.background)
+                    listOf(
+                        colors.primary.copy(alpha = 0.20f),
+                        colors.background,
+                        colors.background,
+                    )
                 )
             )
             .verticalScroll(rememberScrollState())
@@ -114,20 +119,26 @@ fun AudioStage(
         Spacer(Modifier.height(26.dp))
         Text(
             text = state.title ?: "Nothing playing",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = state.artist ?: state.album ?: "Ahadu Media Player",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = colors.primary.copy(alpha = 0.12f),
+        ) {
+            Text(
+                text = state.artist ?: state.album ?: "Ahadu Media Player",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.primary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+        }
 
         Spacer(Modifier.height(18.dp))
         if (state.isLoading) {
@@ -260,8 +271,14 @@ fun AudioStage(
 
         if (queue.upNext.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
-            Column(Modifier.fillMaxWidth()) {
-                Text("Next in playlist", style = MaterialTheme.typography.titleMedium)
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surface,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text("Up next", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 queue.upNext.take(4).forEachIndexed { offset, track ->
                     val index = queue.index + 1 + offset
@@ -298,6 +315,7 @@ fun AudioStage(
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = colors.onSurfaceVariant)
                     }
                 }
+            }
             }
         }
     }
