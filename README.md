@@ -1,6 +1,6 @@
 # Ahadu Media Player
 
-A modern, fully offline video and music player for Android.
+A modern video and music player for Android.
 
 ## Features
 

@@ -268,7 +268,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 Column {
                     Text("Ahadu Media Player", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Version ${BuildConfig.VERSION_NAME} · Offline media player",
+                        "Version ${BuildConfig.VERSION_NAME} · Media player",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )

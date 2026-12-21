@@ -680,6 +680,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit("Couldn't delete this file")
     }
 
+    fun onTrackRenamed() {
+        loadDeviceMedia()
+        _messages.tryEmit("Renamed")
+    }
+
+    fun notifyRenameFailed() {
+        _messages.tryEmit("Couldn't rename this file")
+    }
+
+    /** Renames a file that isn't in MediaStore (imported/SAF or plain file). */
+    fun renameLocalTrack(track: MediaTrack, newName: String) = viewModelScope.launch {
+        val renamedFile = runCatching {
+            val uri = Uri.parse(track.uri)
+            when (uri.scheme) {
+                "content" -> android.provider.DocumentsContract
+                    .renameDocument(app.contentResolver, uri, newName) != null
+                "file" -> uri.path?.let { path ->
+                    val file = java.io.File(path)
+                    val extension = file.name.substringAfterLast('.', "")
+                    val target = java.io.File(
+                        file.parentFile,
+                        if (extension.isEmpty()) newName else "$newName.$extension",
+                    )
+                    file.renameTo(target)
+                } == true
+                else -> false
+            }
+        }.getOrDefault(false)
+        prefs.renameLocalTrack(track.id, newName)
+        _messages.tryEmit(if (renamedFile) "Renamed" else "Renamed inside Ahadu only")
+    }
+
     fun retry() = withController { player ->
         if (player.mediaItemCount == 0) return@withController
         player.prepare()

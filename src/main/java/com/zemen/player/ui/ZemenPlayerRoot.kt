@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -59,6 +60,8 @@ import com.zemen.player.ui.screens.MoreScreen
 import com.zemen.player.ui.screens.MusicLibraryScreen
 import com.zemen.player.ui.screens.PrivateScreen
 import com.zemen.player.ui.screens.QueueScreen
+import com.zemen.player.ui.screens.LegalDocument
+import com.zemen.player.ui.screens.LegalScreen
 import com.zemen.player.ui.screens.SettingsScreen
 import com.zemen.player.ui.screens.ThemeStoreScreen
 import com.zemen.player.ui.screens.VideoLibraryScreen
@@ -70,7 +73,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     More("More", Icons.Outlined.Apps),
 }
 
-private enum class Overlay { Settings, Equalizer, Private, ThemeStore }
+private enum class Overlay { Settings, Equalizer, Private, ThemeStore, Privacy, Terms }
 
 @Composable
 fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
@@ -86,7 +89,11 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
         viewModel.openPlayer.collect { playerOpen = true }
     }
     LaunchedEffect(Unit) {
-        viewModel.messages.collect { snackbar.showSnackbar(it) }
+        viewModel.messages.collect {
+            // Replace whatever is showing so feedback appears immediately.
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(it, duration = SnackbarDuration.Short)
+        }
     }
 
     if (inPip) {
@@ -119,6 +126,8 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                     modifier = Modifier.fillMaxSize(),
                     onBack = { overlay = null },
                     onOpenThemeStore = { overlay = Overlay.ThemeStore },
+                    onOpenPrivacy = { overlay = Overlay.Privacy },
+                    onOpenTerms = { overlay = Overlay.Terms },
                 )
                 Overlay.Equalizer -> EqualizerScreen(
                     viewModel = viewModel,
@@ -132,6 +141,16 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                 )
                 Overlay.ThemeStore -> ThemeStoreScreen(
                     viewModel = viewModel,
+                    onBack = { overlay = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Overlay.Privacy -> LegalScreen(
+                    document = LegalDocument.Privacy,
+                    onBack = { overlay = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Overlay.Terms -> LegalScreen(
+                    document = LegalDocument.Terms,
                     onBack = { overlay = null },
                     modifier = Modifier.fillMaxSize(),
                 )

@@ -1,6 +1,8 @@
 package com.zemen.player.ui.player
 
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -149,45 +151,56 @@ fun VideoControls(
             }
         }
 
-        // Center transport
-        Row(
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // Center transport, in a translucent pill
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = Color.Black.copy(alpha = 0.30f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 16.dp),
         ) {
-            IconButton(onClick = viewModel::previous) {
-                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", tint = ControlTint)
-            }
-            IconButton(onClick = { viewModel.seekBy(-10_000) }) {
-                Icon(Icons.Outlined.Replay10, contentDescription = "Back 10 seconds", tint = ControlTint)
-            }
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
-                        )
-                    )
-                    .clickable(
-                        onClickLabel = if (state.isPlaying) "Pause" else "Play",
-                        onClick = viewModel::playPause,
-                    ),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    tint = Color.White,
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-            IconButton(onClick = { viewModel.seekBy(10_000) }) {
-                Icon(Icons.Outlined.Forward10, contentDescription = "Forward 10 seconds", tint = ControlTint)
-            }
-            IconButton(onClick = viewModel::next) {
-                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", tint = ControlTint)
+                IconButton(onClick = viewModel::previous) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = ControlTint)
+                }
+                IconButton(onClick = { viewModel.seekBy(-10_000) }) {
+                    Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds", tint = ControlTint)
+                }
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .size(68.dp)
+                        .shadow(12.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                            )
+                        )
+                        .clickable(
+                            onClickLabel = if (state.isPlaying) "Pause" else "Play",
+                            onClick = viewModel::playPause,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+                IconButton(onClick = { viewModel.seekBy(10_000) }) {
+                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds", tint = ControlTint)
+                }
+                IconButton(onClick = viewModel::next) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = ControlTint)
+                }
             }
         }
 

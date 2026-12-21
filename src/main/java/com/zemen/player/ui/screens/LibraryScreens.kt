@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
@@ -172,6 +174,8 @@ fun VideoLibraryScreen(
     val recent = remember(history, privateIds) { history.filter { it.kind == MediaKind.Video && it.id !in privateIds }.take(8) }
 
     var pendingDelete by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingRename by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
     val videos = remember(device.videos, localTracks) {
         (device.videos + localTracks.filter { it.kind != MediaKind.Audio }).distinctBy { it.id }
     }
@@ -185,6 +189,8 @@ fun VideoLibraryScreen(
     }
 
     TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
+    TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
+    TrackInfoDialog(pendingInfo) { pendingInfo = null }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -194,7 +200,7 @@ fun VideoLibraryScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Wordmark(subtitle = "${videos.size} videos · fully offline")
+            Wordmark(subtitle = "${videos.size} videos")
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -308,6 +314,8 @@ fun VideoLibraryScreen(
                     onDelete = if (canDeleteFile(track)) {
                         { pendingDelete = track }
                     } else null,
+                    onRename = { pendingRename = track },
+                    onInfo = { pendingInfo = track },
                 )
             }
         }
@@ -399,6 +407,8 @@ private fun VideoCard(
     onMakePrivate: () -> Unit,
     onRemove: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onRename: () -> Unit = {},
+    onInfo: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(
@@ -465,7 +475,27 @@ private fun VideoCard(
                             leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
                             onClick = { menuOpen = false; onMakePrivate() },
                         )
-                        onRemove?.let { remove ->
+                        DropdownMenuItem(
+                            text = { Text("Rename") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                            onClick = { menuOpen = false; onRename() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("File info") },
+                            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                            onClick = { menuOpen = false; onInfo() },
+                        )
+                        DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = { menuOpen = false; onRename() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("File info") },
+                        leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                        onClick = { menuOpen = false; onInfo() },
+                    )
+                    onRemove?.let { remove ->
                             DropdownMenuItem(
                                 text = { Text("Remove from library") },
                                 leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
@@ -555,6 +585,8 @@ fun MusicLibraryScreen(
     val recent = remember(history, privateIds) { history.filter { it.kind != MediaKind.Video && it.id !in privateIds }.take(8) }
 
     var pendingDelete by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingRename by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
     val songs = remember(device.audio, localTracks) {
         (device.audio + localTracks.filter { it.kind != MediaKind.Video }).distinctBy { it.id }
     }
@@ -574,6 +606,8 @@ fun MusicLibraryScreen(
     }
 
     TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
+    TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
+    TrackInfoDialog(pendingInfo) { pendingInfo = null }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -581,7 +615,7 @@ fun MusicLibraryScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Wordmark(subtitle = "${songs.size} songs · fully offline")
+            Wordmark(subtitle = "${songs.size} songs")
         }
 
         item {
@@ -711,6 +745,8 @@ fun MusicLibraryScreen(
                     onDelete = if (canDeleteFile(track)) {
                         { pendingDelete = track }
                     } else null,
+                    onRename = { pendingRename = track },
+                    onInfo = { pendingInfo = track },
                 )
             }
         }
@@ -728,6 +764,8 @@ private fun MusicRow(
     onMakePrivate: () -> Unit,
     onRemove: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onRename: () -> Unit = {},
+    onInfo: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(
@@ -825,6 +863,120 @@ private fun MusicRow(
 }
 
 // ---------------- shared ----------------
+
+@Composable
+private fun TrackInfoDialog(track: MediaTrack?, onDismiss: () -> Unit) {
+    if (track == null) return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("File info") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                InfoLine("Title", track.title)
+                track.artist?.let { InfoLine("Artist", it) }
+                track.album?.let { InfoLine("Album", it) }
+                track.folder?.let { InfoLine("Folder", it) }
+                InfoLine("Type", track.mimeType ?: "Unknown")
+                InfoLine("Duration", track.durationMs?.let(::formatTime) ?: "Unknown")
+                InfoLine("Location", track.uri)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(74.dp),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun TrackRenameDialog(
+    track: MediaTrack?,
+    viewModel: PlayerViewModel,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var pendingWrite by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingWrite
+        pendingWrite = null
+        if (result.resultCode == android.app.Activity.RESULT_OK && pending != null) {
+            val (uri, name) = pending
+            runCatching {
+                context.contentResolver.update(
+                    uri,
+                    android.content.ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    },
+                    null,
+                    null,
+                )
+            }.onSuccess { viewModel.onTrackRenamed() }
+                .onFailure { viewModel.notifyRenameFailed() }
+        }
+    }
+    if (track == null) return
+    var name by remember(track.id) { mutableStateOf(track.title) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Rename") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text("File name") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val newName = name.trim()
+                if (newName.isEmpty() || newName == track.title) {
+                    onDismiss()
+                    return@TextButton
+                }
+                val uri = Uri.parse(track.uri)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                    track.uri.startsWith("content://media/")
+                ) {
+                    pendingWrite = uri to newName
+                    runCatching {
+                        launcher.launch(
+                            IntentSenderRequest.Builder(
+                                MediaStore.createWriteRequest(
+                                    context.contentResolver,
+                                    listOf(uri),
+                                ).intentSender
+                            ).build()
+                        )
+                    }.onFailure { viewModel.notifyRenameFailed() }
+                } else {
+                    viewModel.renameLocalTrack(track, newName)
+                }
+                onDismiss()
+            }) { Text("Rename") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
 
 private fun canDeleteFile(track: MediaTrack): Boolean =
     track.uri.startsWith("content://media/") || track.uri.startsWith("file://")

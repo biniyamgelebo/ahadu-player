@@ -1,9 +1,15 @@
 package com.zemen.player.ui.player
 
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,15 +83,33 @@ fun AudioStage(
             .padding(top = 88.dp, bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Artwork(
-            uri = state.artworkUri,
-            title = state.title ?: "",
+        Box(
             modifier = Modifier
                 .fillMaxWidth(0.82f)
                 .aspectRatio(1f),
-            corner = 32.dp,
-            isVideo = state.hasVideo,
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            // Soft accent glow behind the artwork
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            listOf(colors.primary.copy(alpha = 0.30f), Color.Transparent)
+                        )
+                    )
+            )
+            Artwork(
+                uri = state.artworkUri,
+                title = state.title ?: "",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp)
+                    .shadow(18.dp, RoundedCornerShape(34.dp)),
+                corner = 34.dp,
+                isVideo = state.hasVideo,
+            )
+        }
 
         Spacer(Modifier.height(26.dp))
         Text(
@@ -165,17 +189,22 @@ fun AudioStage(
                                 Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
                             }
             }
-            FilledIconButton(
-                onClick = viewModel::playPause,
-                modifier = Modifier.size(72.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary,
-                ),
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .shadow(14.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(colors.primary, colors.secondary)))
+                    .clickable(
+                        onClickLabel = if (state.isPlaying) "Pause" else "Play",
+                        onClick = viewModel::playPause,
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
+                    tint = Color.White,
                     modifier = Modifier.size(38.dp),
                 )
             }

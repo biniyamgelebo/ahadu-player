@@ -185,6 +185,13 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.history] = encodeTracks(updated)
     }
 
+    suspend fun renameLocalTrack(id: String, title: String) = dataStore.edit { prefs ->
+        val tracks = decodeTracks(prefs[Keys.localTracks]).map {
+            if (it.id == id) it.copy(title = title) else it
+        }
+        prefs[Keys.localTracks] = encodeTracks(tracks)
+    }
+
     suspend fun removeFromHistory(ids: Collection<String>) = dataStore.edit { prefs ->
         prefs[Keys.history] = encodeTracks(
             decodeTracks(prefs[Keys.history]).filterNot { it.id in ids }

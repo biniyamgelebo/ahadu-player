@@ -29,6 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Contrast
@@ -103,6 +107,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onOpenThemeStore: () -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
+    onOpenTerms: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val update by viewModel.updateState.collectAsStateWithLifecycle()
@@ -112,6 +118,7 @@ fun SettingsScreen(
     var confirm by remember { mutableStateOf<SettingsConfirm?>(null) }
     var showEvents by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
 
     Column(
         modifier = modifier
@@ -440,7 +447,7 @@ fun SettingsScreen(
             SettingRow(
                 icon = Icons.Rounded.Info,
                 title = "Ahadu Media Player",
-                subtitle = "Offline media player for Android",
+                subtitle = "Media player for Android",
                 value = BuildConfig.VERSION_NAME,
             )
             RowDivider()
@@ -450,6 +457,46 @@ fun SettingsScreen(
                 subtitle = "Looks up the latest version online",
                 value = if (update.checking) "Checking…" else null,
                 onClick = { viewModel.checkForUpdates() },
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Code,
+                title = "Project on GitHub",
+                subtitle = "Source, themes and releases",
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/biniyamgelebo/ahadu-player"))
+                        )
+                    }
+                },
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.BugReport,
+                title = "Report an issue",
+                subtitle = "Tell us what went wrong",
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/biniyamgelebo/ahadu-player/issues"))
+                        )
+                    }
+                },
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Shield,
+                title = "Privacy policy",
+                subtitle = "What stays on your phone",
+                onClick = onOpenPrivacy,
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Description,
+                title = "Terms of use",
+                subtitle = "The agreement for using Ahadu",
+                onClick = onOpenTerms,
             )
             RowDivider()
             Surface(
