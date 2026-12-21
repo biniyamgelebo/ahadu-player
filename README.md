@@ -1,4 +1,4 @@
-# Zemen Player
+# Ahadu Media Player
 
 A modern, fully offline video and music player for Android.
 

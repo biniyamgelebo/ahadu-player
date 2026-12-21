@@ -114,7 +114,7 @@ fun VideoControls(
             }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
-                    text = state.title ?: "Zemen Player",
+                    text = state.title ?: "Ahadu Media Player",
                     style = MaterialTheme.typography.titleMedium,
                     color = ControlTint,
                     maxLines = 1,

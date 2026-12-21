@@ -97,7 +97,7 @@ fun AudioStage(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = state.artist ?: state.album ?: "Zemen Player",
+            text = state.artist ?: state.album ?: "Ahadu Media Player",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,

@@ -19,4 +19,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ZemenPlayer"
+rootProject.name = "AhaduPlayer"

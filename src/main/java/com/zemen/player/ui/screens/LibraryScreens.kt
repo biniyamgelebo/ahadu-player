@@ -885,7 +885,7 @@ private fun PermissionCard(onGrant: () -> Unit) {
             Text("Your media is waiting", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Allow access so Zemen can list the videos and music already on this phone. Nothing leaves the device.",
+                "Allow access so Ahadu can list the videos and music already on this phone. Nothing leaves the device.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

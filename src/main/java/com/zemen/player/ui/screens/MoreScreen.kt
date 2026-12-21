@@ -140,7 +140,7 @@ fun MoreScreen(
             Column(Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
                 MoreRow(Icons.Rounded.Settings, "Settings", "Theme, playback, subtitles", onOpenSettings)
                 MoreRow(Icons.Rounded.Movie, "Supported media", "Formats this player can open") { showFormats = true }
-                MoreRow(Icons.Rounded.Info, "About Zemen Player", "Version ${BuildConfig.VERSION_NAME}") { showAbout = true }
+                MoreRow(Icons.Rounded.Info, "About Ahadu Media Player", "Version ${BuildConfig.VERSION_NAME}") { showAbout = true }
             }
         }
 
@@ -266,7 +266,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Zemen Player", style = MaterialTheme.typography.titleLarge)
+                    Text("Ahadu Media Player", style = MaterialTheme.typography.titleLarge)
                     Text(
                         "Version ${BuildConfig.VERSION_NAME} · Offline media player",
                         style = MaterialTheme.typography.bodySmall,
@@ -344,7 +344,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                                     runCatching {
                                         context.startActivity(
                                             Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")).apply {
-                                                putExtra(Intent.EXTRA_SUBJECT, "Zemen Player feedback")
+                                                putExtra(Intent.EXTRA_SUBJECT, "Ahadu Media Player feedback")
                                             }
                                         )
                                     }
@@ -390,7 +390,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                     }
                 }
                 Text(
-                    "Thank you for using Zemen Player.",
+                    "Thank you for using Ahadu Media Player.",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -601,7 +601,7 @@ fun Wordmark(subtitle: String? = null, modifier: Modifier = Modifier) {
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "ZEMEN",
+                "AHADU",
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.sp,

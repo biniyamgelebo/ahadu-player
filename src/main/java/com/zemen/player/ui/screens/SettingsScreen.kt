@@ -125,7 +125,7 @@ fun SettingsScreen(
             SettingRow(
                 icon = Icons.Rounded.DarkMode,
                 title = "Theme",
-                subtitle = "Choose how Zemen looks",
+                subtitle = "Choose how Ahadu looks",
                 value = settings.themeMode.friendlyLabel,
                 onClick = { dialog = SettingsDialog.Theme },
             )
@@ -420,7 +420,7 @@ fun SettingsScreen(
         SettingsCard("About", Icons.Rounded.Info) {
             SettingRow(
                 icon = Icons.Rounded.Info,
-                title = "Zemen Player",
+                title = "Ahadu Media Player",
                 subtitle = "Offline media player for Android",
                 value = BuildConfig.VERSION_NAME,
             )
@@ -472,7 +472,7 @@ fun SettingsScreen(
                 }
             }
             Text(
-                "No account, no ads, no internet permission. Made with care for the Zemen project.",
+                "No account, no ads, no internet permission. Made with care for the Ahadu project.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 12.dp),
