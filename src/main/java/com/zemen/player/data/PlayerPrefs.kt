@@ -156,6 +156,12 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.history] = encodeTracks(updated)
     }
 
+    suspend fun removeFromHistory(ids: Collection<String>) = dataStore.edit { prefs ->
+        prefs[Keys.history] = encodeTracks(
+            decodeTracks(prefs[Keys.history]).filterNot { it.id in ids }
+        )
+    }
+
     // ---- codecs ----
 
     private fun encodePositions(positions: Map<String, Long>): String = buildJsonObject {

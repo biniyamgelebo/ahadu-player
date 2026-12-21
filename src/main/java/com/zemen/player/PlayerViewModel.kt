@@ -130,6 +130,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val history: StateFlow<List<MediaTrack>> = prefs.history
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    fun removeFromHistory(track: MediaTrack) = viewModelScope.launch {
+        prefs.removeFromHistory(listOf(track.id))
+        _messages.tryEmit("Removed from history")
+    }
+
+    fun clearHistory(tracks: List<MediaTrack>, label: String) = viewModelScope.launch {
+        if (tracks.isEmpty()) return@launch
+        prefs.removeFromHistory(tracks.map { it.id })
+        _messages.tryEmit("$label cleared")
+    }
+
     val privateIds: StateFlow<Set<String>> = prefs.privateIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 

@@ -8,7 +8,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -209,7 +211,13 @@ fun VideoLibraryScreen(
 
         if (recent.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                RecentlyPlayed("Continue watching", recent, onPlay = viewModel::playNow)
+                RecentlyPlayed(
+                    "Continue watching",
+                    recent,
+                    onPlay = viewModel::playNow,
+                    onRemove = viewModel::removeFromHistory,
+                    onClear = { viewModel.clearHistory(recent, "Continue watching") },
+                )
             }
         }
 
@@ -540,7 +548,13 @@ fun MusicLibraryScreen(
         }
 
         if (recent.isNotEmpty()) {
-            item { RecentlyPlayed("Recently played", recent, onPlay = viewModel::playNow) }
+            item { RecentlyPlayed(
+                "Recently played",
+                recent,
+                onPlay = viewModel::playNow,
+                onRemove = viewModel::removeFromHistory,
+                onClear = { viewModel.clearHistory(recent, "Recently played") },
+            ) }
         }
 
         if (!access.granted) {
@@ -721,8 +735,16 @@ private fun MusicRow(
 
 // ---------------- shared ----------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentlyPlayed(title: String, tracks: List<MediaTrack>, onPlay: (MediaTrack) -> Unit) {
+private fun RecentlyPlayed(
+    title: String,
+    tracks: List<MediaTrack>,
+    onPlay: (MediaTrack) -> Unit,
+    onRemove: (MediaTrack) -> Unit,
+    onClear: () -> Unit,
+) {
+    var menuTrack by remember { mutableStateOf<MediaTrack?>(null) }
     Column(Modifier.padding(top = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -732,18 +754,25 @@ private fun RecentlyPlayed(title: String, tracks: List<MediaTrack>, onPlay: (Med
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClear) { Text("Clear") }
         }
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(tracks, key = { it.id }) { track ->
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-                    tonalElevation = 1.dp,
-                    modifier = Modifier.clickable(onClickLabel = "Play ${track.title}") { onPlay(track) },
-                ) {
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.combinedClickable(
+                            onClickLabel = "Play ${track.title}",
+                            onLongClickLabel = "Options for ${track.title}",
+                            onLongClick = { menuTrack = track },
+                            onClick = { onPlay(track) },
+                        ),
+                    ) {
                     Row(
                         Modifier.padding(4.dp).padding(end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -767,6 +796,22 @@ private fun RecentlyPlayed(title: String, tracks: List<MediaTrack>, onPlay: (Med
                             modifier = Modifier.widthIn(max = 150.dp),
                         )
                     }
+                    }
+                    DropdownMenu(
+                        expanded = menuTrack?.id == track.id,
+                        onDismissRequest = { menuTrack = null },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Remove from $title") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Close, contentDescription = null)
+                            },
+                            onClick = {
+                                onRemove(track)
+                                menuTrack = null
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -774,7 +819,7 @@ private fun RecentlyPlayed(title: String, tracks: List<MediaTrack>, onPlay: (Med
 }
 
 @Composable
-private fun LibrarySearchField(
+fun LibrarySearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,

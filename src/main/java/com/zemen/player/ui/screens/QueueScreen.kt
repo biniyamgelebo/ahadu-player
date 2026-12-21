@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,17 @@ fun QueueScreen(
     val lastCleared by viewModel.lastClearedQueue.collectAsStateWithLifecycle()
     val undoDepth by viewModel.undoDepth.collectAsStateWithLifecycle()
     val redoDepth by viewModel.redoDepth.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    val visible = remember(queue.items, query) {
+        queue.items.withIndex()
+            .filter { (_, track) ->
+                query.isBlank() ||
+                    track.title.contains(query, ignoreCase = true) ||
+                    track.artist?.contains(query, ignoreCase = true) == true ||
+                    track.album?.contains(query, ignoreCase = true) == true
+            }
+            .map { it.index to it.value }
+    }
 
     val repeatLabel = when (state.repeatMode) {
         Player.REPEAT_MODE_ONE -> "Repeat one"
@@ -296,6 +308,14 @@ fun QueueScreen(
                 }
             }
         } else {
+            LibrarySearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search playlist",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -303,7 +323,11 @@ fun QueueScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "${queue.items.size} in playlist",
+                    if (query.isBlank()) {
+                        "${queue.items.size} in playlist"
+                    } else {
+                        "${visible.size} of ${queue.items.size} in playlist"
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -311,12 +335,19 @@ fun QueueScreen(
                 TextButton(onClick = viewModel::clearQueue) { Text("Clear all") }
             }
 
-            LazyColumn(
+            if (visible.isEmpty()) {
+                Text(
+                    "No matches for \"$query\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            } else LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
-                itemsIndexed(queue.items, key = { index, track -> "$index-${track.id}" }) { index, track ->
+                items(visible, key = { "${it.first}-${it.second.id}" }) { (index, track) ->
                     QueueRow(
                         index = index,
                         track = track,
