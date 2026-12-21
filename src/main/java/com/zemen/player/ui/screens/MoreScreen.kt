@@ -601,17 +601,24 @@ fun Wordmark(subtitle: String? = null, modifier: Modifier = Modifier) {
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "AHADU",
+                "Ahadu",
                 style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-1.5).sp,
             )
             Box(
                 Modifier
-                    .padding(start = 6.dp, top = 6.dp)
-                    .size(9.dp)
+                    .padding(start = 5.dp, top = 8.dp)
+                    .size(10.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.secondary,
+                            )
+                        )
+                    )
             )
         }
         subtitle?.let {
