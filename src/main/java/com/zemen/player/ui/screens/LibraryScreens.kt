@@ -87,6 +87,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -885,6 +887,7 @@ private fun RecentlyPlayed(
     onClear: () -> Unit,
 ) {
     var menuTrack by remember { mutableStateOf<MediaTrack?>(null) }
+    val haptics = LocalHapticFeedback.current
     Column(Modifier.padding(top = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -909,7 +912,10 @@ private fun RecentlyPlayed(
                         modifier = Modifier.combinedClickable(
                             onClickLabel = "Play ${track.title}",
                             onLongClickLabel = "Options for ${track.title}",
-                            onLongClick = { menuTrack = track },
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menuTrack = track
+                            },
                             onClick = { onPlay(track) },
                         ),
                     ) {

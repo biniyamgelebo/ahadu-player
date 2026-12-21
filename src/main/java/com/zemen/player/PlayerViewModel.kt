@@ -499,7 +499,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit("Moved to private")
     }
 
-    fun removePrivate(id: String) = viewModelScope.launch { prefs.removePrivateId(id) }
+    fun removePrivate(id: String) = viewModelScope.launch {
+        prefs.removePrivateId(id)
+        _messages.tryEmit("Exported to the library")
+    }
 
     fun removePrivateAll(ids: Collection<String>) = viewModelScope.launch {
         ids.forEach { prefs.removePrivateId(it) }
@@ -631,6 +634,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             // The intent can arrive before the media service has connected.
             _controller.filterNotNull().first()
             playNow(track)
+        }
+    }
+
+    fun importPrivateFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            uris.forEach { uri ->
+                val track = trackForUri(uri)
+                prefs.addLocalTrack(track)
+                prefs.addPrivateId(track.id)
+            }
+            _messages.tryEmit(
+                if (uris.size == 1) "Added 1 file to private"
+                else "Added ${uris.size} files to private"
+            )
         }
     }
 

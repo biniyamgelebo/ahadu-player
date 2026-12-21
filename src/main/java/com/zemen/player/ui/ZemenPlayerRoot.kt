@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -101,7 +104,7 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                 inPip = false,
                 onBack = { playerOpen = false },
             )
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+            AhaduSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
         return
     }
@@ -133,7 +136,7 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            SnackbarHost(
+            AhaduSnackbarHost(
                 snackbar,
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -147,7 +150,7 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     AppBackground {
         Scaffold(
             containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(snackbar) },
+            snackbarHost = { AhaduSnackbarHost(snackbar) },
             bottomBar = {
                 Column(Modifier.fillMaxWidth()) {
                     MiniPlayer(
@@ -273,6 +276,34 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Rounded, icon-led snackbar used for all in-app feedback. */
+@Composable
+private fun AhaduSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(hostState, modifier) { data ->
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            shadowElevation = 8.dp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(data.visuals.message, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
