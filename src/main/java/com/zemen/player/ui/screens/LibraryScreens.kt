@@ -41,6 +41,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.activity.result.IntentSenderRequest
+import android.provider.MediaStore
+import android.net.Uri
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -163,6 +169,7 @@ fun VideoLibraryScreen(
 
     val recent = remember(history, privateIds) { history.filter { it.kind == MediaKind.Video && it.id !in privateIds }.take(8) }
 
+    var pendingDelete by remember { mutableStateOf<MediaTrack?>(null) }
     val videos = remember(device.videos, localTracks) {
         (device.videos + localTracks.filter { it.kind != MediaKind.Audio }).distinctBy { it.id }
     }
@@ -174,6 +181,8 @@ fun VideoLibraryScreen(
             .filter { it.matches(query) }
             .sortedWith(sort.comparator)
     }
+
+    TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -291,6 +300,12 @@ fun VideoLibraryScreen(
                     onEnqueue = { viewModel.enqueue(track) },
                     onPlayNext = { viewModel.playNext(track) },
                     onMakePrivate = { viewModel.addPrivate(track) },
+                    onRemove = if (localTracks.any { it.id == track.id }) {
+                        { viewModel.removeLocalTrack(track.id) }
+                    } else null,
+                    onDelete = if (canDeleteFile(track)) {
+                        { pendingDelete = track }
+                    } else null,
                 )
             }
         }
@@ -380,6 +395,8 @@ private fun VideoCard(
     onEnqueue: () -> Unit,
     onPlayNext: () -> Unit,
     onMakePrivate: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(
@@ -446,6 +463,20 @@ private fun VideoCard(
                             leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
                             onClick = { menuOpen = false; onMakePrivate() },
                         )
+                        onRemove?.let { remove ->
+                            DropdownMenuItem(
+                                text = { Text("Remove from library") },
+                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+                                onClick = { menuOpen = false; remove() },
+                            )
+                        }
+                        onDelete?.let { delete ->
+                            DropdownMenuItem(
+                                text = { Text("Delete file") },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                                onClick = { menuOpen = false; delete() },
+                            )
+                        }
                     }
                 }
             }
@@ -521,6 +552,7 @@ fun MusicLibraryScreen(
 
     val recent = remember(history, privateIds) { history.filter { it.kind != MediaKind.Video && it.id !in privateIds }.take(8) }
 
+    var pendingDelete by remember { mutableStateOf<MediaTrack?>(null) }
     val songs = remember(device.audio, localTracks) {
         (device.audio + localTracks.filter { it.kind != MediaKind.Video }).distinctBy { it.id }
     }
@@ -538,6 +570,8 @@ fun MusicLibraryScreen(
             .map { (name, tracks) -> MusicAlbum(name ?: "", tracks.first().artworkUri, tracks) }
             .sortedBy { it.name.lowercase() }
     }
+
+    TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -669,6 +703,12 @@ fun MusicLibraryScreen(
                     onEnqueue = { viewModel.enqueue(track) },
                     onPlayNext = { viewModel.playNext(track) },
                     onMakePrivate = { viewModel.addPrivate(track) },
+                    onRemove = if (localTracks.any { it.id == track.id }) {
+                        { viewModel.removeLocalTrack(track.id) }
+                    } else null,
+                    onDelete = if (canDeleteFile(track)) {
+                        { pendingDelete = track }
+                    } else null,
                 )
             }
         }
@@ -684,6 +724,8 @@ private fun MusicRow(
     onEnqueue: () -> Unit,
     onPlayNext: () -> Unit,
     onMakePrivate: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(
@@ -760,10 +802,75 @@ private fun MusicRow(
                         leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
                         onClick = { menuOpen = false; onMakePrivate() },
                     )
+                    onRemove?.let { remove ->
+                        DropdownMenuItem(
+                            text = { Text("Remove from library") },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+                            onClick = { menuOpen = false; remove() },
+                        )
+                    }
+                    onDelete?.let { delete ->
+                        DropdownMenuItem(
+                            text = { Text("Delete file") },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                            onClick = { menuOpen = false; delete() },
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+// ---------------- shared ----------------
+
+private fun canDeleteFile(track: MediaTrack): Boolean =
+    track.uri.startsWith("content://media/") || track.uri.startsWith("file://")
+
+@Composable
+private fun TrackDeleteDialog(
+    track: MediaTrack?,
+    viewModel: PlayerViewModel,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) viewModel.onTrackDeleted()
+    }
+    if (track == null) return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Delete file?") },
+        text = {
+            Text("\"${track.title}\" will be removed from this phone. This can't be undone.")
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val uri = Uri.parse(track.uri)
+                onDismiss()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uri.scheme == "content") {
+                    runCatching {
+                        launcher.launch(
+                            IntentSenderRequest.Builder(
+                                MediaStore.createDeleteRequest(
+                                    context.contentResolver,
+                                    listOf(uri),
+                                ).intentSender
+                            ).build()
+                        )
+                    }.onFailure { viewModel.notifyDeleteFailed() }
+                } else {
+                    runCatching { context.contentResolver.delete(uri, null, null) }
+                        .onSuccess { viewModel.onTrackDeleted() }
+                        .onFailure { viewModel.notifyDeleteFailed() }
+                }
+            }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 // ---------------- shared ----------------

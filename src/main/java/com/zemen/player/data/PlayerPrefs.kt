@@ -36,9 +36,27 @@ enum class CaptionTextColor { White, Yellow, Cyan }
 
 enum class CaptionBackground { None, Solid, Translucent }
 
+/** An accent downloaded from the theme store, stored as "#RRGGBB" colors. */
+data class CustomAccent(
+    val name: String,
+    val primary: String,
+    val secondary: String,
+) {
+    fun encode(): String = "$name|$primary|$secondary"
+
+    companion object {
+        fun decode(raw: String?): CustomAccent? {
+            val parts = raw?.split('|') ?: return null
+            if (parts.size != 3 || parts[0].isBlank()) return null
+            return CustomAccent(parts[0], parts[1], parts[2])
+        }
+    }
+}
+
 data class PlayerSettings(
     val themeMode: ThemeMode = ThemeMode.Dark,
     val accent: Accent = Accent.Amber,
+    val customAccent: CustomAccent? = null,
     val resumeEnabled: Boolean = true,
     val autoplayNext: Boolean = true,
     val defaultSpeed: Float = 1f,
@@ -62,6 +80,7 @@ class PlayerPrefs(context: Context) {
         PlayerSettings(
             themeMode = prefs[Keys.theme]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.Dark,
             accent = prefs[Keys.accent]?.let { name -> Accent.entries.firstOrNull { it.name == name } } ?: Accent.Amber,
+            customAccent = CustomAccent.decode(prefs[Keys.customAccent]),
             resumeEnabled = prefs[Keys.resume] ?: true,
             autoplayNext = prefs[Keys.autoplay] ?: true,
             defaultSpeed = prefs[Keys.speed] ?: 1f,
@@ -92,7 +111,14 @@ class PlayerPrefs(context: Context) {
     val pinHash: Flow<String?> = dataStore.data.map { prefs -> prefs[Keys.pinHash] }
 
     suspend fun setThemeMode(mode: ThemeMode) = dataStore.edit { it[Keys.theme] = mode.name }
-    suspend fun setAccent(accent: Accent) = dataStore.edit { it[Keys.accent] = accent.name }
+    suspend fun setAccent(accent: Accent) = dataStore.edit {
+        it[Keys.accent] = accent.name
+        it.remove(Keys.customAccent)
+    }
+    suspend fun setCustomAccent(accent: CustomAccent) = dataStore.edit {
+        it[Keys.customAccent] = accent.encode()
+    }
+    suspend fun clearCustomAccent() = dataStore.edit { it.remove(Keys.customAccent) }
     suspend fun setResumeEnabled(enabled: Boolean) = dataStore.edit { it[Keys.resume] = enabled }
     suspend fun setAutoplayNext(enabled: Boolean) = dataStore.edit { it[Keys.autoplay] = enabled }
     suspend fun setDefaultSpeed(speed: Float) = dataStore.edit { it[Keys.speed] = speed }
@@ -197,6 +223,7 @@ class PlayerPrefs(context: Context) {
     private object Keys {
         val theme = stringPreferencesKey("theme")
         val accent = stringPreferencesKey("accent")
+        val customAccent = stringPreferencesKey("custom_accent")
         val resume = booleanPreferencesKey("resume")
         val autoplay = booleanPreferencesKey("autoplay")
         val speed = floatPreferencesKey("speed")

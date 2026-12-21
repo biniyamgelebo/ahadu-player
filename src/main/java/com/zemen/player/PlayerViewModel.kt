@@ -22,7 +22,12 @@ import com.zemen.player.data.Accent
 import com.zemen.player.data.CaptionBackground
 import com.zemen.player.data.CaptionTextColor
 import com.zemen.player.data.DeviceMedia
+import com.zemen.player.data.AppRelease
+import com.zemen.player.data.CustomAccent
 import com.zemen.player.data.DeviceMediaRepository
+import com.zemen.player.data.OnlineTheme
+import com.zemen.player.data.ThemeRepository
+import com.zemen.player.data.VersionCompare
 import com.zemen.player.data.MediaKind
 import com.zemen.player.data.MediaTrack
 import com.zemen.player.data.PinHasher
@@ -55,6 +60,21 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+/** Result of an online update check. */
+data class UpdateState(
+    val checking: Boolean = false,
+    val release: AppRelease? = null,
+    val upToDate: Boolean = false,
+    val error: String? = null,
+)
+
+/** State of the online theme catalog screen. */
+data class ThemeStoreState(
+    val loading: Boolean = false,
+    val themes: List<OnlineTheme> = emptyList(),
+    val error: String? = null,
+)
 
 /**
  * Single UI-side owner of the MediaController connection and all user
@@ -114,6 +134,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerSettings())
 
     private val deviceMediaRepository = DeviceMediaRepository(application)
+    private val themeRepository = ThemeRepository()
+
+    private val _themeStore = MutableStateFlow(ThemeStoreState())
+    val themeStore: StateFlow<ThemeStoreState> = _themeStore.asStateFlow()
+
+    private val _updateState = MutableStateFlow(UpdateState())
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
     private val _deviceMedia = MutableStateFlow(DeviceMedia())
     val deviceMedia: StateFlow<DeviceMedia> = _deviceMedia.asStateFlow()
@@ -616,7 +643,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun removeLocalTrack(id: String) {
-        viewModelScope.launch { prefs.removeLocalTrack(id) }
+        viewModelScope.launch {
+            prefs.removeLocalTrack(id)
+            _messages.tryEmit("Removed from library")
+        }
+    }
+
+    /** Called after the system dialog deleted the media file. */
+    fun onTrackDeleted() {
+        loadDeviceMedia()
+        _messages.tryEmit("File deleted")
+    }
+
+    fun notifyDeleteFailed() {
+        _messages.tryEmit("Couldn't delete this file")
     }
 
     fun retry() = withController { player ->
@@ -681,6 +721,54 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setAccent(accent: Accent) = viewModelScope.launch {
         prefs.setAccent(accent)
         _messages.tryEmit("Accent: ${accent.name}")
+    }
+
+    fun loadOnlineThemes(force: Boolean = false) {
+        if (_themeStore.value.loading) return
+        if (!force && _themeStore.value.themes.isNotEmpty()) return
+        _themeStore.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            themeRepository.fetchCatalog()
+                .onSuccess { themes -> _themeStore.value = ThemeStoreState(themes = themes) }
+                .onFailure { error ->
+                    _themeStore.value = ThemeStoreState(
+                        error = error.message ?: "Could not reach the theme store",
+                    )
+                }
+        }
+    }
+
+    fun applyOnlineTheme(theme: OnlineTheme) = viewModelScope.launch {
+        prefs.setCustomAccent(CustomAccent(theme.name, theme.primary, theme.secondary))
+        _messages.tryEmit("Theme applied: ${theme.name}")
+    }
+
+    fun clearOnlineTheme() = viewModelScope.launch {
+        prefs.clearCustomAccent()
+        _messages.tryEmit("Back to the built-in colors")
+    }
+
+    fun checkForUpdates() {
+        if (_updateState.value.checking) return
+        _updateState.value = UpdateState(checking = true)
+        viewModelScope.launch {
+            themeRepository.fetchLatestRelease()
+                .onSuccess { release ->
+                    _updateState.value = UpdateState(
+                        release = release,
+                        upToDate = !VersionCompare.isNewer(release.versionName, BuildConfig.VERSION_NAME),
+                    )
+                }
+                .onFailure { error ->
+                    _updateState.value = UpdateState(
+                        error = error.message ?: "Could not check for updates",
+                    )
+                }
+        }
+    }
+
+    fun dismissUpdateCheck() {
+        _updateState.value = UpdateState()
     }
     fun setResumeEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setResumeEnabled(enabled) }
     fun setAutoplayNext(enabled: Boolean) = viewModelScope.launch { prefs.setAutoplayNext(enabled) }

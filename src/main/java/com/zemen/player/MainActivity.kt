@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zemen.player.data.ThemeMode
 import com.zemen.player.ui.ZemenPlayerRoot
 import com.zemen.player.ui.theme.ZemenPlayerTheme
+import com.zemen.player.ui.theme.parseHexColor
 
 class MainActivity : ComponentActivity() {
 
@@ -38,7 +39,16 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
             }
-            ZemenPlayerTheme(darkTheme = dark, accent = settings.accent) {
+            val customColors = settings.customAccent?.let { custom ->
+                val primary = parseHexColor(custom.primary) ?: return@let null
+                val secondary = parseHexColor(custom.secondary) ?: return@let null
+                primary to secondary
+            }
+            ZemenPlayerTheme(
+                darkTheme = dark,
+                accent = settings.accent,
+                customColors = customColors,
+            ) {
                 ZemenPlayerRoot(viewModel = viewModel, inPip = inPip)
             }
             androidx.compose.runtime.SideEffect {

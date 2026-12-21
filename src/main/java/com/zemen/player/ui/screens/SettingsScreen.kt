@@ -1,5 +1,8 @@
 package com.zemen.player.ui.screens
 
+import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
+import android.content.Intent
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.History
@@ -47,6 +51,7 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -78,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zemen.player.BuildConfig
 import com.zemen.player.PlayerViewModel
+import com.zemen.player.UpdateState
 import com.zemen.player.data.Accent
 import com.zemen.player.data.CaptionBackground
 import com.zemen.player.data.CaptionTextColor
@@ -94,8 +100,10 @@ fun SettingsScreen(
     viewModel: PlayerViewModel,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onOpenThemeStore: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val update by viewModel.updateState.collectAsStateWithLifecycle()
     val counters by PlaybackAnalytics.counters.collectAsStateWithLifecycle()
     val events by PlaybackAnalytics.events.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -190,6 +198,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Download,
+                title = "Theme store",
+                subtitle = "Download accent themes online",
+                value = settings.customAccent?.name,
+                onClick = onOpenThemeStore,
+            )
         }
 
         // ---------- Playback ----------
@@ -425,6 +441,14 @@ fun SettingsScreen(
                 value = BuildConfig.VERSION_NAME,
             )
             RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Refresh,
+                title = "Check for updates",
+                subtitle = "Looks up the latest version online",
+                value = if (update.checking) "Checking…" else null,
+                onClick = { viewModel.checkForUpdates() },
+            )
+            RowDivider()
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = colors.surfaceVariant.copy(alpha = 0.55f),
@@ -472,7 +496,7 @@ fun SettingsScreen(
                 }
             }
             Text(
-                "No account, no ads, no internet permission. Made with care for the Ahadu project.",
+                "No account, no ads. Internet is used only for the theme store and update checks. Made with care for the Ahadu project.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 12.dp),
@@ -511,6 +535,71 @@ fun SettingsScreen(
             onDismiss = { dialog = null },
         )
         null -> Unit
+    }
+
+    UpdateCheckDialog(update = update, onDismiss = viewModel::dismissUpdateCheck)
+}
+
+@Composable
+private fun UpdateCheckDialog(update: UpdateState, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val release = update.release
+    when {
+        update.checking -> AlertDialog(
+            onDismissRequest = {},
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Checking for updates") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Looking up the latest version…", style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {},
+        )
+        release != null -> AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Text(if (update.upToDate) "You're up to date" else "Update available")
+            },
+            text = {
+                Column {
+                    Text(
+                        if (update.upToDate) {
+                            "Ahadu Media Player ${release.versionName} is the latest version."
+                        } else {
+                            "Version ${release.versionName} is available."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (release.notes.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(release.notes, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                if (!update.upToDate) {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(release.url))
+                            )
+                        }
+                    }) { Text("Get it") }
+                }
+                TextButton(onClick = onDismiss) { Text("Close") }
+            },
+        )
+        update.error != null -> AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Couldn't check for updates") },
+            text = { Text(update.error ?: "", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        )
     }
 }
 

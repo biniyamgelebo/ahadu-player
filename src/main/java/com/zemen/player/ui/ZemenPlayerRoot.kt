@@ -57,6 +57,7 @@ import com.zemen.player.ui.screens.MusicLibraryScreen
 import com.zemen.player.ui.screens.PrivateScreen
 import com.zemen.player.ui.screens.QueueScreen
 import com.zemen.player.ui.screens.SettingsScreen
+import com.zemen.player.ui.screens.ThemeStoreScreen
 import com.zemen.player.ui.screens.VideoLibraryScreen
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -66,7 +67,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     More("More", Icons.Outlined.Apps),
 }
 
-private enum class Overlay { Settings, Equalizer, Private }
+private enum class Overlay { Settings, Equalizer, Private, ThemeStore }
 
 @Composable
 fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
@@ -110,6 +111,7 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                     viewModel = viewModel,
                     modifier = Modifier.fillMaxSize(),
                     onBack = { overlay = null },
+                    onOpenThemeStore = { overlay = Overlay.ThemeStore },
                 )
                 Overlay.Equalizer -> EqualizerScreen(
                     viewModel = viewModel,
@@ -117,6 +119,11 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                     modifier = Modifier.fillMaxSize(),
                 )
                 Overlay.Private -> PrivateScreen(
+                    viewModel = viewModel,
+                    onBack = { overlay = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Overlay.ThemeStore -> ThemeStoreScreen(
                     viewModel = viewModel,
                     onBack = { overlay = null },
                     modifier = Modifier.fillMaxSize(),

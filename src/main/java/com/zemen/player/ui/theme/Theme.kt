@@ -21,12 +21,17 @@ import com.zemen.player.data.Accent
 fun ZemenPlayerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accent: Accent = Accent.Violet,
+    customColors: Pair<Color, Color>? = null,
     content: @Composable () -> Unit,
 ) {
-    val (primary, secondary) = accentColors(accent)
+    val (primary, secondary) = customColors ?: accentColors(accent)
     val colorScheme = if (darkTheme) darkScheme(primary, secondary) else lightScheme(primary, secondary)
     MaterialTheme(colorScheme = colorScheme, typography = PlayerTypography, content = content)
 }
+
+/** Parses a "#RRGGBB" color, returning null when it is malformed. */
+fun parseHexColor(hex: String): Color? =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
 
 fun accentColors(accent: Accent): Pair<Color, Color> = when (accent) {
     Accent.Violet -> Color(0xFF7C5CFF) to Color(0xFF22D3EE)
