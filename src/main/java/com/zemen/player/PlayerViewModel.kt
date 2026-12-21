@@ -487,7 +487,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setEqLevels(levels: List<Float>) = viewModelScope.launch { prefs.setEqLevels(levels) }
 
-    fun setPin(pin: String) = viewModelScope.launch { prefs.setPinHash(PinHasher.hash(pin)) }
+    fun setPin(pin: String) = viewModelScope.launch {
+        prefs.setPinHash(PinHasher.hash(pin))
+        _messages.tryEmit("PIN saved")
+    }
 
     fun verifyPin(pin: String): Boolean = pinHash.value == PinHasher.hash(pin)
 

@@ -48,11 +48,24 @@ class ThemeRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun fetchCatalog(): Result<List<OnlineTheme>> = withContext(Dispatchers.IO) {
-        runCatching { json.decodeFromString<ThemeCatalog>(fetch(CATALOG_URL)).themes }
+        runCatching { json.decodeFromString<ThemeCatalog>(fetchFirst(CATALOG_URLS)).themes }
     }
 
     suspend fun fetchLatestRelease(): Result<AppRelease> = withContext(Dispatchers.IO) {
-        runCatching { json.decodeFromString<AppRelease>(fetch(RELEASE_URL)) }
+        runCatching { json.decodeFromString<AppRelease>(fetchFirst(RELEASE_URLS)) }
+    }
+
+    /** Tries each mirror in order: GitHub raw first, then the jsDelivr CDN. */
+    private fun fetchFirst(urls: List<String>): String {
+        var lastError: Throwable? = null
+        for (url in urls) {
+            try {
+                return fetch(url)
+            } catch (error: Throwable) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("No theme catalog URL configured")
     }
 
     private fun fetch(url: String): String {
@@ -71,10 +84,15 @@ class ThemeRepository {
     }
 
     companion object {
-        const val CATALOG_URL =
-            "https://raw.githubusercontent.com/biniyamgelebo/ahadu-player/main/themes/themes.json"
-        const val RELEASE_URL =
-            "https://raw.githubusercontent.com/biniyamgelebo/ahadu-player/main/version.json"
-        private const val TIMEOUT_MS = 10_000
+        private const val REPO = "biniyamgelebo/ahadu-player"
+        val CATALOG_URLS = listOf(
+            "https://raw.githubusercontent.com/$REPO/main/themes/themes.json",
+            "https://cdn.jsdelivr.net/gh/$REPO@main/themes/themes.json",
+        )
+        val RELEASE_URLS = listOf(
+            "https://raw.githubusercontent.com/$REPO/main/version.json",
+            "https://cdn.jsdelivr.net/gh/$REPO@main/version.json",
+        )
+        private const val TIMEOUT_MS = 15_000
     }
 }

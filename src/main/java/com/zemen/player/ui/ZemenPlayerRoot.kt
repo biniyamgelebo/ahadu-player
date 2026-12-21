@@ -93,19 +93,23 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
 
     if (playerOpen) {
         BackHandler { playerOpen = false }
-        PlayerScreen(
-            viewModel = viewModel,
-            state = state,
-            queue = queue,
-            inPip = false,
-            onBack = { playerOpen = false },
-        )
+        Box(Modifier.fillMaxSize()) {
+            PlayerScreen(
+                viewModel = viewModel,
+                state = state,
+                queue = queue,
+                inPip = false,
+                onBack = { playerOpen = false },
+            )
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
         return
     }
 
     overlay?.let { route ->
         BackHandler { overlay = null }
         AppBackground {
+            Box(Modifier.fillMaxSize()) {
             when (route) {
                 Overlay.Settings -> SettingsScreen(
                     viewModel = viewModel,
@@ -128,6 +132,13 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                     onBack = { overlay = null },
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+            SnackbarHost(
+                snackbar,
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding(),
+            )
             }
         }
         return

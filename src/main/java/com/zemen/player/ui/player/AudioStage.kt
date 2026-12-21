@@ -151,15 +151,19 @@ fun AudioStage(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = viewModel::toggleShuffle) {
-                Icon(
-                    Icons.Rounded.Shuffle,
-                    contentDescription = if (state.shuffle) "Shuffle on" else "Shuffle off",
-                    tint = if (state.shuffle) colors.primary else colors.onSurfaceVariant,
-                )
+            CaptionedControl(label = "Shuffle") {
+                IconButton(onClick = viewModel::toggleShuffle) {
+                                Icon(
+                                    Icons.Rounded.Shuffle,
+                                    contentDescription = if (state.shuffle) "Shuffle on" else "Shuffle off",
+                                    tint = if (state.shuffle) colors.primary else colors.onSurfaceVariant,
+                                )
+                            }
             }
-            IconButton(onClick = viewModel::previous) {
-                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
+            CaptionedControl(label = "Previous") {
+                IconButton(onClick = viewModel::previous) {
+                                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
+                            }
             }
             FilledIconButton(
                 onClick = viewModel::playPause,
@@ -175,19 +179,23 @@ fun AudioStage(
                     modifier = Modifier.size(38.dp),
                 )
             }
-            IconButton(onClick = viewModel::next) {
-                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
+            CaptionedControl(label = "Next") {
+                IconButton(onClick = viewModel::next) {
+                                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
+                            }
             }
-            IconButton(onClick = viewModel::cycleRepeat) {
-                Icon(
-                    imageVector = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    contentDescription = when (state.repeatMode) {
-                        Player.REPEAT_MODE_ONE -> "Repeat one"
-                        Player.REPEAT_MODE_ALL -> "Repeat all"
-                        else -> "Repeat off"
-                    },
-                    tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.primary else colors.onSurfaceVariant,
-                )
+            CaptionedControl(label = "Repeat") {
+                IconButton(onClick = viewModel::cycleRepeat) {
+                                Icon(
+                                    imageVector = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                    contentDescription = when (state.repeatMode) {
+                                        Player.REPEAT_MODE_ONE -> "Repeat one"
+                                        Player.REPEAT_MODE_ALL -> "Repeat all"
+                                        else -> "Repeat off"
+                                    },
+                                    tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.primary else colors.onSurfaceVariant,
+                                )
+                            }
             }
         }
 
@@ -263,5 +271,18 @@ fun AudioStage(
                 }
             }
         }
+    }
+}
+
+/** An icon button with a caption underneath, so each control is easy to learn. */
+@Composable
+private fun CaptionedControl(label: String, content: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        content()
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

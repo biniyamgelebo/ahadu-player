@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -214,7 +215,7 @@ fun VideoControls(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                 ) {
-                    IconButton(onClick = onLock) {
+                    LabeledControl(label = "Lock", onClick = onLock) {
                         Icon(
                             Icons.Outlined.Lock,
                             contentDescription = "Lock controls. Tap the lock pill or press Back to unlock.",
@@ -244,10 +245,14 @@ fun VideoControls(
                         color = ControlTint.copy(alpha = 0.6f),
                     )
                     Spacer(Modifier.width(4.dp))
-                    TextButton(onClick = onSpeed) {
-                        Text(formatSpeed(state.speed), color = ControlTint)
+                    LabeledControl(label = "Speed", onClick = onSpeed) {
+                        Text(
+                            formatSpeed(state.speed),
+                            color = ControlTint,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
-                    IconButton(onClick = viewModel::cycleRepeat) {
+                    LabeledControl(label = "Repeat", onClick = viewModel::cycleRepeat) {
                         Icon(
                             imageVector = when (state.repeatMode) {
                                 Player.REPEAT_MODE_ONE -> Icons.Outlined.RepeatOne
@@ -261,14 +266,14 @@ fun VideoControls(
                             tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) activeTint else ControlTint,
                         )
                     }
-                    IconButton(onClick = viewModel::toggleShuffle) {
+                    LabeledControl(label = "Shuffle", onClick = viewModel::toggleShuffle) {
                         Icon(
                             Icons.Outlined.Shuffle,
                             contentDescription = if (state.shuffle) "Shuffle on" else "Shuffle off",
                             tint = if (state.shuffle) activeTint else ControlTint,
                         )
                     }
-                    IconButton(onClick = viewModel::toggleCaptions) {
+                    LabeledControl(label = "Captions", onClick = viewModel::toggleCaptions) {
                         Icon(
                             Icons.Outlined.Subtitles,
                             contentDescription = "Captions",
@@ -276,39 +281,41 @@ fun VideoControls(
                         )
                     }
                     if (chapters.isNotEmpty()) {
-                        IconButton(
+                        LabeledControl(
+                            label = "Prev ch.",
                             onClick = {
                                 val previous = chapters.lastOrNull { it.startMs < state.positionMs - 3_000 }
                                 viewModel.seekTo(previous?.startMs ?: 0L)
-                            }
+                            },
                         ) {
                             Icon(Icons.Outlined.FastRewind, contentDescription = "Previous chapter", tint = ControlTint)
                         }
-                        IconButton(
+                        LabeledControl(
+                            label = "Next ch.",
                             onClick = {
                                 chapters.firstOrNull { it.startMs > state.positionMs + 500 }?.let {
                                     viewModel.seekTo(it.startMs)
                                 }
-                            }
+                            },
                         ) {
                             Icon(Icons.Outlined.FastForward, contentDescription = "Next chapter", tint = ControlTint)
                         }
                     }
-                    IconButton(onClick = onCycleScale) {
+                    LabeledControl(label = "Screen fit", onClick = onCycleScale) {
                         Icon(
                             Icons.Outlined.AspectRatio,
                             contentDescription = "Change screen fit",
                             tint = ControlTint,
                         )
                     }
-                    IconButton(onClick = onRotate) {
+                    LabeledControl(label = "Rotate", onClick = onRotate) {
                         Icon(
                             Icons.Outlined.ScreenRotation,
                             contentDescription = "Rotate screen",
                             tint = ControlTint,
                         )
                     }
-                    IconButton(onClick = onShare) {
+                    LabeledControl(label = "Share", onClick = onShare) {
                         Icon(Icons.Outlined.Share, contentDescription = "Share media", tint = ControlTint)
                     }
                 }
@@ -341,5 +348,30 @@ fun AudioTopBar(
         IconButton(onClick = onSettings) {
             Icon(Icons.Outlined.Tune, contentDescription = "Player settings")
         }
+    }
+}
+
+/** A small icon button with a caption underneath, for the control bars. */
+@Composable
+private fun LabeledControl(
+    label: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { content() }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 9.sp,
+            color = ControlTint.copy(alpha = 0.85f),
+            maxLines = 1,
+        )
     }
 }

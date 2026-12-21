@@ -95,6 +95,8 @@ import kotlin.math.roundToInt
 
 private enum class SettingsDialog { Theme, Speed, TextColor, Background }
 
+private enum class SettingsConfirm { ClearPositions, ResetStats }
+
 @Composable
 fun SettingsScreen(
     viewModel: PlayerViewModel,
@@ -107,6 +109,7 @@ fun SettingsScreen(
     val counters by PlaybackAnalytics.counters.collectAsStateWithLifecycle()
     val events by PlaybackAnalytics.events.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    var confirm by remember { mutableStateOf<SettingsConfirm?>(null) }
     var showEvents by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 
@@ -238,7 +241,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.RestartAlt,
                 title = "Clear saved positions",
                 subtitle = "Forget every resume point",
-                onClick = viewModel::clearResumePositions,
+                onClick = { confirm = SettingsConfirm.ClearPositions },
             )
         }
 
@@ -405,7 +408,7 @@ fun SettingsScreen(
             SettingRow(
                 icon = Icons.Rounded.Refresh,
                 title = "Reset stats",
-                onClick = { PlaybackAnalytics.reset() },
+                onClick = { confirm = SettingsConfirm.ResetStats },
             )
         }
 
@@ -538,6 +541,41 @@ fun SettingsScreen(
     }
 
     UpdateCheckDialog(update = update, onDismiss = viewModel::dismissUpdateCheck)
+
+    confirm?.let { action ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Text(
+                    when (action) {
+                        SettingsConfirm.ClearPositions -> "Clear saved positions?"
+                        SettingsConfirm.ResetStats -> "Reset playback stats?"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    when (action) {
+                        SettingsConfirm.ClearPositions -> "Every file will start from the beginning again."
+                        SettingsConfirm.ResetStats -> "The counters and recent activity will be emptied."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    when (action) {
+                        SettingsConfirm.ClearPositions -> viewModel.clearResumePositions()
+                        SettingsConfirm.ResetStats -> PlaybackAnalytics.reset()
+                    }
+                    confirm = null
+                }) { Text("Confirm") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = null }) { Text("Cancel") }
+            },
+        )
+    }
 }
 
 @Composable

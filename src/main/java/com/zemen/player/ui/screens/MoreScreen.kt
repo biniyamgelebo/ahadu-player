@@ -412,6 +412,7 @@ private fun StatsDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    var confirmReset by remember { mutableStateOf(false) }
     val metrics = listOf(
         "Plays" to counters.plays,
         "Loading pauses" to counters.rebuffers,
@@ -541,9 +542,23 @@ private fun StatsDialog(
             TextButton(onClick = onDismiss) { Text("Close") }
         },
         dismissButton = {
-            TextButton(onClick = onReset, enabled = hasData) { Text("Reset stats") }
+            TextButton(onClick = { confirmReset = true }, enabled = hasData) { Text("Reset stats") }
         },
     )
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Reset playback stats?") },
+            text = { Text("The counters and recent activity will be emptied.") },
+            confirmButton = {
+                TextButton(onClick = { onReset(); confirmReset = false }) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("Cancel") }
+            },
+        )
+    }
 }
 
 @Composable
