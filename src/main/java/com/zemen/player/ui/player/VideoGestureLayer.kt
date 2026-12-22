@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -172,27 +173,28 @@ private fun GestureHudOverlay(hud: GestureHud, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(16.dp),
         modifier = modifier.springIn(),
     ) {
-        Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(
                 imageVector = if (hud.volume != null) Icons.Rounded.VolumeUp else Icons.Rounded.BrightnessHigh,
                 contentDescription = null,
                 tint = Color.White,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.height(10.dp))
             Box(
                 Modifier
-                    .width(120.dp)
-                    .height(4.dp)
+                    .width(5.dp)
+                    .height(120.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.3f))
+                    .background(Color.White.copy(alpha = 0.3f)),
+                contentAlignment = Alignment.BottomCenter,
             ) {
                 Box(
                     Modifier
-                        .fillMaxWidth(hud.volume ?: hud.brightness ?: 0f)
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .fillMaxHeight((hud.volume ?: hud.brightness ?: 0f).coerceIn(0f, 1f))
                         .background(Color.White)
                 )
             }

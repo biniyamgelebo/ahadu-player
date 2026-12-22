@@ -155,9 +155,8 @@ fun VideoControls(
             hint = null
         }
     }
-    fun feedback(label: String) {
+    fun feedback(@Suppress("UNUSED_PARAMETER") label: String) {
         tick()
-        hint = label
     }
 
     Box(modifier.fillMaxSize()) {
@@ -310,24 +309,6 @@ fun VideoControls(
                 },
                 onDismiss = { subtitleOpen = false },
             )
-        }
-
-        hint?.let { message ->
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.6f),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 190.dp),
-            ) {
-                Text(
-                    message,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ControlTint,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                )
-            }
         }
 
         // ---------- floating glass bottom panel ----------
