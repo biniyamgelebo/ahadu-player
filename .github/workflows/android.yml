@@ -46,5 +46,6 @@ jobs:
         with:
           tag_name: latest
           name: Latest build
-          prerelease: true
+          prerelease: false
+          make_latest: true
           files: build/outputs/apk/release/*.apk
