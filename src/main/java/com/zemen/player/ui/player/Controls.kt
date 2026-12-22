@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -103,6 +105,7 @@ fun VideoControls(
     queue: QueueUiState,
     chapters: List<Chapter>,
     fullscreen: Boolean,
+    muted: Boolean,
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
     onFullscreen: () -> Unit,
@@ -126,6 +129,18 @@ fun VideoControls(
     fun tick() = haptics.performHapticFeedback(
         androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
     )
+    var menuOpen by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(hint) {
+        if (hint != null) {
+            kotlinx.coroutines.delay(800)
+            hint = null
+        }
+    }
+    fun feedback(label: String) {
+        tick()
+        hint = label
+    }
 
     Box(modifier.fillMaxSize()) {
         // Soft gradients keep the controls readable over bright video.
@@ -175,24 +190,44 @@ fun VideoControls(
                     .weight(1f)
                     .padding(horizontal = 8.dp),
             )
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = ControlTint)
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(22.dp),
+                    containerColor = Color(0xFF1B1C22),
+                    shadowElevation = 12.dp,
+                ) {
+                    PlayerMenuItem(Icons.Outlined.Tune, "Settings") {
+                        menuOpen = false
+                        onSettings()
+                    }
+                    PlayerMenuItem(Icons.AutoMirrored.Outlined.QueueMusic, "Playlist") {
+                        menuOpen = false
+                        onQueue()
+                    }
+                    PlayerMenuItem(Icons.Rounded.Share, "Share") {
+                        menuOpen = false
+                        onShare()
+                    }
+                }
+            }
         }
 
-        // ---------- center transport: previous, -10s, play, +10s, next ----------
+        // ---------- center transport: previous and play ----------
         Row(
             Modifier.align(Alignment.Center),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             CircleControl(
                 icon = Icons.Rounded.SkipPrevious,
                 label = "Previous",
-                size = 44.dp,
+                size = 48.dp,
                 onClick = { tick(); viewModel.previous() },
-            )
-            CircleControl(
-                icon = Icons.Rounded.Replay10,
-                label = "Back 10 seconds",
-                onClick = { tick(); viewModel.seekBy(-10_000) },
             )
             val playInteraction = remember { MutableInteractionSource() }
             val pressed by playInteraction.collectIsPressedAsState()
@@ -202,7 +237,7 @@ fun VideoControls(
             )
             Box(
                 modifier = Modifier
-                    .size(74.dp)
+                    .size(76.dp)
                     .graphicsLayer {
                         scaleX = playScale
                         scaleY = playScale
@@ -229,20 +264,9 @@ fun VideoControls(
                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(42.dp),
                 )
             }
-            CircleControl(
-                icon = Icons.Rounded.Forward10,
-                label = "Forward 10 seconds",
-                onClick = { tick(); viewModel.seekBy(10_000) },
-            )
-            CircleControl(
-                icon = Icons.Rounded.SkipNext,
-                label = "Next",
-                size = 44.dp,
-                onClick = { tick(); viewModel.next() },
-            )
         }
 
         // ---------- floating glass bottom panel ----------
@@ -284,47 +308,50 @@ fun VideoControls(
                         )
                     }
 
-                    // Every action visible, nothing hidden behind a menu.
+                    // The everyday actions, each with a haptic tick and a hint.
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                     ) {
-                        LabeledGlassIcon(Icons.Rounded.Lock, "Lock", onClick = onLock)
-                        LabeledGlassIcon(Icons.Rounded.VolumeUp, "Mute", onClick = viewModel::toggleMute)
+                        LabeledGlassIcon(Icons.Rounded.LockOpen, "Lock") {
+                            feedback("Controls locked")
+                            onLock()
+                        }
                         LabeledGlassIcon(
-                            Icons.Outlined.Shuffle,
-                            "Shuffle",
-                            tint = if (state.shuffle) activeTint else ControlTint,
-                            onClick = viewModel::toggleShuffle,
-                        )
+                            if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                            if (muted) "Unmute" else "Mute",
+                        ) {
+                            feedback(if (muted) "Sound on" else "Muted")
+                            viewModel.toggleMute()
+                        }
                         LabeledGlassIcon(
                             if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,
                             "Repeat",
                             tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) activeTint else ControlTint,
-                            onClick = viewModel::cycleRepeat,
-                        )
-                        LabeledGlassIcon(Icons.Rounded.Speed, "Speed", onClick = onSpeed)
-                        LabeledGlassIcon(
-                            Icons.Rounded.Subtitles,
-                            "Captions",
-                            tint = if (captionsOn) activeTint else ControlTint,
-                            onClick = viewModel::toggleCaptions,
-                        )
-                        LabeledGlassIcon(Icons.Rounded.AspectRatio, "Fit", onClick = onCycleScale)
-                        LabeledGlassIcon(Icons.Rounded.ScreenRotation, "Rotate", onClick = onRotate)
-                        if (fullscreen) {
-                            LabeledGlassIcon(Icons.Rounded.PictureInPictureAlt, "PiP", onClick = onPip)
+                        ) {
+                            feedback(
+                                when (state.repeatMode) {
+                                    Player.REPEAT_MODE_OFF -> "Repeat all"
+                                    Player.REPEAT_MODE_ALL -> "Repeat one"
+                                    else -> "Repeat off"
+                                }
+                            )
+                            viewModel.cycleRepeat()
                         }
-                        LabeledGlassIcon(
-                            if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                            "Full",
-                            onClick = onFullscreen,
-                        )
-                        LabeledGlassIcon(Icons.AutoMirrored.Outlined.QueueMusic, "Playlist", onClick = onQueue)
-                        LabeledGlassIcon(Icons.Outlined.Tune, "Settings", onClick = onSettings)
-                        LabeledGlassIcon(Icons.Rounded.Share, "Share", onClick = onShare)
+                        LabeledGlassIcon(Icons.Rounded.Speed, "Speed") {
+                            tick()
+                            onSpeed()
+                        }
+                        LabeledGlassIcon(Icons.Rounded.AspectRatio, "Fit") {
+                            tick()
+                            onCycleScale()
+                        }
+                        LabeledGlassIcon(Icons.Rounded.ScreenRotation, "Rotate") {
+                            tick()
+                            onRotate()
+                        }
                     }
 
                     if (queue.upNext.isNotEmpty()) {
@@ -473,6 +500,8 @@ fun AudioTopBar(
     onBack: () -> Unit,
     onSettings: () -> Unit,
     onQueue: () -> Unit,
+    muted: Boolean = false,
+    onMute: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tint = MaterialTheme.colorScheme.onBackground
@@ -487,6 +516,13 @@ fun AudioTopBar(
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = tint)
         }
         Spacer(Modifier.weight(1f))
+        IconButton(onClick = onMute) {
+            Icon(
+                if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                contentDescription = if (muted) "Unmute" else "Mute",
+                tint = tint,
+            )
+        }
         IconButton(onClick = onQueue) {
             Icon(Icons.AutoMirrored.Outlined.QueueMusic, contentDescription = "Playlist", tint = tint)
         }

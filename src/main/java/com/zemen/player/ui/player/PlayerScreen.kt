@@ -1,5 +1,15 @@
 package com.zemen.player.ui.player
 
+import com.zemen.player.util.formatSpeed
+
+import com.zemen.player.ui.components.PillChip
+
+import androidx.compose.material3.AlertDialog
+
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -89,6 +99,9 @@ fun PlayerScreen(
     val locked = chrome.locked
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var speedOpen by remember { mutableStateOf(false) }
+    var lockHint by remember { mutableStateOf(false) }
+    val muted by viewModel.muted.collectAsStateWithLifecycle()
     var queueOpen by remember { mutableStateOf(false) }
     var videoScale by rememberSaveable { mutableStateOf(VideoScale.Fit) }
     val focusRequester = remember { FocusRequester() }
@@ -120,6 +133,12 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(lockHint) {
+        if (lockHint) {
+            delay(900)
+            lockHint = false
+        }
+    }
 
     DisposableEffect(Unit) {
         viewModel.setPlayerVisible(true)
@@ -157,7 +176,8 @@ fun PlayerScreen(
     }
 
     if (locked) {
-        BackHandler { chrome.unlock() }
+        // Only the on-screen key unlocks, as requested.
+        BackHandler { }
     } else if (fullscreen) {
         BackHandler { fullscreen = false }
     }
@@ -193,7 +213,7 @@ fun PlayerScreen(
                 queue = queue,
                 chapters = chapters,
                 viewModel = viewModel,
-                onSpeed = { settingsOpen = true },
+                onSpeed = { speedOpen = true },
                 onQueue = { queueOpen = true },
             )
         }
@@ -206,40 +226,46 @@ fun PlayerScreen(
         }
 
         if (!inPip && locked) {
-            // Kept away from the right edge (system back-gesture zone) and built
-            // as a real clickable Surface so taps, TalkBack and keyboards can all
-            // release the lock. Back also unlocks.
+            // A single key button: tapping it is the only way to unlock.
             Surface(
                 onClick = {
                     chrome.unlock()
                     settingsOpen = false
                     queueOpen = false
+                    speedOpen = false
+                    lockHint = true
                 },
-                shape = RoundedCornerShape(50),
+                shape = CircleShape,
                 color = Color.Black.copy(alpha = 0.72f),
                 contentColor = Color.White,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 24.dp)
-                    .semantics { contentDescription = "Controls locked. Tap to unlock." },
+                    .size(52.dp)
+                    .semantics { contentDescription = "Controls locked. Tap the key to unlock." },
             ) {
-                Row(
-                    Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Rounded.Lock,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Tap to unlock",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
+            }
+        }
+        if (lockHint) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.65f),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Text(
+                    "Unlocked",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
         }
 
@@ -255,13 +281,14 @@ fun PlayerScreen(
                         queue = queue,
                         chapters = chapters,
                         fullscreen = fullscreen,
+                        muted = muted,
                         viewModel = viewModel,
                         onBack = onBack,
                         onFullscreen = { fullscreen = !fullscreen },
                         onPip = { (activity as? MainActivity)?.enterPip() },
                         onSettings = { settingsOpen = true },
                         onQueue = { queueOpen = true },
-                        onSpeed = { settingsOpen = true },
+                        onSpeed = { speedOpen = true },
                         onLock = {
                             chrome.lock()
                             settingsOpen = false
@@ -307,6 +334,8 @@ fun PlayerScreen(
                     onBack = onBack,
                     onSettings = { settingsOpen = true },
                     onQueue = { queueOpen = true },
+                    muted = muted,
+                    onMute = viewModel::toggleMute,
                 )
             }
         }
@@ -340,7 +369,53 @@ fun PlayerScreen(
         if (queueOpen) {
             QueueSheet(queue = queue, viewModel = viewModel, onDismiss = { queueOpen = false })
         }
+        if (speedOpen) {
+            SpeedPickerDialog(
+                speed = state.speed,
+                onSpeed = viewModel::setSpeed,
+                onDismiss = { speedOpen = false },
+            )
+        }
     }
+}
+
+/** Quick speed selector, so the speed button doesn't open all the settings. */
+@Composable
+private fun SpeedPickerDialog(
+    speed: Float,
+    onSpeed: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Playback speed") },
+        text = {
+            Column {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f).forEach { preset ->
+                        PillChip(
+                            selected = kotlin.math.abs(speed - preset) < 0.001f,
+                            onClick = { onSpeed(preset) },
+                            label = { Text(formatSpeed(preset)) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Changes immediately while you listen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }
 
 private fun handlePlayerKey(

@@ -411,18 +411,28 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit(if (player.shuffleModeEnabled) "Shuffle on" else "Shuffle off")
     }
 
+    /** True while the music stream is silent, so the speaker icon can reflect it. */
+    private val _muted = MutableStateFlow(
+        (app.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+            .getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+    )
+    val muted: StateFlow<Boolean> = _muted.asStateFlow()
+
     fun adjustVolume(direction: Int) {
         val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val next = (audio.getStreamVolume(AudioManager.STREAM_MUSIC) + direction).coerceIn(0, max)
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+        _muted.value = next == 0
     }
 
     fun toggleMute() {
         val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, if (current == 0) max / 2 else 0, 0)
+        val target = if (current == 0) max / 2 else 0
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        _muted.value = target == 0
     }
 
     // ---- track selection ----
