@@ -1,5 +1,9 @@
 package com.zemen.player.ui.screens
 
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.activity.compose.BackHandler
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -196,6 +200,43 @@ fun VideoLibraryScreen(
             .sortedWith(sort.comparator)
     }
 
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+    val selectedTracks = visible.filter { it.id in selection }
+    val bulkDeleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) viewModel.onTrackDeleted()
+    }
+    BackHandler(enabled = selection.isNotEmpty()) { selection = emptySet() }
+    val performBulkDelete = {
+        confirmBulkDelete = false
+        val contentUris = selectedTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
+        selectedTracks
+            .filter { Uri.parse(it.uri).scheme != "content" }
+            .forEach { track -> runCatching { context.contentResolver.delete(Uri.parse(track.uri), null, null) } }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty()) {
+            runCatching {
+                bulkDeleteLauncher.launch(
+                    IntentSenderRequest.Builder(
+                        MediaStore.createDeleteRequest(context.contentResolver, contentUris).intentSender
+                    ).build()
+                )
+            }.onFailure { viewModel.notifyDeleteFailed() }
+        } else {
+            contentUris.forEach { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+            viewModel.onTrackDeleted()
+        }
+        selection = emptySet()
+    }
+    if (confirmBulkDelete) {
+        BulkDeleteDialog(
+            count = selection.size,
+            onConfirm = { performBulkDelete() },
+            onDismiss = { confirmBulkDelete = false },
+        )
+    }
+
     TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
     if (linkDialog) {
         OpenLinkDialog(
@@ -233,6 +274,18 @@ fun VideoLibraryScreen(
                 AddMediaButton(
                     onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
                     onOpenLink = { linkDialog = true },
+                )
+            }
+        }
+
+        if (selection.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SelectionBar(
+                    count = selection.size,
+                    onClose = { selection = emptySet() },
+                    onSelectAll = { selection = visible.map { it.id }.toSet() },
+                    onShare = { shareTracks(context, selectedTracks) },
+                    onDelete = { confirmBulkDelete = true },
                 )
             }
         }
@@ -334,6 +387,11 @@ fun VideoLibraryScreen(
                     } else null,
                     onRename = { pendingRename = track },
                     onInfo = { pendingInfo = track },
+                    selected = track.id in selection,
+                    selectionMode = selection.isNotEmpty(),
+                    onLongPress = {
+                        selection = if (track.id in selection) selection - track.id else selection + track.id
+                    },
                 )
             }
         }
@@ -427,6 +485,9 @@ private fun VideoCard(
     onDelete: (() -> Unit)? = null,
     onRename: () -> Unit = {},
     onInfo: () -> Unit = {},
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -442,9 +503,9 @@ private fun VideoCard(
                 onLongClickLabel = "More options for ${track.title}",
                 onLongClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    menuOpen = true
+                    if (onLongPress != null) onLongPress() else menuOpen = true
                 },
-                onClick = onPlay,
+                onClick = { if (selectionMode) onLongPress?.invoke() else onPlay() },
             )
         ) {
             Box {
@@ -467,6 +528,24 @@ private fun VideoCard(
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                         highlighted = true,
                     )
+                }
+                if (selected) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
+                                RoundedCornerShape(20.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = Color.White,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
                 }
                 Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                     Surface(
@@ -647,6 +726,43 @@ fun MusicLibraryScreen(
             .filter { it.matches(query) }
             .sortedWith(sort.comparator)
     }
+
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+    val selectedTracks = visible.filter { it.id in selection }
+    val bulkDeleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) viewModel.onTrackDeleted()
+    }
+    BackHandler(enabled = selection.isNotEmpty()) { selection = emptySet() }
+    val performBulkDelete = {
+        confirmBulkDelete = false
+        val contentUris = selectedTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
+        selectedTracks
+            .filter { Uri.parse(it.uri).scheme != "content" }
+            .forEach { track -> runCatching { context.contentResolver.delete(Uri.parse(track.uri), null, null) } }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty()) {
+            runCatching {
+                bulkDeleteLauncher.launch(
+                    IntentSenderRequest.Builder(
+                        MediaStore.createDeleteRequest(context.contentResolver, contentUris).intentSender
+                    ).build()
+                )
+            }.onFailure { viewModel.notifyDeleteFailed() }
+        } else {
+            contentUris.forEach { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+            viewModel.onTrackDeleted()
+        }
+        selection = emptySet()
+    }
+    if (confirmBulkDelete) {
+        BulkDeleteDialog(
+            count = selection.size,
+            onConfirm = { performBulkDelete() },
+            onDismiss = { confirmBulkDelete = false },
+        )
+    }
     val albums = remember(visible) {
         visible.filter { !it.album.isNullOrBlank() }
             .groupBy { it.album }
@@ -689,6 +805,18 @@ fun MusicLibraryScreen(
                 AddMediaButton(
                     onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
                     onOpenLink = { linkDialog = true },
+                )
+            }
+        }
+
+        if (selection.isNotEmpty()) {
+            item {
+                SelectionBar(
+                    count = selection.size,
+                    onClose = { selection = emptySet() },
+                    onSelectAll = { selection = visible.map { it.id }.toSet() },
+                    onShare = { shareTracks(context, selectedTracks) },
+                    onDelete = { confirmBulkDelete = true },
                 )
             }
         }
@@ -806,6 +934,11 @@ fun MusicLibraryScreen(
                     } else null,
                     onRename = { pendingRename = track },
                     onInfo = { pendingInfo = track },
+                    selected = track.id in selection,
+                    selectionMode = selection.isNotEmpty(),
+                    onLongPress = {
+                        selection = if (track.id in selection) selection - track.id else selection + track.id
+                    },
                 )
             }
         }
@@ -825,6 +958,9 @@ private fun MusicRow(
     onDelete: (() -> Unit)? = null,
     onRename: () -> Unit = {},
     onInfo: () -> Unit = {},
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -845,13 +981,26 @@ private fun MusicRow(
                     onLongClickLabel = "More options for ${track.title}",
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menuOpen = true
+                        if (onLongPress != null) onLongPress() else menuOpen = true
                     },
-                    onClick = onPlay,
+                    onClick = { if (selectionMode) onLongPress?.invoke() else onPlay() },
                 )
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selectionMode) {
+                Icon(
+                    if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (selected) "Selected" else "Not selected",
+                    tint = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             Artwork(
                 uri = track.artworkUri,
                 title = track.title,
@@ -1475,5 +1624,80 @@ private fun shareTrack(context: Context, track: MediaTrack) {
             }
         }
         context.startActivity(Intent.createChooser(intent, "Share ${track.title}"))
+    }
+}
+
+/** Contextual bar shown while items are selected, like other media apps. */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.primary.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
+            }
+            Text(
+                "$count selected",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onSelectAll) {
+                Icon(Icons.Rounded.SelectAll, contentDescription = "Select all")
+            }
+            IconButton(onClick = onShare) {
+                Icon(Icons.Rounded.Share, contentDescription = "Share selected")
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Delete selected", tint = colors.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkDeleteDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Delete $count file${if (count == 1) "" else "s"}?") },
+        text = { Text("They will be removed from this phone. This can't be undone.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Shares several tracks at once through the system share sheet. */
+private fun shareTracks(context: Context, tracks: List<MediaTrack>) {
+    if (tracks.isEmpty()) return
+    runCatching {
+        val uris = tracks.map { Uri.parse(it.uri) }
+        val files = uris.filter { it.scheme == "content" || it.scheme == "file" }
+        val intent = if (files.isNotEmpty()) {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(files))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, tracks.joinToString("\n") { it.uri })
+            }
+        }
+        context.startActivity(Intent.createChooser(intent, "Share ${tracks.size} items"))
     }
 }
