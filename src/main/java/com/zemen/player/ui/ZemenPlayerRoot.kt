@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -360,11 +361,18 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
                             Modifier.padding(vertical = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
+                            val iconScale by androidx.compose.animation.core.animateFloatAsState(
+                                targetValue = if (active) 1.1f else 1f,
+                                animationSpec = androidx.compose.animation.core.tween(120),
+                                label = "navIconScale",
+                            )
                             Icon(
                                 tab.icon,
                                 contentDescription = tab.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .scale(iconScale),
                             )
                             Text(
                                 tab.label,

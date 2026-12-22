@@ -2,6 +2,7 @@ package com.zemen.player.ui.player
 
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import com.zemen.player.ui.TrackChoice
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.SubtitlesOff
@@ -153,7 +154,7 @@ fun VideoControls(
     var hint by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(hint) {
         if (hint != null) {
-            kotlinx.coroutines.delay(800)
+            kotlinx.coroutines.delay(500)
             hint = null
         }
     }
@@ -259,6 +260,7 @@ fun VideoControls(
             val pressed by playInteraction.collectIsPressedAsState()
             val playScale by animateFloatAsState(
                 targetValue = if (pressed) 0.9f else 1f,
+                animationSpec = tween(90),
                 label = "playScale",
             )
             Box(
@@ -510,7 +512,11 @@ private fun CircleControl(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "circleScale")
+    val pressScale by animateFloatAsState(
+        if (pressed) 0.88f else 1f,
+        animationSpec = tween(90),
+        label = "circleScale",
+    )
     Box(
         modifier = Modifier
             .size(size)
@@ -565,7 +571,11 @@ private fun LabeledGlassIcon(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "labelScale")
+    val pressScale by animateFloatAsState(
+        if (pressed) 0.88f else 1f,
+        animationSpec = tween(90),
+        label = "labelScale",
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
