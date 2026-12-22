@@ -1,5 +1,6 @@
 {
-  "versionName": "1.6.0",
-  "notes": "Redesigned video player, dark audio header, default artwork, rename and info menus, theme store fixes.",
+  "versionName": "1.6.1",
+  "notes": "Update Ahadu directly inside the app - download and install without opening GitHub.",
+  "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }

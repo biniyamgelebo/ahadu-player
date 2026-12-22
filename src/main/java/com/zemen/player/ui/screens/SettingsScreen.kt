@@ -2,6 +2,8 @@ package com.zemen.player.ui.screens
 
 import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.content.Intent
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.animation.animateColorAsState
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,6 +68,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -481,7 +488,7 @@ fun SettingsScreen(
         null -> Unit
     }
 
-    UpdateCheckDialog(update = update, onDismiss = viewModel::dismissUpdateCheck)
+    UpdateCheckDialog(update = update, viewModel = viewModel)
 
     confirm?.let { action ->
         AlertDialog(
@@ -520,9 +527,33 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun UpdateCheckDialog(update: UpdateState, onDismiss: () -> Unit) {
+private fun UpdateCheckDialog(update: UpdateState, viewModel: PlayerViewModel) {
     val context = LocalContext.current
+    val onDismiss = viewModel::dismissUpdateCheck
     val release = update.release
+    val installLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.consumeUpdateApk()
+        onDismiss()
+    }
+    val sourceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { }
+
+    // Once the APK is downloaded, hand it to the system package installer.
+    LaunchedEffect(update.apk) {
+        val apk = update.apk ?: return@LaunchedEffect
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
+            installLauncher.launch(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
+        }.onFailure { viewModel.consumeUpdateApk() }
+    }
+
     when {
         update.checking -> AlertDialog(
             onDismissRequest = {},
@@ -537,8 +568,15 @@ private fun UpdateCheckDialog(update: UpdateState, onDismiss: () -> Unit) {
             },
             confirmButton = {},
         )
-        release != null -> AlertDialog(
+        update.error != null -> AlertDialog(
             onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text(if (release != null) "Couldn't update" else "Couldn't check for updates") },
+            text = { Text(update.error ?: "", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        )
+        release != null -> AlertDialog(
+            onDismissRequest = if (update.downloading) ({}) else onDismiss,
             shape = RoundedCornerShape(28.dp),
             title = {
                 Text(if (update.upToDate) "You're up to date" else "Update available")
@@ -557,27 +595,57 @@ private fun UpdateCheckDialog(update: UpdateState, onDismiss: () -> Unit) {
                         Spacer(Modifier.height(6.dp))
                         Text(release.notes, style = MaterialTheme.typography.bodySmall)
                     }
+                    if (update.downloading) {
+                        Spacer(Modifier.height(14.dp))
+                        if (update.progress > 0f) {
+                            LinearProgressIndicator(
+                                progress = { update.progress },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Downloading… ${(update.progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             },
             confirmButton = {
                 if (!update.upToDate) {
-                    TextButton(onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(release.url))
-                            )
-                        }
-                    }) { Text("Get it") }
+                    TextButton(
+                        enabled = !update.downloading,
+                        onClick = {
+                            val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                                context.packageManager.canRequestPackageInstalls()
+                            if (canInstall) {
+                                viewModel.downloadUpdate()
+                            } else {
+                                runCatching {
+                                    sourceLauncher.launch(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:${context.packageName}"),
+                                        )
+                                    )
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            when {
+                                update.downloading -> "Downloading…"
+                                update.progress >= 1f -> "Install"
+                                else -> "Update now"
+                            }
+                        )
+                    }
                 }
-                TextButton(onClick = onDismiss) { Text("Close") }
+                TextButton(onClick = onDismiss, enabled = !update.downloading) { Text("Close") }
             },
-        )
-        update.error != null -> AlertDialog(
-            onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(28.dp),
-            title = { Text("Couldn't check for updates") },
-            text = { Text(update.error ?: "", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         )
     }
 }

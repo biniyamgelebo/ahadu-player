@@ -44,6 +44,7 @@ import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.TrackChoice
 import com.zemen.player.ui.buildTrackChoices
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -60,12 +61,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Result of an online update check. */
 data class UpdateState(
     val checking: Boolean = false,
     val release: AppRelease? = null,
     val upToDate: Boolean = false,
+    val downloading: Boolean = false,
+    val progress: Float = 0f,
+    val apk: java.io.File? = null,
     val error: String? = null,
 )
 
@@ -840,6 +845,63 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissUpdateCheck() {
         _updateState.value = UpdateState()
+    }
+
+    /** Downloads the release APK; the UI installs it once [UpdateState.apk] is set. */
+    fun downloadUpdate() {
+        val release = _updateState.value.release ?: return
+        if (_updateState.value.downloading) return
+        val url = release.apkUrl.ifBlank { release.url }
+        _updateState.update { it.copy(downloading = true, progress = 0f, error = null) }
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { downloadApk(url) }
+            }.onSuccess { file ->
+                _updateState.update { it.copy(downloading = false, progress = 1f, apk = file) }
+            }.onFailure { error ->
+                _updateState.update {
+                    it.copy(downloading = false, error = friendlyNetworkError(error))
+                }
+            }
+        }
+    }
+
+    fun consumeUpdateApk() = _updateState.update { it.copy(apk = null) }
+
+    private fun downloadApk(url: String): java.io.File {
+        val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        connection.connectTimeout = 20_000
+        connection.readTimeout = 30_000
+        connection.instanceFollowRedirects = true
+        connection.requestMethod = "GET"
+        try {
+            if (connection.responseCode !in 200..299) {
+                error("Server returned HTTP ${connection.responseCode}")
+            }
+            val total = connection.contentLengthLong
+            val dir = java.io.File(app.cacheDir, "updates").apply { mkdirs() }
+            val target = java.io.File(dir, "ahadu-update.apk")
+            connection.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        copied += read
+                        if (total > 0) {
+                            val progress = (copied.toFloat() / total).coerceIn(0f, 1f)
+                            _updateState.update { it.copy(progress = progress) }
+                        }
+                    }
+                }
+            }
+            if (target.length() == 0L) error("The update file was empty")
+            return target
+        } finally {
+            connection.disconnect()
+        }
     }
     fun setResumeEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setResumeEnabled(enabled) }
     fun setAutoplayNext(enabled: Boolean) = viewModelScope.launch { prefs.setAutoplayNext(enabled) }
