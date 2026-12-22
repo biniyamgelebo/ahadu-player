@@ -875,6 +875,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val release = _updateState.value.release ?: return
         if (_updateState.value.downloading) return
         val url = release.apkUrl.ifBlank { release.url }
+        // Never fetch an update from anywhere but the official release.
+        if (!url.startsWith(TRUSTED_UPDATE_BASE)) {
+            _updateState.update { it.copy(error = "This update comes from an unknown source.") }
+            return
+        }
         _updateState.update { it.copy(downloading = true, progress = 0f, error = null) }
         viewModelScope.launch {
             runCatching {
@@ -890,6 +895,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun consumeUpdateApk() = _updateState.update { it.copy(apk = null) }
+
+    /** Refuses a downloaded file that isn't actually a newer Ahadu APK. */
+    private fun verifyUpdateApk(file: java.io.File) {
+        val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            app.packageManager.getPackageArchiveInfo(
+                file.absolutePath,
+                android.content.pm.PackageManager.PackageInfoFlags.of(0),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            app.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        }
+        if (info == null || info.packageName != app.packageName) {
+            file.delete()
+            error("The downloaded update was not a valid Ahadu build.")
+        }
+        val code = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+        if (code < BuildConfig.VERSION_CODE) {
+            file.delete()
+            error("The downloaded update is older than the installed app.")
+        }
+    }
 
     private fun downloadApk(url: String): java.io.File {
         val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
@@ -921,6 +953,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             if (target.length() == 0L) error("The update file was empty")
+            verifyUpdateApk(target)
             return target
         } finally {
             connection.disconnect()
@@ -970,6 +1003,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     companion object {
+        private const val TRUSTED_UPDATE_BASE =
+            "https://github.com/biniyamgelebo/ahadu-player/releases/download/"
         private const val MAX_QUEUE_HISTORY = 20
         val SPEED_PRESETS = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
     }
