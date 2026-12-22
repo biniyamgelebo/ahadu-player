@@ -252,6 +252,7 @@ fun PlayerScreen(
                 ) {
                     VideoControls(
                         state = state,
+                        queue = queue,
                         chapters = chapters,
                         fullscreen = fullscreen,
                         viewModel = viewModel,

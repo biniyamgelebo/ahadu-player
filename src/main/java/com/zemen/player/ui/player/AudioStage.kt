@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -79,18 +80,24 @@ fun AudioStage(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        colors.primary.copy(alpha = 0.20f),
-                        colors.background,
-                        colors.background,
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Dark hero header behind the top bar and artwork, fading into the page.
+        val headerHeight = 88.dp + (maxWidth - 48.dp) * 0.74f + 150.dp
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(headerHeight)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xFF0E0F14),
+                        0.82f to Color(0xFF0E0F14),
+                        1f to colors.background,
                     )
                 )
-            )
+        )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(top = 88.dp, bottom = 32.dp),
@@ -138,8 +145,8 @@ fun AudioStage(
         }
         Surface(
             shape = RoundedCornerShape(50),
-            color = colors.surface.copy(alpha = 0.9f),
-            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
+            color = Color.White.copy(alpha = 0.10f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -151,7 +158,7 @@ fun AudioStage(
                         .clip(CircleShape)
                         .background(
                             if (state.isPlaying) colors.primary
-                            else colors.onSurfaceVariant.copy(alpha = 0.55f)
+                            else Color.White.copy(alpha = 0.55f)
                         )
                 )
                 Spacer(Modifier.width(7.dp))
@@ -160,7 +167,7 @@ fun AudioStage(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.sp,
-                    color = if (state.isPlaying) colors.primary else colors.onSurfaceVariant,
+                    color = if (state.isPlaying) colors.primary else Color.White.copy(alpha = 0.8f),
                 )
             }
         }
@@ -169,6 +176,7 @@ fun AudioStage(
             text = state.title ?: "Nothing playing",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
+            color = Color.White,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -179,7 +187,7 @@ fun AudioStage(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.titleSmall,
-                color = colors.onSurfaceVariant,
+                color = Color.White.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -355,6 +363,7 @@ fun AudioStage(
             }
         }
     }
+}
 }
 
 /** A compact tonal button used for secondary transport controls. */
