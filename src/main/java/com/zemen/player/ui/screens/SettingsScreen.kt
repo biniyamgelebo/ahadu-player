@@ -377,7 +377,7 @@ fun SettingsScreen(
             SettingRow(
                 icon = Icons.Rounded.Refresh,
                 title = "Check for updates",
-                subtitle = "Looks up the latest version online",
+                subtitle = "Check for a newer version of Ahadu",
                 value = if (update.checking) "Checking…" else null,
                 onClick = { viewModel.checkForUpdates() },
             )
@@ -385,11 +385,17 @@ fun SettingsScreen(
             SettingRow(
                 icon = Icons.Rounded.BugReport,
                 title = "Report an issue",
-                subtitle = "Tell us what went wrong",
+                subtitle = "Email the developer",
                 onClick = {
                     runCatching {
                         context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/biniyamgelebo/ahadu-player/issues"))
+                            Intent(
+                                Intent.ACTION_SENDTO,
+                                Uri.parse(
+                                    "mailto:biniamgelebo@gmail.com" +
+                                        "?subject=" + Uri.encode("Ahadu Media Player feedback")
+                                ),
+                            )
                         )
                     }
                 },
@@ -564,7 +570,7 @@ private fun UpdateCheckDialog(update: UpdateState, viewModel: PlayerViewModel) {
         update.error != null -> AlertDialog(
             onDismissRequest = onDismiss,
             shape = RoundedCornerShape(28.dp),
-            title = { Text(if (release != null) "Couldn't update" else "Couldn't check for updates") },
+            title = { Text("Couldn't check right now") },
             text = { Text(update.error ?: "", style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         )
@@ -572,15 +578,15 @@ private fun UpdateCheckDialog(update: UpdateState, viewModel: PlayerViewModel) {
             onDismissRequest = if (update.downloading) ({}) else onDismiss,
             shape = RoundedCornerShape(28.dp),
             title = {
-                Text(if (update.upToDate) "You're up to date" else "Update available")
+                Text(if (update.upToDate) "You're up to date" else "A new version is ready")
             },
             text = {
                 Column {
                     Text(
                         if (update.upToDate) {
-                            "Ahadu Media Player ${release.versionName} is the latest version."
+                            "You already have the newest Ahadu (${release.versionName}). Nothing to do."
                         } else {
-                            "Version ${release.versionName} is available."
+                            "Ahadu ${release.versionName} is available. Updating is quick and your settings stay as they are."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )

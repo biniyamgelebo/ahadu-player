@@ -420,7 +420,7 @@ private fun UpdateReadyDialog(
                     )
                 }
                 Spacer(Modifier.height(14.dp))
-                Text("Update ready", style = MaterialTheme.typography.titleLarge)
+                Text("A new version is ready", style = MaterialTheme.typography.titleLarge)
                 if (versionName.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
                     Surface(shape = RoundedCornerShape(50), color = colors.primary.copy(alpha = 0.12f)) {
@@ -432,8 +432,15 @@ private fun UpdateReadyDialog(
                         )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "It takes a moment to install and keeps all your settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
                 if (notes.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         notes,
                         style = MaterialTheme.typography.bodyMedium,

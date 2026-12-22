@@ -95,7 +95,11 @@ fun MoreScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FeatureCard(
                 title = "Look & feel",
-                subtitle = settings.themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                subtitle = if (settings.dynamicColor) {
+                    "System colors"
+                } else {
+                    settings.themeMode.name.lowercase().replaceFirstChar { it.uppercase() }
+                },
                 icon = Icons.Rounded.Palette,
                 colors = listOf(Color(0xFF34D399), Color(0xFF0EA5A5)),
                 modifier = Modifier.weight(1f),

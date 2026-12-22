@@ -66,6 +66,8 @@ data class PlayerSettings(
     val eqEnabled: Boolean = false,
     val eqLevels: List<Float> = DEFAULT_EQ_LEVELS,
     val dynamicColor: Boolean = false,
+    val videoSort: String = "date",
+    val audioSort: String = "name",
 ) {
     companion object {
         val DEFAULT_EQ_LEVELS = listOf(0.5f, 0.5f, 0.5f, 0.5f, 0.5f)
@@ -89,6 +91,8 @@ class PlayerPrefs(context: Context) {
             captionTextColor = prefs[Keys.captionTextColor]?.let { name -> CaptionTextColor.entries.firstOrNull { it.name == name } } ?: CaptionTextColor.White,
             captionBackground = prefs[Keys.captionBackground]?.let { name -> CaptionBackground.entries.firstOrNull { it.name == name } } ?: CaptionBackground.Translucent,
             dynamicColor = prefs[Keys.dynamicColor] ?: false,
+            videoSort = prefs[Keys.videoSort] ?: "date",
+            audioSort = prefs[Keys.audioSort] ?: "name",
             eqEnabled = prefs[Keys.eqEnabled] ?: false,
             eqLevels = prefs[Keys.eqLevels]
                 ?.split(',')
@@ -125,6 +129,10 @@ class PlayerPrefs(context: Context) {
     suspend fun setAutoplayNext(enabled: Boolean) = dataStore.edit { it[Keys.autoplay] = enabled }
 
     suspend fun setDynamicColor(enabled: Boolean) = dataStore.edit { it[Keys.dynamicColor] = enabled }
+
+    suspend fun setVideoSort(sort: String) = dataStore.edit { it[Keys.videoSort] = sort }
+
+    suspend fun setAudioSort(sort: String) = dataStore.edit { it[Keys.audioSort] = sort }
     suspend fun setDefaultSpeed(speed: Float) = dataStore.edit { it[Keys.speed] = speed }
     suspend fun setCaptionScale(scale: Float) = dataStore.edit { it[Keys.captionScale] = scale }
     suspend fun setCaptionTextColor(color: CaptionTextColor) = dataStore.edit { it[Keys.captionTextColor] = color.name }
@@ -238,6 +246,8 @@ class PlayerPrefs(context: Context) {
         val resume = booleanPreferencesKey("resume")
         val autoplay = booleanPreferencesKey("autoplay")
         val dynamicColor = booleanPreferencesKey("dynamic_color")
+        val videoSort = stringPreferencesKey("video_sort")
+        val audioSort = stringPreferencesKey("audio_sort")
         val speed = floatPreferencesKey("speed")
         val captionScale = floatPreferencesKey("caption_scale")
         val captionTextColor = stringPreferencesKey("caption_text_color")

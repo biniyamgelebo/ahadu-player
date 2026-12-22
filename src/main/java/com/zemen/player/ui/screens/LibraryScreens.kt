@@ -175,7 +175,8 @@ fun VideoLibraryScreen(
     }
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
-    var sort by rememberSaveable { mutableStateOf(MediaSort.Date) }
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val sort = MediaSort.entries.firstOrNull { it.name.equals(settings.videoSort, true) } ?: MediaSort.Date
 
     val recent = remember(history, privateIds) { history.filter { it.kind == MediaKind.Video && it.id !in privateIds }.take(8) }
 
@@ -227,7 +228,7 @@ fun VideoLibraryScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                SortMenu(sort = sort, onSort = { sort = it })
+                SortMenu(sort = sort, onSort = { viewModel.setVideoSort(it.name.lowercase()) })
                 AddMediaButton(
                     onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
                     onOpenLink = { linkDialog = true },
@@ -609,7 +610,8 @@ fun MusicLibraryScreen(
     }
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
-    var sort by rememberSaveable { mutableStateOf(MediaSort.Name) }
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val sort = MediaSort.entries.firstOrNull { it.name.equals(settings.audioSort, true) } ?: MediaSort.Name
 
     val recent = remember(history, privateIds) { history.filter { it.kind != MediaKind.Video && it.id !in privateIds }.take(8) }
 
@@ -665,7 +667,7 @@ fun MusicLibraryScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                SortMenu(sort = sort, onSort = { sort = it })
+                SortMenu(sort = sort, onSort = { viewModel.setAudioSort(it.name.lowercase()) })
                 AddMediaButton(
                     onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
                     onOpenLink = { linkDialog = true },
