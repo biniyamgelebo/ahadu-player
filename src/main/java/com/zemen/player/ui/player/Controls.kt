@@ -108,6 +108,7 @@ import com.zemen.player.data.MediaTrack
 import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
+import com.zemen.player.ui.components.VideoThumbnail
 import com.zemen.player.util.formatRemaining
 import com.zemen.player.util.formatSpeed
 import com.zemen.player.util.formatTime
@@ -450,49 +451,66 @@ fun VideoControls(
                         ) {
                             itemsIndexed(railItems, key = { _, track -> track.id }) { index, track ->
                                 val current = index == railIndex
-                                Box {
-                                    Artwork(
-                                        uri = track.artworkUri,
-                                        title = track.title,
-                                        modifier = Modifier
-                                            .size(width = 64.dp, height = 40.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .border(
-                                                if (current) 2.dp else 1.dp,
-                                                if (current) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    Color.White.copy(alpha = 0.14f)
-                                                },
-                                                RoundedCornerShape(10.dp),
+                                // Same pill style as the "Continue watching" row.
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (current) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.08f)
+                                    },
+                                    border = BorderStroke(
+                                        if (current) 1.5.dp else 1.dp,
+                                        if (current) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            Color.White.copy(alpha = 0.12f)
+                                        },
+                                    ),
+                                    onClick = {
+                                        if (hasPlaylist) {
+                                            viewModel.playQueueItem(index)
+                                        } else {
+                                            viewModel.playAll(railItems, index)
+                                        }
+                                    },
+                                ) {
+                                    Row(
+                                        Modifier
+                                            .padding(4.dp)
+                                            .padding(end = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (track.kind == MediaKind.Video) {
+                                            VideoThumbnail(
+                                                uri = track.uri,
+                                                modifier = Modifier.size(36.dp),
+                                                corner = 18.dp,
                                             )
-                                            .clickable(
-                                                onClickLabel = "Play ${track.title}",
-                                            ) {
-                                                if (hasPlaylist) {
-                                                    viewModel.playQueueItem(index)
-                                                } else {
-                                                    viewModel.playAll(railItems, index)
-                                                }
-                                            },
-                                        corner = 10.dp,
-                                        isVideo = track.kind == MediaKind.Video,
-                                    )
-                                    if (current) {
-                                        Box(
-                                            Modifier
-                                                .matchParentSize()
-                                                .background(
-                                                    Color.Black.copy(alpha = 0.35f),
-                                                    RoundedCornerShape(10.dp),
-                                                ),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
+                                        } else {
+                                            Artwork(
+                                                uri = track.artworkUri,
+                                                title = track.title,
+                                                modifier = Modifier.size(36.dp),
+                                                corner = 18.dp,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            track.title,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ControlTint,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 140.dp),
+                                        )
+                                        if (current) {
+                                            Spacer(Modifier.width(6.dp))
                                             Icon(
                                                 if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                                 contentDescription = "Now playing",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp),
                                             )
                                         }
                                     }
