@@ -409,6 +409,7 @@ fun AudioTopBar(
     onQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tint = MaterialTheme.colorScheme.onBackground
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -417,14 +418,14 @@ fun AudioTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ControlTint)
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = tint)
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onQueue) {
-            Icon(Icons.AutoMirrored.Outlined.QueueMusic, contentDescription = "Playlist", tint = ControlTint)
+            Icon(Icons.AutoMirrored.Outlined.QueueMusic, contentDescription = "Playlist", tint = tint)
         }
         IconButton(onClick = onSettings) {
-            Icon(Icons.Outlined.Tune, contentDescription = "Player settings", tint = ControlTint)
+            Icon(Icons.Outlined.Tune, contentDescription = "Player settings", tint = tint)
         }
     }
 }

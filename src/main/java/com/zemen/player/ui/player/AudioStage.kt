@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.LinearEasing
@@ -107,8 +108,18 @@ fun AudioStage(
             label = "phase",
         )
         val shift = if (reducedMotion) 0.35f else phase
-        val topColor = lerp(artA.darkened(0.62f), artB.darkened(0.62f), shift)
-        val midColor = lerp(artB.darkened(0.5f), artA.darkened(0.5f), shift)
+        // Follow the theme: pastel tints on light, rich dark tones on dark.
+        val darkTheme = colors.background.luminance() < 0.5f
+        val topColor = lerp(
+            artA.toned(if (darkTheme) 0.62f else 0.80f, darkTheme),
+            artB.toned(if (darkTheme) 0.62f else 0.80f, darkTheme),
+            shift,
+        )
+        val midColor = lerp(
+            artB.toned(if (darkTheme) 0.5f else 0.88f, darkTheme),
+            artA.toned(if (darkTheme) 0.5f else 0.88f, darkTheme),
+            shift,
+        )
         Box(
             Modifier
                 .fillMaxWidth()
@@ -172,8 +183,8 @@ fun AudioStage(
         }
         Surface(
             shape = RoundedCornerShape(50),
-            color = Color.White.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+            color = colors.surface.copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -185,7 +196,7 @@ fun AudioStage(
                         .clip(CircleShape)
                         .background(
                             if (state.isPlaying) colors.primary
-                            else Color.White.copy(alpha = 0.55f)
+                            else colors.onSurfaceVariant.copy(alpha = 0.55f)
                         )
                 )
                 Spacer(Modifier.width(7.dp))
@@ -194,7 +205,7 @@ fun AudioStage(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.sp,
-                    color = if (state.isPlaying) colors.primary else Color.White.copy(alpha = 0.8f),
+                    color = if (state.isPlaying) colors.primary else colors.onSurfaceVariant,
                 )
             }
         }
@@ -203,7 +214,6 @@ fun AudioStage(
             text = state.title ?: "Nothing playing",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -214,7 +224,7 @@ fun AudioStage(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.titleSmall,
-                color = Color.White.copy(alpha = 0.72f),
+                color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -447,6 +457,6 @@ private fun PillButton(
     }
 }
 
-/** Blends a color toward black so white text stays readable on it. */
-private fun Color.darkened(amount: Float): Color =
-    lerp(this, Color.Black, amount.coerceIn(0f, 1f))
+/** Blends a color toward white or black so text stays readable in both themes. */
+private fun Color.toned(amount: Float, dark: Boolean): Color =
+    lerp(this, if (dark) Color.Black else Color.White, amount.coerceIn(0f, 1f))
