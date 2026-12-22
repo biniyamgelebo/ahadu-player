@@ -111,56 +111,62 @@ fun VideoControls(
     var menuOpen by remember { mutableStateOf(false) }
     val captionsOn = state.trackChoices.captionsEnabled &&
         state.trackChoices.text.any { it.isSelected }
+    val glass = Color.Black.copy(alpha = 0.38f)
+    val glassShape = RoundedCornerShape(26.dp)
 
     Box(modifier.fillMaxSize()) {
         // Soft gradients keep the controls readable over bright video.
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(150.dp)
+                .height(170.dp)
                 .align(Alignment.TopCenter)
                 .background(
-                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent))
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))
                 )
         )
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(230.dp)
+                .height(260.dp)
                 .align(Alignment.BottomCenter)
                 .background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)))
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))
                 )
         )
 
-        // ---------- top bar ----------
+        // ---------- floating glass top bar ----------
         Row(
             Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(glassShape)
+                .background(glass)
+                .border(1.dp, Color.White.copy(alpha = 0.10f), glassShape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "Minimize player",
                     tint = ControlTint,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
             Text(
                 text = state.title ?: "Ahadu Media Player",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = ControlTint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 4.dp),
+                    .padding(horizontal = 6.dp),
             )
-            IconButton(onClick = viewModel::toggleCaptions) {
+            IconButton(onClick = viewModel::toggleCaptions, modifier = Modifier.size(40.dp)) {
                 Icon(
                     Icons.Rounded.Subtitles,
                     contentDescription = "Captions",
@@ -168,7 +174,7 @@ fun VideoControls(
                 )
             }
             Box {
-                IconButton(onClick = { menuOpen = true }) {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = ControlTint)
                 }
                 DropdownMenu(
@@ -238,41 +244,14 @@ fun VideoControls(
                         menuOpen = false
                         onQueue()
                     }
+                    PlayerMenuItem(Icons.Outlined.Tune, "Player settings") {
+                        menuOpen = false
+                        onSettings()
+                    }
                     PlayerMenuItem(Icons.Rounded.Share, "Share") {
                         menuOpen = false
                         onShare()
                     }
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.14f),
-                modifier = Modifier.padding(end = 8.dp),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .size(width = 16.dp, height = 9.dp)
-                            .border(1.5.dp, ControlTint, RoundedCornerShape(2.dp))
-                            .padding(1.5.dp)
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(0.55f)
-                                .background(ControlTint, RoundedCornerShape(1.dp))
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        formatTime(state.durationMs),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = ControlTint,
-                    )
                 }
             }
         }
@@ -281,96 +260,140 @@ fun VideoControls(
         Row(
             Modifier.align(Alignment.Center),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            IconButton(onClick = { viewModel.seekBy(-10_000) }, modifier = Modifier.size(56.dp)) {
-                Icon(
-                    Icons.Rounded.Replay10,
-                    contentDescription = "Back 10 seconds",
-                    tint = ControlTint,
-                    modifier = Modifier.size(38.dp),
-                )
-            }
-            IconButton(onClick = viewModel::playPause, modifier = Modifier.size(84.dp)) {
+            CircleControl(
+                icon = Icons.Rounded.Replay10,
+                label = "Back 10 seconds",
+                onClick = { viewModel.seekBy(-10_000) },
+            )
+            Box(
+                modifier = Modifier
+                    .size(78.dp)
+                    .shadow(18.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.secondary,
+                            )
+                        )
+                    )
+                    .clickable(
+                        onClickLabel = if (state.isPlaying) "Pause" else "Play",
+                        onClick = viewModel::playPause,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    tint = ControlTint,
-                    modifier = Modifier.size(64.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(42.dp),
                 )
             }
-            IconButton(onClick = { viewModel.seekBy(10_000) }, modifier = Modifier.size(56.dp)) {
-                Icon(
-                    Icons.Rounded.Forward10,
-                    contentDescription = "Forward 10 seconds",
-                    tint = ControlTint,
-                    modifier = Modifier.size(38.dp),
-                )
-            }
+            CircleControl(
+                icon = Icons.Rounded.Forward10,
+                label = "Forward 10 seconds",
+                onClick = { viewModel.seekBy(10_000) },
+            )
         }
 
-        // ---------- bottom bar ----------
+        // ---------- floating glass bottom panel ----------
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            PlayerSeekBar(
-                positionMs = state.positionMs,
-                durationMs = state.durationMs,
-                bufferedMs = state.bufferedMs,
-                chapters = chapters,
-                enabled = state.durationMs > 0,
-                onDarkSurface = true,
-                onSeek = viewModel::seekTo,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    formatTime(state.positionMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = ControlTint,
-                )
-                Text(
-                    formatTime(state.durationMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = ControlTint.copy(alpha = 0.75f),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BottomBarIcon(Icons.Rounded.Lock, "Lock controls", onLock)
-                BottomBarIcon(Icons.Rounded.VolumeUp, "Mute or unmute", viewModel::toggleMute)
-                if (fullscreen) {
-                    BottomBarIcon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", onPip)
-                }
-                BottomBarIcon(Icons.Rounded.AspectRatio, "Change screen fit", onCycleScale)
-                BottomBarIcon(Icons.Rounded.ScreenRotation, "Rotate screen", onRotate)
-                BottomBarIcon(Icons.Rounded.Speed, "Playback speed", onSpeed)
-                Spacer(Modifier.weight(1f))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                ) {
-                    queue.upNext.take(8).forEachIndexed { offset, track ->
-                        Artwork(
-                            uri = track.artworkUri,
-                            title = track.title,
-                            modifier = Modifier
-                                .size(width = 58.dp, height = 36.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .clickable(
-                                    onClickLabel = "Play ${track.title}",
-                                ) { viewModel.playQueueItem(queue.index + 1 + offset) },
-                            corner = 9.dp,
-                            isVideo = track.kind == MediaKind.Video,
+            Surface(
+                shape = RoundedCornerShape(30.dp),
+                color = glass,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp)) {
+                    PlayerSeekBar(
+                        positionMs = state.positionMs,
+                        durationMs = state.durationMs,
+                        bufferedMs = state.bufferedMs,
+                        chapters = chapters,
+                        enabled = state.durationMs > 0,
+                        onDarkSurface = true,
+                        onSeek = viewModel::seekTo,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            formatTime(state.positionMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = ControlTint,
                         )
+                        Text(
+                            formatTime(state.durationMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = ControlTint.copy(alpha = 0.7f),
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlassIcon(Icons.Rounded.Lock, "Lock controls", onLock)
+                        GlassIcon(Icons.Rounded.VolumeUp, "Mute or unmute", viewModel::toggleMute)
+                        if (fullscreen) {
+                            GlassIcon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", onPip)
+                        }
+                        GlassIcon(Icons.Rounded.AspectRatio, "Change screen fit", onCycleScale)
+                        GlassIcon(Icons.Rounded.ScreenRotation, "Rotate screen", onRotate)
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        ) {
+                            queue.upNext.take(8).forEachIndexed { offset, track ->
+                                Artwork(
+                                    uri = track.artworkUri,
+                                    title = track.title,
+                                    modifier = Modifier
+                                        .size(width = 54.dp, height = 34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(
+                                            onClickLabel = "Play ${track.title}",
+                                        ) { viewModel.playQueueItem(queue.index + 1 + offset) },
+                                    corner = 8.dp,
+                                    isVideo = track.kind == MediaKind.Video,
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/** A circular frosted button for the secondary transport actions. */
+@Composable
+private fun CircleControl(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.32f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        modifier = Modifier.size(52.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = ControlTint,
+                modifier = Modifier.size(28.dp),
+            )
         }
     }
 }
@@ -391,13 +414,13 @@ private fun PlayerMenuItem(icon: ImageVector, label: String, onClick: () -> Unit
 }
 
 @Composable
-private fun BottomBarIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(42.dp)) {
+private fun GlassIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
         Icon(
             icon,
             contentDescription = label,
             tint = ControlTint,
-            modifier = Modifier.size(23.dp),
+            modifier = Modifier.size(22.dp),
         )
     }
 }
