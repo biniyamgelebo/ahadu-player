@@ -488,7 +488,10 @@ fun SettingsScreen(
         null -> Unit
     }
 
-    UpdateCheckDialog(update = update, viewModel = viewModel)
+    // The app-level install prompt takes over once the APK is downloaded.
+    if (update.apk == null) {
+        UpdateCheckDialog(update = update, viewModel = viewModel)
+    }
 
     confirm?.let { action ->
         AlertDialog(
@@ -531,28 +534,9 @@ private fun UpdateCheckDialog(update: UpdateState, viewModel: PlayerViewModel) {
     val context = LocalContext.current
     val onDismiss = viewModel::dismissUpdateCheck
     val release = update.release
-    val installLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        viewModel.consumeUpdateApk()
-        onDismiss()
-    }
     val sourceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { }
-
-    // Once the APK is downloaded, hand it to the system package installer.
-    LaunchedEffect(update.apk) {
-        val apk = update.apk ?: return@LaunchedEffect
-        runCatching {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
-            installLauncher.launch(
-                Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            )
-        }.onFailure { viewModel.consumeUpdateApk() }
-    }
 
     when {
         update.checking -> AlertDialog(
@@ -595,6 +579,12 @@ private fun UpdateCheckDialog(update: UpdateState, viewModel: PlayerViewModel) {
                         Spacer(Modifier.height(6.dp))
                         Text(release.notes, style = MaterialTheme.typography.bodySmall)
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Checked over HTTPS against the official release · no personal data sent",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     if (update.downloading) {
                         Spacer(Modifier.height(14.dp))
                         if (update.progress > 0f) {
