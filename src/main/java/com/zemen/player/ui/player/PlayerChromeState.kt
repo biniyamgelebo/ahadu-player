@@ -30,6 +30,13 @@ class PlayerChromeState(
         interaction++
     }
 
+    /** Single tap toggles the controls, like other players. */
+    fun toggle() {
+        if (locked) return
+        controlsVisible = !controlsVisible
+        interaction++
+    }
+
     /** Locking always hides the controls so only the unlock affordance remains. */
     fun lock() {
         locked = true

@@ -59,4 +59,16 @@ class PlayerChromeStateTest {
         assertFalse(restored.controlsVisible)
         assertEquals(4, restored.interaction)
     }
+
+    @Test
+    fun tapTogglesControlsWhileUnlocked() {
+        val chrome = PlayerChromeState()
+        assertTrue(chrome.controlsVisible)
+
+        chrome.toggle()
+        assertFalse(chrome.controlsVisible)
+
+        chrome.toggle()
+        assertTrue(chrome.controlsVisible)
+    }
 }

@@ -104,6 +104,12 @@ fun PlayerScreen(
     val muted by viewModel.muted.collectAsStateWithLifecycle()
     var queueOpen by remember { mutableStateOf(false) }
     var videoScale by rememberSaveable { mutableStateOf(VideoScale.Fit) }
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    LaunchedEffect(configuration.orientation, state.hasVideo) {
+        if (state.hasVideo) {
+            fullscreen = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        }
+    }
     val focusRequester = remember { FocusRequester() }
 
     val subtitlePicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -178,6 +184,9 @@ fun PlayerScreen(
     if (locked) {
         // Only the on-screen key unlocks, as requested.
         BackHandler { }
+    } else if (chrome.controlsVisible && state.isPlaying && !inPip) {
+        // Back hides the controls first, like other players.
+        BackHandler { chrome.hideControls() }
     } else if (fullscreen) {
         BackHandler { fullscreen = false }
     }
@@ -203,7 +212,7 @@ fun PlayerScreen(
             VideoSurface(controller = controller, settings = settings, scale = videoScale)
             VideoGestureLayer(
                 enabled = !inPip && !locked,
-                onToggleControls = { interact() },
+                onToggleControls = { chrome.toggle() },
                 onDoubleTapSeek = viewModel::seekBy,
                 onVolumeStep = viewModel::adjustVolume,
             )

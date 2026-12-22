@@ -146,7 +146,15 @@ fun VideoGestureLayer(
                 )
             },
     ) {
-        hud?.let { GestureHudOverlay(it, Modifier.align(Alignment.Center)) }
+        hud?.let {
+            // Volume on the right, brightness on the left - where the swipe happens.
+            GestureHudOverlay(
+                it,
+                Modifier
+                    .align(if (it.volume != null) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = 28.dp),
+            )
+        }
         seekHint?.let { SeekHintOverlay(it, Modifier.align(Alignment.Center)) }
     }
 }
