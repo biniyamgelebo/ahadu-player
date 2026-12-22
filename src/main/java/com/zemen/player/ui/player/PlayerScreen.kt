@@ -103,6 +103,7 @@ fun PlayerScreen(
     var speedOpen by remember { mutableStateOf(false) }
     var lockHint by remember { mutableStateOf(false) }
     val muted by viewModel.muted.collectAsStateWithLifecycle()
+    val deviceMedia by viewModel.deviceMedia.collectAsStateWithLifecycle()
     var queueOpen by remember { mutableStateOf(false) }
     var videoScale by rememberSaveable { mutableStateOf(VideoScale.Fit) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -295,6 +296,7 @@ fun PlayerScreen(
                         chapters = chapters,
                         fullscreen = fullscreen,
                         muted = muted,
+                        deviceVideos = deviceMedia.videos,
                         viewModel = viewModel,
                         onBack = onBack,
                         onFullscreen = { fullscreen = !fullscreen },

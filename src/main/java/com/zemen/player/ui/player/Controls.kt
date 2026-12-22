@@ -1,5 +1,9 @@
 package com.zemen.player.ui.player
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -100,6 +104,7 @@ import com.zemen.player.data.cleanTag
 import com.zemen.player.PlayerViewModel
 import com.zemen.player.data.Chapter
 import com.zemen.player.data.MediaKind
+import com.zemen.player.data.MediaTrack
 import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
@@ -117,6 +122,7 @@ fun VideoControls(
     chapters: List<Chapter>,
     fullscreen: Boolean,
     muted: Boolean,
+    deviceVideos: List<MediaTrack> = emptyList(),
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
     onFullscreen: () -> Unit,
@@ -420,38 +426,77 @@ fun VideoControls(
                         }
                     }
 
-                    if (queue.upNext.isNotEmpty()) {
+                    // A real playlist when one exists, otherwise every video on the device.
+                    val hasPlaylist = queue.items.size > 1
+                    val railItems = if (hasPlaylist) queue.items else deviceVideos
+                    val railIndex = if (hasPlaylist) queue.index else 0
+                    if (railItems.isNotEmpty()) {
                         Text(
-                            "Up next",
+                            if (hasPlaylist) "Playlist · ${railIndex + 1}/${railItems.size}"
+                            else "All videos · ${railItems.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = ControlTint.copy(alpha = 0.65f),
                             modifier = Modifier.padding(top = 2.dp),
                         )
-                        Row(
+                        val railState = rememberLazyListState()
+                        LaunchedEffect(railIndex) {
+                            runCatching { railState.animateScrollToItem(railIndex) }
+                        }
+                        LazyRow(
+                            state = railState,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(top = 4.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 2.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            queue.upNext.take(8).forEachIndexed { offset, track ->
-                                Artwork(
-                                    uri = track.artworkUri,
-                                    title = track.title,
-                                    modifier = Modifier
-                                        .size(width = 64.dp, height = 40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .border(
-                                            1.dp,
-                                            Color.White.copy(alpha = 0.14f),
-                                            RoundedCornerShape(10.dp),
-                                        )
-                                        .clickable(
-                                            onClickLabel = "Play ${track.title}",
-                                        ) { viewModel.playQueueItem(queue.index + 1 + offset) },
-                                    corner = 10.dp,
-                                    isVideo = track.kind == MediaKind.Video,
-                                )
+                            itemsIndexed(railItems, key = { _, track -> track.id }) { index, track ->
+                                val current = index == railIndex
+                                Box {
+                                    Artwork(
+                                        uri = track.artworkUri,
+                                        title = track.title,
+                                        modifier = Modifier
+                                            .size(width = 64.dp, height = 40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .border(
+                                                if (current) 2.dp else 1.dp,
+                                                if (current) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    Color.White.copy(alpha = 0.14f)
+                                                },
+                                                RoundedCornerShape(10.dp),
+                                            )
+                                            .clickable(
+                                                onClickLabel = "Play ${track.title}",
+                                            ) {
+                                                if (hasPlaylist) {
+                                                    viewModel.playQueueItem(index)
+                                                } else {
+                                                    viewModel.playAll(railItems, index)
+                                                }
+                                            },
+                                        corner = 10.dp,
+                                        isVideo = track.kind == MediaKind.Video,
+                                    )
+                                    if (current) {
+                                        Box(
+                                            Modifier
+                                                .matchParentSize()
+                                                .background(
+                                                    Color.Black.copy(alpha = 0.35f),
+                                                    RoundedCornerShape(10.dp),
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                contentDescription = "Now playing",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
