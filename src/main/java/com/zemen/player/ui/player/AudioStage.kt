@@ -408,20 +408,28 @@ private fun TonalControl(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    FilledIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(46.dp),
-        shape = CircleShape,
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = if (active) {
-                colors.primary.copy(alpha = 0.16f)
-            } else {
-                colors.surfaceVariant.copy(alpha = 0.55f)
-            },
-            contentColor = if (active) colors.primary else colors.onSurfaceVariant,
-        ),
-    ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(46.dp),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = if (active) {
+                    colors.primary.copy(alpha = 0.16f)
+                } else {
+                    colors.surfaceVariant.copy(alpha = 0.55f)
+                },
+                contentColor = if (active) colors.primary else colors.onSurfaceVariant,
+            ),
+        ) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+        }
+        Text(
+            label.substringBefore(' '),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 

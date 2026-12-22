@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,10 +60,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
@@ -300,6 +303,46 @@ fun VideoControls(
             )
         }
 
+        // ---------- first-run tips, so gestures are discoverable ----------
+        var showTips by rememberSaveable { mutableStateOf(true) }
+        LaunchedEffect(showTips) {
+            if (showTips) {
+                kotlinx.coroutines.delay(9000)
+                showTips = false
+            }
+        }
+        if (showTips) {
+            Surface(
+                onClick = { showTips = false },
+                shape = RoundedCornerShape(20.dp),
+                color = Color.Black.copy(alpha = 0.62f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 196.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        "Quick tips",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ControlTint,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    TipLine("Tap the video to show or hide the controls")
+                    TipLine("Double-tap right or left to skip 10 seconds")
+                    TipLine("Swipe on the right for volume, left for brightness")
+                    TipLine("The ⋮ menu has speed, repeat, chapters and more")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Tap to dismiss",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ControlTint.copy(alpha = 0.7f),
+                    )
+                }
+            }
+        }
+
         // ---------- floating glass bottom panel ----------
         Column(
             Modifier
@@ -339,13 +382,13 @@ fun VideoControls(
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassIcon(Icons.Rounded.Lock, "Lock controls", onLock)
-                        GlassIcon(Icons.Rounded.VolumeUp, "Mute or unmute", viewModel::toggleMute)
+                        LabeledGlassIcon(Icons.Rounded.Lock, "Lock", onLock)
+                        LabeledGlassIcon(Icons.Rounded.VolumeUp, "Mute", viewModel::toggleMute)
                         if (fullscreen) {
-                            GlassIcon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", onPip)
+                            LabeledGlassIcon(Icons.Rounded.PictureInPictureAlt, "PiP", onPip)
                         }
-                        GlassIcon(Icons.Rounded.AspectRatio, "Change screen fit", onCycleScale)
-                        GlassIcon(Icons.Rounded.ScreenRotation, "Rotate screen", onRotate)
+                        LabeledGlassIcon(Icons.Rounded.AspectRatio, "Fit", onCycleScale)
+                        LabeledGlassIcon(Icons.Rounded.ScreenRotation, "Rotate", onRotate)
                         Spacer(Modifier.weight(1f))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -414,13 +457,26 @@ private fun PlayerMenuItem(icon: ImageVector, label: String, onClick: () -> Unit
 }
 
 @Composable
-private fun GlassIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+private fun LabeledGlassIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 6.dp)
+            .widthIn(min = 44.dp),
+    ) {
         Icon(
             icon,
             contentDescription = label,
             tint = ControlTint,
             modifier = Modifier.size(22.dp),
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = ControlTint.copy(alpha = 0.8f),
+            maxLines = 1,
         )
     }
 }
@@ -450,5 +506,23 @@ fun AudioTopBar(
         IconButton(onClick = onSettings) {
             Icon(Icons.Outlined.Tune, contentDescription = "Player settings", tint = tint)
         }
+    }
+}
+
+@Composable
+private fun TipLine(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        Box(
+            Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(ControlTint.copy(alpha = 0.7f))
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = ControlTint.copy(alpha = 0.9f),
+        )
     }
 }

@@ -114,7 +114,7 @@ fun PlayerScreen(
 
     LaunchedEffect(chrome.controlsVisible, state.isPlaying, chrome.interaction, settingsOpen, queueOpen) {
         if (chrome.controlsVisible && state.isPlaying && !settingsOpen && !queueOpen) {
-            delay(3500)
+            delay(5000)
             chrome.hideControls()
         }
     }
