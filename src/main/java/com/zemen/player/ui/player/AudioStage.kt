@@ -120,22 +120,18 @@ fun AudioStage(
             artA.toned(if (darkTheme) 0.5f else 0.88f, darkTheme),
             shift,
         )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(headerHeight)
-                .background(
-                    Brush.verticalGradient(
-                        0f to topColor,
-                        0.55f to midColor,
-                        0.85f to midColor.copy(alpha = 0.6f),
-                        1f to colors.background,
-                    )
-                )
-        )
+        val headerFraction = (headerHeight / maxHeight).coerceIn(0.25f, 0.95f)
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to topColor,
+                    headerFraction * 0.55f to midColor,
+                    headerFraction to colors.background,
+                    1f to colors.background,
+                )
+            )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(top = 88.dp, bottom = 32.dp),
@@ -164,7 +160,7 @@ fun AudioStage(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(14.dp)
-                    .shadow(22.dp, RoundedCornerShape(30.dp), clip = false)
+                    .shadow(if (darkTheme) 22.dp else 10.dp, RoundedCornerShape(30.dp), clip = false)
                     .border(
                         1.dp,
                         Color.White.copy(alpha = 0.35f),
