@@ -3,6 +3,9 @@ package com.zemen.player.ui.player
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -166,7 +170,7 @@ private fun GestureHudOverlay(hud: GestureHud, modifier: Modifier = Modifier) {
     Surface(
         color = Color.Black.copy(alpha = 0.65f),
         shape = RoundedCornerShape(16.dp),
-        modifier = modifier,
+        modifier = modifier.springIn(),
     ) {
         Row(
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -201,7 +205,7 @@ private fun SeekHintOverlay(hint: SeekHint, modifier: Modifier = Modifier) {
     Surface(
         color = Color.Black.copy(alpha = 0.55f),
         shape = RoundedCornerShape(50),
-        modifier = modifier,
+        modifier = modifier.springIn(),
     ) {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -220,5 +224,19 @@ private fun SeekHintOverlay(hint: SeekHint, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.labelLarge,
             )
         }
+    }
+}
+
+/** Small bouncy entrance for the gesture overlays. */
+@Composable
+private fun Modifier.springIn(): Modifier {
+    val scale = remember { Animatable(0.75f) }
+    LaunchedEffect(Unit) {
+        scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+        alpha = scale.value.coerceIn(0f, 1f)
     }
 }

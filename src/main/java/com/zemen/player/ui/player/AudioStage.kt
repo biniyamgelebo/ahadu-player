@@ -10,8 +10,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -66,6 +74,8 @@ import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
 import com.zemen.player.ui.components.EqualizerBars
+import com.zemen.player.ui.components.rememberReducedMotion
+import com.zemen.player.ui.theme.rememberArtworkPalette
 import com.zemen.player.util.formatSpeed
 import com.zemen.player.util.formatTime
 
@@ -83,14 +93,31 @@ fun AudioStage(
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Dark hero header behind the top bar and artwork, fading into the page.
         val headerHeight = 88.dp + (maxWidth - 48.dp) * 0.74f + 150.dp
+        // Living background: colors from the album art, slowly breathing.
+        val (artA, artB) = rememberArtworkPalette(state.artworkUri)
+        val reducedMotion = rememberReducedMotion()
+        val living = rememberInfiniteTransition(label = "living")
+        val phase by living.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 8000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "phase",
+        )
+        val shift = if (reducedMotion) 0.35f else phase
+        val topColor = lerp(artA.darkened(0.62f), artB.darkened(0.62f), shift)
+        val midColor = lerp(artB.darkened(0.5f), artA.darkened(0.5f), shift)
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(headerHeight)
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0xFF0E0F14),
-                        0.82f to Color(0xFF0E0F14),
+                        0f to topColor,
+                        0.55f to midColor,
+                        0.85f to midColor.copy(alpha = 0.6f),
                         1f to colors.background,
                     )
                 )
@@ -116,7 +143,7 @@ fun AudioStage(
                     .padding(10.dp)
                     .background(
                         Brush.radialGradient(
-                            listOf(colors.primary.copy(alpha = 0.22f), Color.Transparent)
+                            listOf(artA.copy(alpha = 0.40f), Color.Transparent)
                         )
                     )
             )
@@ -419,3 +446,7 @@ private fun PillButton(
         }
     }
 }
+
+/** Blends a color toward black so white text stays readable on it. */
+private fun Color.darkened(amount: Float): Color =
+    lerp(this, Color.Black, amount.coerceIn(0f, 1f))
