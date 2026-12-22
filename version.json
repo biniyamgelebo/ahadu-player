@@ -1,6 +1,6 @@
 {
-  "versionName": "1.7.0",
-  "notes": "Modern glass video player, theme-aware living audio background, subtitle picker, pinch to zoom and system colors.",
+  "versionName": "1.7.1",
+  "notes": "Long-press the play button for 2x speed, plus all 1.7.0 improvements.",
   "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }

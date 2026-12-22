@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
@@ -107,6 +108,7 @@ import com.zemen.player.util.formatTime
 
 private val ControlTint = Color.White
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun VideoControls(
     state: PlayerUiState,
@@ -276,11 +278,18 @@ fun VideoControls(
                             )
                         )
                     )
-                    .clickable(
+                    .combinedClickable(
                         interactionSource = playInteraction,
                         indication = LocalIndication.current,
                         onClickLabel = if (state.isPlaying) "Pause" else "Play",
+                        onLongClickLabel = "Toggle 2x speed",
                         onClick = { tick(); viewModel.playPause() },
+                        onLongClick = {
+                            haptics.performHapticFeedback(
+                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+                            )
+                            viewModel.setSpeed(if (state.speed > 1.5f) 1f else 2f)
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -383,7 +392,11 @@ fun VideoControls(
                             )
                             viewModel.cycleRepeat()
                         }
-                        LabeledGlassIcon(Icons.Rounded.Speed, "Speed") {
+                        LabeledGlassIcon(
+                            Icons.Rounded.Speed,
+                            "Speed",
+                            tint = if (state.speed != 1f) activeTint else ControlTint,
+                        ) {
                             tick()
                             onSpeed()
                         }
