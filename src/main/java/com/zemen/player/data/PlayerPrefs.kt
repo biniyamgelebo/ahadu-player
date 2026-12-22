@@ -29,7 +29,7 @@ enum class ThemeMode { System, Light, Dark }
 
 enum class Accent(val label: String) {
     Violet("Violet"), Teal("Teal"), Amber("Amber"), Rose("Rose"),
-    Ocean("Ocean"), Lime("Lime"),
+    Ocean("Ocean"), Lime("Lime"), Sunset("Sunset"), Indigo("Indigo"),
 }
 
 enum class CaptionTextColor { White, Yellow, Cyan }

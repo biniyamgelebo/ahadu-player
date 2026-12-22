@@ -48,23 +48,21 @@ fun parseHexColor(hex: String): Color? =
     runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
 
 fun accentColors(accent: Accent): Pair<Color, Color> = when (accent) {
-    Accent.Violet -> Color(0xFF7C5CFF) to Color(0xFF22D3EE)
-    Accent.Teal -> Color(0xFF14B8A6) to Color(0xFF38BDF8)
-    Accent.Amber -> Color(0xFFF59E0B) to Color(0xFFF97316)
+    Accent.Violet -> Color(0xFF7C5CFF) to Color(0xFFC084FC)
+    Accent.Teal -> Color(0xFF0D9488) to Color(0xFF2DD4BF)
+    Accent.Amber -> Color(0xFFF59E0B) to Color(0xFFFB923C)
     Accent.Rose -> Color(0xFFF43F5E) to Color(0xFFFB7185)
-    Accent.Ocean -> Color(0xFF3B82F6) to Color(0xFF06B6D4)
-    Accent.Lime -> Color(0xFF84CC16) to Color(0xFF22C55E)
+    Accent.Ocean -> Color(0xFF2563EB) to Color(0xFF38BDF8)
+    Accent.Lime -> Color(0xFF65A30D) to Color(0xFFA3E635)
+    Accent.Sunset -> Color(0xFFF97316) to Color(0xFFEC4899)
+    Accent.Indigo -> Color(0xFF6366F1) to Color(0xFF8B5CF6)
 }
-
-/** Picks black or white text for whatever color it sits on. */
-private fun contrastOn(color: Color): Color =
-    if (color.luminance() > 0.42f) Color(0xFF14110A) else Color.White
 
 private fun darkScheme(primary: Color, secondary: Color) = darkColorScheme(
     primary = primary,
-    onPrimary = contrastOn(primary),
+    onPrimary = Color.White,
     secondary = secondary,
-    onSecondary = contrastOn(secondary),
+    onSecondary = Color.White,
     tertiary = secondary,
     background = Color(0xFF090A10),
     onBackground = Color(0xFFF2F2F7),
@@ -78,9 +76,9 @@ private fun darkScheme(primary: Color, secondary: Color) = darkColorScheme(
 
 private fun lightScheme(primary: Color, secondary: Color) = lightColorScheme(
     primary = primary,
-    onPrimary = contrastOn(primary),
+    onPrimary = Color.White,
     secondary = secondary,
-    onSecondary = contrastOn(secondary),
+    onSecondary = Color.White,
     tertiary = secondary,
     background = Color(0xFFF6F5FB),
     onBackground = Color(0xFF11131A),

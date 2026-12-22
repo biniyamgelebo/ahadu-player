@@ -1,5 +1,6 @@
 package com.zemen.player.ui.screens
 
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -95,7 +96,18 @@ fun EqualizerScreen(
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = settings.eqEnabled, onCheckedChange = viewModel::setEqEnabled)
+                    Switch(
+                        checked = settings.eqEnabled,
+                        onCheckedChange = viewModel::setEqEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            checkedBorderColor = Color.Transparent,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                        ),
+                    )
                 }
 
                 Spacer(Modifier.height(10.dp))

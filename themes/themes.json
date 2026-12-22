@@ -7,6 +7,10 @@
     { "id": "candy",    "name": "Candy",       "author": "Ahadu", "primary": "#EC4899", "secondary": "#A855F7" },
     { "id": "ember",    "name": "Ember",       "author": "Ahadu", "primary": "#F97316", "secondary": "#EF4444" },
     { "id": "mint",     "name": "Mint",        "author": "Ahadu", "primary": "#10B981", "secondary": "#22D3EE" },
-    { "id": "gold",     "name": "Royal Gold",  "author": "Ahadu", "primary": "#EAB308", "secondary": "#F59E0B" }
+    { "id": "gold",     "name": "Royal Gold",  "author": "Ahadu", "primary": "#EAB308", "secondary": "#F59E0B" },
+    { "id": "lavender", "name": "Lavender",    "author": "Ahadu", "primary": "#A78BFA", "secondary": "#F0ABFC" },
+    { "id": "peach",    "name": "Peach",       "author": "Ahadu", "primary": "#FB7185", "secondary": "#FDBA74" },
+    { "id": "emerald",  "name": "Emerald",     "author": "Ahadu", "primary": "#059669", "secondary": "#34D399" },
+    { "id": "sky",      "name": "Clear Sky",   "author": "Ahadu", "primary": "#0EA5E9", "secondary": "#67E8F9" }
   ]
 }
