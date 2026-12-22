@@ -299,6 +299,7 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
 
 @Composable
 private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(
         Modifier
             .fillMaxWidth()
@@ -347,7 +348,12 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
                             .selectable(
                                 selected = active,
                                 role = Role.Tab,
-                                onClick = { onSelect(tab) },
+                                onClick = {
+                                    haptics.performHapticFeedback(
+                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                                    )
+                                    onSelect(tab)
+                                },
                             ),
                     ) {
                         Column(

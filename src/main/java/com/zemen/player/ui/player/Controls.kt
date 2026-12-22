@@ -237,7 +237,7 @@ fun VideoControls(
             )
             Box(
                 modifier = Modifier
-                    .size(76.dp)
+                    .size(82.dp)
                     .graphicsLayer {
                         scaleX = playScale
                         scaleY = playScale
@@ -264,7 +264,7 @@ fun VideoControls(
                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(42.dp),
+                    modifier = Modifier.size(46.dp),
                 )
             }
         }
@@ -432,8 +432,12 @@ private fun CircleControl(
     size: androidx.compose.ui.unit.Dp = 52.dp,
     onClick: () -> Unit,
 ) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         shape = CircleShape,
         color = Color.Black.copy(alpha = 0.32f),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
@@ -472,11 +476,15 @@ private fun LabeledGlassIcon(
     tint: Color = ControlTint,
     onClick: () -> Unit,
 ) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = label, onClick = onClick)
+            .clickable(onClickLabel = label) {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(horizontal = 7.dp, vertical = 6.dp)
             .widthIn(min = 44.dp),
     ) {
@@ -505,6 +513,10 @@ fun AudioTopBar(
     modifier: Modifier = Modifier,
 ) {
     val tint = MaterialTheme.colorScheme.onBackground
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun tick() = haptics.performHapticFeedback(
+        androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -512,21 +524,21 @@ fun AudioTopBar(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = { tick(); onBack() }) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = tint)
         }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onMute) {
+        IconButton(onClick = { tick(); onMute() }) {
             Icon(
                 if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
                 contentDescription = if (muted) "Unmute" else "Mute",
                 tint = tint,
             )
         }
-        IconButton(onClick = onQueue) {
+        IconButton(onClick = { tick(); onQueue() }) {
             Icon(Icons.AutoMirrored.Outlined.QueueMusic, contentDescription = "Playlist", tint = tint)
         }
-        IconButton(onClick = onSettings) {
+        IconButton(onClick = { tick(); onSettings() }) {
             Icon(Icons.Outlined.Tune, contentDescription = "Player settings", tint = tint)
         }
     }

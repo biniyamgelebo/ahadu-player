@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -91,6 +92,7 @@ fun AudioStage(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Dark hero header behind the top bar and artwork, fading into the page.
         val headerHeight = 88.dp + (maxWidth - 48.dp) * 0.74f + 150.dp
@@ -279,23 +281,19 @@ fun AudioStage(
                 active = state.shuffle,
                 onClick = viewModel::toggleShuffle,
             )
-            IconButton(onClick = viewModel::previous, modifier = Modifier.size(56.dp)) {
-                Icon(
-                    Icons.Rounded.SkipPrevious,
-                    contentDescription = "Previous",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
+            AudioSkipButton(Icons.Rounded.SkipPrevious, "Previous", viewModel::previous)
             Box(
                 modifier = Modifier
-                    .size(76.dp)
+                    .size(82.dp)
                     .shadow(16.dp, CircleShape)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(colors.primary, colors.secondary)))
                     .clickable(
                         onClickLabel = if (state.isPlaying) "Pause" else "Play",
-                        onClick = viewModel::playPause,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.playPause()
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -303,17 +301,10 @@ fun AudioStage(
                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(44.dp),
                 )
             }
-            IconButton(onClick = viewModel::next, modifier = Modifier.size(56.dp)) {
-                Icon(
-                    Icons.Rounded.SkipNext,
-                    contentDescription = "Next",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
+            AudioSkipButton(Icons.Rounded.SkipNext, "Next", viewModel::next)
             TonalControl(
                 icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 label = when (state.repeatMode) {
@@ -362,7 +353,10 @@ fun AudioStage(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(onClickLabel = "Play ${track.title}") { viewModel.playQueueItem(index) }
+                            .clickable(onClickLabel = "Play ${track.title}") {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.playQueueItem(index)
+                            }
                             .padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -409,8 +403,12 @@ private fun TonalControl(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         FilledIconButton(
-            onClick = onClick,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
             modifier = Modifier.size(46.dp),
             shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
@@ -442,8 +440,12 @@ private fun PillButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         shape = RoundedCornerShape(50),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
@@ -464,3 +466,24 @@ private fun PillButton(
 /** Blends a color toward white or black so text stays readable in both themes. */
 private fun Color.toned(amount: Float, dark: Boolean): Color =
     lerp(this, if (dark) Color.Black else Color.White, amount.coerceIn(0f, 1f))
+
+/** Round skip button that matches the main play button. */
+@Composable
+private fun AudioSkipButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        shape = CircleShape,
+        color = colors.surfaceVariant.copy(alpha = 0.55f),
+        contentColor = colors.onSurface,
+        modifier = Modifier.size(50.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(30.dp))
+        }
+    }
+}

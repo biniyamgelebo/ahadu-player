@@ -1,5 +1,6 @@
 package com.zemen.player.ui.components
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     if (!state.hasMedia) return
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -69,7 +71,10 @@ fun MiniPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClickLabel = "Open player", onClick = onOpen)
+                    .clickable(onClickLabel = "Open player") {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpen()
+                    }
                     .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -97,7 +102,10 @@ fun MiniPlayer(
                     )
                 }
                 Surface(
-                    onClick = onPlayPause,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPlayPause()
+                    },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                     contentColor = MaterialTheme.colorScheme.primary,
@@ -111,7 +119,12 @@ fun MiniPlayer(
                         )
                     }
                 }
-                IconButton(onClick = onNext) {
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onNext()
+                    }
+                ) {
                     Icon(
                         Icons.Rounded.SkipNext,
                         contentDescription = "Next",
