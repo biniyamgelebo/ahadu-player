@@ -423,13 +423,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _muted.value = next == 0
     }
 
+    /** Volume to restore when unmuting, so it never jumps louder by itself. */
+    private var volumeBeforeMute: Int? = null
+
     fun toggleMute() {
         val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val target = if (current == 0) max / 2 else 0
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-        _muted.value = target == 0
+        if (current == 0) {
+            val restore = volumeBeforeMute?.coerceIn(1, max) ?: (max / 2)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, restore, 0)
+            _muted.value = false
+            volumeBeforeMute = null
+        } else {
+            volumeBeforeMute = current
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+            _muted.value = true
+        }
     }
 
     // ---- track selection ----
