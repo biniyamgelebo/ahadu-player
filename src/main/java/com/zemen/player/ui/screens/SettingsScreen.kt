@@ -84,6 +84,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -193,7 +194,7 @@ fun SettingsScreen(
                                 .background(Brush.linearGradient(listOf(primary, secondary)))
                                 .then(
                                     if (selected) {
-                                        Modifier.border(2.dp, colors.onSurface, shape)
+                                        Modifier.border(2.dp, Color.White, shape)
                                     } else {
                                         Modifier
                                     }
@@ -330,7 +331,11 @@ fun SettingsScreen(
                     .height(92.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(
-                        Brush.verticalGradient(listOf(Color(0xFF171A26), Color(0xFF090A10)))
+                        if (colors.background.luminance() < 0.5f) {
+                            Brush.verticalGradient(listOf(Color(0xFF171A26), Color(0xFF090A10)))
+                        } else {
+                            Brush.verticalGradient(listOf(colors.surfaceVariant, colors.surface))
+                        }
                     ),
                 contentAlignment = Alignment.Center,
             ) {
