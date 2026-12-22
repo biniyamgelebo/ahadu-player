@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -428,12 +429,24 @@ private fun VideoCard(
     onInfo: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.clickable(onClickLabel = "Play ${track.title}", onClick = onPlay)) {
+        Column(
+            Modifier.combinedClickable(
+                onClickLabel = "Play ${track.title}",
+                onLongClickLabel = "More options for ${track.title}",
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menuOpen = true
+                },
+                onClick = onPlay,
+            )
+        ) {
             Box {
                 VideoThumbnail(
                     uri = track.uri,
@@ -501,6 +514,11 @@ private fun VideoCard(
                             text = { Text("File info") },
                             leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                             onClick = { menuOpen = false; onInfo() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share") },
+                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                            onClick = { menuOpen = false; shareTrack(context, track) },
                         )
                         onRemove?.let { remove ->
                             DropdownMenuItem(
@@ -809,6 +827,8 @@ private fun MusicRow(
     onInfo: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = if (isCurrent) {
@@ -820,7 +840,15 @@ private fun MusicRow(
     ) {
         Row(
             modifier = Modifier
-                .clickable(onClickLabel = "Play ${track.title}", onClick = onPlay)
+                .combinedClickable(
+                    onClickLabel = "Play ${track.title}",
+                    onLongClickLabel = "More options for ${track.title}",
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuOpen = true
+                    },
+                    onClick = onPlay,
+                )
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -892,6 +920,11 @@ private fun MusicRow(
                         text = { Text("File info") },
                         leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                         onClick = { menuOpen = false; onInfo() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share") },
+                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                        onClick = { menuOpen = false; shareTrack(context, track) },
                     )
                     onRemove?.let { remove ->
                         DropdownMenuItem(
@@ -1422,4 +1455,25 @@ private fun hasMediaPermission(context: Context): Boolean = when {
             context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
     else ->
         context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+}
+
+/** Opens the system share sheet for a media file or link. */
+private fun shareTrack(context: Context, track: MediaTrack) {
+    runCatching {
+        val uri = Uri.parse(track.uri)
+        val intent = if (uri.scheme == "content" || uri.scheme == "file") {
+            Intent(Intent.ACTION_SEND).apply {
+                type = track.mimeType
+                    ?: if (track.kind == MediaKind.Audio) "audio/*" else "video/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, track.uri)
+            }
+        }
+        context.startActivity(Intent.createChooser(intent, "Share ${track.title}"))
+    }
 }
