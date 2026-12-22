@@ -60,6 +60,8 @@ fun VideoSurface(
                 setApplyEmbeddedStyles(false)
                 setApplyEmbeddedFontSizes(false)
                 setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * settings.captionScale)
+                // Lift the captions off the bottom edge and the control bar.
+                setBottomPaddingFraction(0.09f)
                 setStyle(settings.toCaptionStyle())
             }
         },
@@ -89,15 +91,16 @@ fun PlayerSettings.toCaptionStyle(): CaptionStyleCompat {
     }
     val backgroundColor = when (captionBackground) {
         CaptionBackground.None -> AndroidColor.TRANSPARENT
-        CaptionBackground.Solid -> AndroidColor.BLACK
-        CaptionBackground.Translucent -> AndroidColor.argb(170, 0, 0, 0)
+        // Soft near-black instead of pure black, so captions sit lightly on video.
+        CaptionBackground.Solid -> AndroidColor.argb(205, 12, 12, 16)
+        CaptionBackground.Translucent -> AndroidColor.argb(120, 12, 12, 16)
     }
     return CaptionStyleCompat(
         textColor,
         backgroundColor,
         AndroidColor.TRANSPARENT,
         CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-        AndroidColor.BLACK,
-        null,
+        AndroidColor.argb(220, 0, 0, 0),
+        android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL),
     )
 }
