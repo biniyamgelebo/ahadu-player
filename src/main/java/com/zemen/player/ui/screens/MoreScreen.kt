@@ -1,5 +1,6 @@
 package com.zemen.player.ui.screens
 
+import androidx.compose.ui.text.ExperimentalTextApi
 import android.content.Intent
 import android.net.Uri
 
@@ -565,43 +566,54 @@ private fun MediaLine(label: String, value: String) {
 }
 
 @Composable
+@OptIn(ExperimentalTextApi::class)
 fun Wordmark(subtitle: String? = null, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Ahadu",
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-1.5).sp,
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-2).sp,
+                    brush = Brush.linearGradient(listOf(colors.primary, colors.secondary)),
+                ),
             )
             Box(
                 Modifier
-                    .padding(start = 8.dp, top = 4.dp)
-                    .size(24.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .padding(start = 9.dp, top = 6.dp)
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(
                         Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary,
-                            )
+                            listOf(colors.primary, colors.secondary)
                         )
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp),
-                )
+                // Mini version of the app mark: ring + play.
+                androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+                    val stroke = 1.6.dp.toPx()
+                    drawCircle(
+                        color = Color.White,
+                        radius = size.minDimension / 2 - stroke / 2,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
+                    )
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width * 0.38f, size.height * 0.28f)
+                        lineTo(size.width * 0.74f, size.height * 0.5f)
+                        lineTo(size.width * 0.38f, size.height * 0.72f)
+                        close()
+                    }
+                    drawPath(path, Color.White)
+                }
             }
         }
         subtitle?.let {
             Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                it.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                color = colors.onSurfaceVariant,
             )
         }
     }

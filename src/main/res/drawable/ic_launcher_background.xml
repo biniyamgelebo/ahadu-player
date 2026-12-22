@@ -9,16 +9,16 @@
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="0"
+                android:startX="10"
                 android:startY="0"
-                android:endX="108"
+                android:endX="98"
                 android:endY="108"
-                android:startColor="#FFC53D"
-                android:centerColor="#FF9F1A"
-                android:endColor="#FF5E1F" />
+                android:startColor="#FFCE4D"
+                android:centerColor="#FF961F"
+                android:endColor="#FF5A1F" />
         </aapt:attr>
     </path>
     <path
-        android:pathData="M28,24m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0"
-        android:fillColor="#26FFFFFF" />
+        android:pathData="M22,10m-36,0a36,36 0,1 1,72 0a36,36 0,1 1,-72 0"
+        android:fillColor="#2EFFFFFF" />
 </vector>
