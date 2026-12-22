@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.zemen.player.PlayerViewModel
 import com.zemen.player.ui.components.AppBackground
 import com.zemen.player.ui.components.MiniPlayer
@@ -108,10 +109,15 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
         viewModel.openPlayer.collect { playerOpen = true }
     }
     LaunchedEffect(Unit) {
-        viewModel.messages.collect {
-            // Replace whatever is showing so feedback appears immediately.
+        viewModel.messages.collect { message ->
+            // Replace whatever is showing so feedback appears immediately,
+            // and keep it on screen only briefly.
             snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(it, duration = SnackbarDuration.Short)
+            launch { snackbar.showSnackbar(message, duration = SnackbarDuration.Indefinite) }
+            launch {
+                kotlinx.coroutines.delay(1100)
+                snackbar.currentSnackbarData?.dismiss()
+            }
         }
     }
 
@@ -261,8 +267,8 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
-                    (fadeIn(tween(220)) + slideInHorizontally { it / 10 })
-                        .togetherWith(fadeOut(tween(120)))
+                    (fadeIn(tween(140)) + slideInHorizontally { it / 12 })
+                        .togetherWith(fadeOut(tween(80)))
                 },
                 label = "tab",
             ) { target ->
@@ -363,7 +369,7 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
                         ) {
                             val iconScale by androidx.compose.animation.core.animateFloatAsState(
                                 targetValue = if (active) 1.1f else 1f,
-                                animationSpec = androidx.compose.animation.core.tween(120),
+                                animationSpec = androidx.compose.animation.core.tween(60),
                                 label = "navIconScale",
                             )
                             Icon(

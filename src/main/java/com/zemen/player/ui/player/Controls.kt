@@ -260,7 +260,7 @@ fun VideoControls(
             val pressed by playInteraction.collectIsPressedAsState()
             val playScale by animateFloatAsState(
                 targetValue = if (pressed) 0.9f else 1f,
-                animationSpec = tween(90),
+                animationSpec = tween(60),
                 label = "playScale",
             )
             Box(
@@ -514,7 +514,7 @@ private fun CircleControl(
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         if (pressed) 0.88f else 1f,
-        animationSpec = tween(90),
+        animationSpec = tween(60),
         label = "circleScale",
     )
     Box(
@@ -573,7 +573,7 @@ private fun LabeledGlassIcon(
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         if (pressed) 0.88f else 1f,
-        animationSpec = tween(90),
+        animationSpec = tween(60),
         label = "labelScale",
     )
     Column(

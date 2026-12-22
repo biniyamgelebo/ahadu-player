@@ -76,13 +76,13 @@ fun VideoGestureLayer(
 
     LaunchedEffect(hud) {
         if (hud != null) {
-            delay(700)
+            delay(350)
             hud = null
         }
     }
     LaunchedEffect(seekHint) {
         if (seekHint != null) {
-            delay(650)
+            delay(350)
             seekHint = null
         }
     }
