@@ -308,6 +308,11 @@ fun PlayerScreen(
                                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                             }
                         },
+                        onAddSubtitle = {
+                            subtitlePicker.launch(
+                                arrayOf("text/*", "application/x-subrip", "application/ttml+xml")
+                            )
+                        },
                         onShare = {
                             queue.current?.let { track ->
                                 val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {

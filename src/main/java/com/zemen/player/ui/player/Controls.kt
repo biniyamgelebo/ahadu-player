@@ -1,5 +1,11 @@
 package com.zemen.player.ui.player
 
+import com.zemen.player.ui.TrackChoice
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.SubtitlesOff
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.animateFloatAsState
@@ -117,6 +123,7 @@ fun VideoControls(
     onCycleScale: () -> Unit,
     onShare: () -> Unit,
     onRotate: () -> Unit,
+    onAddSubtitle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val activeTint = MaterialTheme.colorScheme.secondary
@@ -130,6 +137,7 @@ fun VideoControls(
         androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
     )
     var menuOpen by remember { mutableStateOf(false) }
+    var subtitleOpen by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(hint) {
         if (hint != null) {
@@ -219,14 +227,15 @@ fun VideoControls(
 
         // ---------- center transport: previous and play ----------
         Row(
-            Modifier.align(Alignment.Center),
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.Center,
         ) {
             CircleControl(
                 icon = Icons.Rounded.SkipPrevious,
                 label = "Previous",
-                size = 48.dp,
                 onClick = { tick(); viewModel.previous() },
             )
             val playInteraction = remember { MutableInteractionSource() }
@@ -265,6 +274,42 @@ fun VideoControls(
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = Color.White,
                     modifier = Modifier.size(46.dp),
+                )
+            }
+            CircleControl(
+                icon = Icons.Rounded.SkipNext,
+                label = "Next",
+                onClick = { tick(); viewModel.next() },
+            )
+        }
+
+        if (subtitleOpen) {
+            SubtitleDialog(
+                choices = state.trackChoices.text,
+                captionsEnabled = state.trackChoices.captionsEnabled,
+                onSelect = viewModel::selectTextChoice,
+                onAddFile = {
+                    subtitleOpen = false
+                    onAddSubtitle()
+                },
+                onDismiss = { subtitleOpen = false },
+            )
+        }
+
+        hint?.let { message ->
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 190.dp),
+            ) {
+                Text(
+                    message,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ControlTint,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                 )
             }
         }
@@ -343,6 +388,14 @@ fun VideoControls(
                         LabeledGlassIcon(Icons.Rounded.Speed, "Speed") {
                             tick()
                             onSpeed()
+                        }
+                        LabeledGlassIcon(
+                            Icons.Rounded.Subtitles,
+                            "Subtitles",
+                            tint = if (captionsOn) activeTint else ControlTint,
+                        ) {
+                            tick()
+                            subtitleOpen = true
                         }
                         LabeledGlassIcon(Icons.Rounded.AspectRatio, "Fit") {
                             tick()
@@ -544,3 +597,102 @@ fun AudioTopBar(
     }
 }
 
+/** Subtitle tracks plus an "add file" entry, each row with a recognizable icon. */
+@Composable
+private fun SubtitleDialog(
+    choices: List<TrackChoice>,
+    captionsEnabled: Boolean,
+    onSelect: (TrackChoice?) -> Unit,
+    onAddFile: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val active = choices.firstOrNull { it.isSelected }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Subtitles") },
+        text = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                SubtitleRow(
+                    icon = Icons.Rounded.SubtitlesOff,
+                    title = "Off",
+                    subtitle = null,
+                    selected = !(captionsEnabled && active != null),
+                    onClick = { onSelect(null) },
+                )
+                choices.forEach { choice ->
+                    SubtitleRow(
+                        icon = Icons.Rounded.Subtitles,
+                        title = choice.label,
+                        subtitle = choice.language,
+                        selected = captionsEnabled && choice.isSelected,
+                        onClick = { onSelect(choice) },
+                    )
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                SubtitleRow(
+                    icon = Icons.Rounded.Add,
+                    title = "Add subtitle file",
+                    subtitle = "SRT, VTT, TTML, ASS and more",
+                    selected = false,
+                    onClick = onAddFile,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
+@Composable
+private fun SubtitleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        if (selected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = "Selected",
+                tint = colors.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
