@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
@@ -216,6 +217,14 @@ fun SettingsScreen(
                     }
                 }
             }
+            RowDivider()
+            SwitchRow(
+                icon = Icons.Rounded.Wallpaper,
+                title = "Use system colors",
+                description = "Match your wallpaper (Android 12+).",
+                checked = settings.dynamicColor,
+                onCheckedChange = viewModel::setDynamicColor,
+            )
             RowDivider()
             SettingRow(
                 icon = Icons.Rounded.Download,

@@ -926,6 +926,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun setResumeEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setResumeEnabled(enabled) }
     fun setAutoplayNext(enabled: Boolean) = viewModelScope.launch { prefs.setAutoplayNext(enabled) }
+    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { prefs.setDynamicColor(enabled) }
     fun setCaptionScale(scale: Float) = viewModelScope.launch { prefs.setCaptionScale(scale) }
     fun setCaptionTextColor(color: CaptionTextColor) = viewModelScope.launch { prefs.setCaptionTextColor(color) }
     fun setCaptionBackground(background: CaptionBackground) = viewModelScope.launch { prefs.setCaptionBackground(background) }

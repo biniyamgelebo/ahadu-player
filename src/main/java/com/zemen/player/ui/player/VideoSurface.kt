@@ -1,5 +1,6 @@
 package com.zemen.player.ui.player
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.graphics.Color as AndroidColor
 import android.util.TypedValue
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ fun VideoSurface(
     controller: MediaController?,
     settings: PlayerSettings,
     scale: VideoScale = VideoScale.Fit,
+    zoom: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     if (controller == null) {
@@ -62,7 +64,12 @@ fun VideoSurface(
             }
         },
         onRelease = { view -> view.player = null },
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = zoom
+                scaleY = zoom
+            },
     )
 }
 

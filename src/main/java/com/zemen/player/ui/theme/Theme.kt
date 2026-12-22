@@ -1,5 +1,9 @@
 package com.zemen.player.ui.theme
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -22,10 +26,19 @@ fun ZemenPlayerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accent: Accent = Accent.Violet,
     customColors: Pair<Color, Color>? = null,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val (primary, secondary) = customColors ?: accentColors(accent)
-    val colorScheme = if (darkTheme) darkScheme(primary, secondary) else lightScheme(primary, secondary)
+    val context = LocalContext.current
+    val colorScheme = when {
+        // Material You: follow the wallpaper colors on Android 12+.
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        else -> {
+            val (primary, secondary) = customColors ?: accentColors(accent)
+            if (darkTheme) darkScheme(primary, secondary) else lightScheme(primary, secondary)
+        }
+    }
     MaterialTheme(colorScheme = colorScheme, typography = PlayerTypography, content = content)
 }
 

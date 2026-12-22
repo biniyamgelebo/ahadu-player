@@ -65,6 +65,7 @@ data class PlayerSettings(
     val captionBackground: CaptionBackground = CaptionBackground.Translucent,
     val eqEnabled: Boolean = false,
     val eqLevels: List<Float> = DEFAULT_EQ_LEVELS,
+    val dynamicColor: Boolean = false,
 ) {
     companion object {
         val DEFAULT_EQ_LEVELS = listOf(0.5f, 0.5f, 0.5f, 0.5f, 0.5f)
@@ -87,6 +88,7 @@ class PlayerPrefs(context: Context) {
             captionScale = prefs[Keys.captionScale] ?: 1f,
             captionTextColor = prefs[Keys.captionTextColor]?.let { name -> CaptionTextColor.entries.firstOrNull { it.name == name } } ?: CaptionTextColor.White,
             captionBackground = prefs[Keys.captionBackground]?.let { name -> CaptionBackground.entries.firstOrNull { it.name == name } } ?: CaptionBackground.Translucent,
+            dynamicColor = prefs[Keys.dynamicColor] ?: false,
             eqEnabled = prefs[Keys.eqEnabled] ?: false,
             eqLevels = prefs[Keys.eqLevels]
                 ?.split(',')
@@ -121,6 +123,8 @@ class PlayerPrefs(context: Context) {
     suspend fun clearCustomAccent() = dataStore.edit { it.remove(Keys.customAccent) }
     suspend fun setResumeEnabled(enabled: Boolean) = dataStore.edit { it[Keys.resume] = enabled }
     suspend fun setAutoplayNext(enabled: Boolean) = dataStore.edit { it[Keys.autoplay] = enabled }
+
+    suspend fun setDynamicColor(enabled: Boolean) = dataStore.edit { it[Keys.dynamicColor] = enabled }
     suspend fun setDefaultSpeed(speed: Float) = dataStore.edit { it[Keys.speed] = speed }
     suspend fun setCaptionScale(scale: Float) = dataStore.edit { it[Keys.captionScale] = scale }
     suspend fun setCaptionTextColor(color: CaptionTextColor) = dataStore.edit { it[Keys.captionTextColor] = color.name }
@@ -233,6 +237,7 @@ class PlayerPrefs(context: Context) {
         val customAccent = stringPreferencesKey("custom_accent")
         val resume = booleanPreferencesKey("resume")
         val autoplay = booleanPreferencesKey("autoplay")
+        val dynamicColor = booleanPreferencesKey("dynamic_color")
         val speed = floatPreferencesKey("speed")
         val captionScale = floatPreferencesKey("caption_scale")
         val captionTextColor = stringPreferencesKey("caption_text_color")

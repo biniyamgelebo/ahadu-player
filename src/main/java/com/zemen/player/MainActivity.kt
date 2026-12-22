@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = dark,
                 accent = settings.accent,
                 customColors = customColors,
+                dynamicColor = settings.dynamicColor,
             ) {
                 ZemenPlayerRoot(viewModel = viewModel, inPip = inPip)
             }

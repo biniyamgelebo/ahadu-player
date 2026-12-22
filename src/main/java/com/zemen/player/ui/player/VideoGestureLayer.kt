@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,7 @@ fun VideoGestureLayer(
     onToggleControls: () -> Unit,
     onDoubleTapSeek: (Long) -> Unit,
     onVolumeStep: (Int) -> Unit,
+    onZoom: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -88,6 +90,12 @@ fun VideoGestureLayer(
     Box(
         modifier
             .fillMaxSize()
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTransformGestures { _, _, zoomChange, _ ->
+                    if (zoomChange != 1f) onZoom(zoomChange)
+                }
+            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(

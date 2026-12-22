@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -104,6 +105,8 @@ fun PlayerScreen(
     val muted by viewModel.muted.collectAsStateWithLifecycle()
     var queueOpen by remember { mutableStateOf(false) }
     var videoScale by rememberSaveable { mutableStateOf(VideoScale.Fit) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(state.mediaId) { zoom = 1f }
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     LaunchedEffect(configuration.orientation, state.hasVideo) {
         if (state.hasVideo) {
@@ -209,12 +212,13 @@ fun PlayerScreen(
             },
     ) {
         if (state.hasVideo) {
-            VideoSurface(controller = controller, settings = settings, scale = videoScale)
+            VideoSurface(controller = controller, settings = settings, scale = videoScale, zoom = zoom)
             VideoGestureLayer(
                 enabled = !inPip && !locked,
                 onToggleControls = { chrome.toggle() },
                 onDoubleTapSeek = viewModel::seekBy,
                 onVolumeStep = viewModel::adjustVolume,
+                onZoom = { factor -> zoom = (zoom * factor).coerceIn(1f, 3f) },
             )
         } else {
             AudioStage(
@@ -306,6 +310,7 @@ fun PlayerScreen(
                         onCycleScale = {
                             val entries = VideoScale.entries
                             videoScale = entries[(videoScale.ordinal + 1) % entries.size]
+                            zoom = 1f
                         },
                         onRotate = {
                             val activity = context.findActivity() ?: return@VideoControls
