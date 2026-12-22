@@ -475,12 +475,7 @@ fun VideoControls(
                                         }
                                     },
                                 ) {
-                                    Row(
-                                        Modifier
-                                            .padding(4.dp)
-                                            .padding(end = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
+                                    Box(Modifier.padding(4.dp)) {
                                         if (track.kind == MediaKind.Video) {
                                             VideoThumbnail(
                                                 uri = track.uri,
@@ -495,23 +490,23 @@ fun VideoControls(
                                                 corner = 18.dp,
                                             )
                                         }
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            track.title,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = ControlTint,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 140.dp),
-                                        )
                                         if (current) {
-                                            Spacer(Modifier.width(6.dp))
-                                            Icon(
-                                                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                                contentDescription = "Now playing",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
+                                            Box(
+                                                Modifier
+                                                    .matchParentSize()
+                                                    .background(
+                                                        Color.Black.copy(alpha = 0.35f),
+                                                        RoundedCornerShape(50),
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                    contentDescription = "Now playing",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
