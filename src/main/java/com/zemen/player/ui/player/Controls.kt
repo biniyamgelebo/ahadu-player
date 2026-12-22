@@ -1,5 +1,7 @@
 package com.zemen.player.ui.player
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.animateDpAsState
 import com.zemen.player.ui.TrackChoice
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.SubtitlesOff
@@ -133,6 +135,14 @@ fun VideoControls(
     val glass = Color.Black.copy(alpha = 0.38f)
     val glassShape = RoundedCornerShape(26.dp)
 
+    // Springy entrance every time the controls appear.
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val topOffset by animateDpAsState(if (entered) 0.dp else (-20).dp, label = "topOffset")
+    val bottomOffset by animateDpAsState(if (entered) 0.dp else 28.dp, label = "bottomOffset")
+    val centerScale by animateFloatAsState(if (entered) 1f else 0.88f, label = "centerScale")
+    val centerAlpha by animateFloatAsState(if (entered) 1f else 0f, label = "centerAlpha")
+
     fun tick() = haptics.performHapticFeedback(
         androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
     )
@@ -175,6 +185,7 @@ fun VideoControls(
         Row(
             Modifier
                 .align(Alignment.TopCenter)
+                .offset(y = topOffset)
                 .statusBarsPadding()
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -229,7 +240,12 @@ fun VideoControls(
         Row(
             Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = centerScale
+                    scaleY = centerScale
+                    alpha = centerAlpha
+                },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -318,6 +334,7 @@ fun VideoControls(
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .offset(y = bottomOffset)
                 .navigationBarsPadding()
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -408,24 +425,35 @@ fun VideoControls(
                     }
 
                     if (queue.upNext.isNotEmpty()) {
+                        Text(
+                            "Up next",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ControlTint.copy(alpha = 0.65f),
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(top = 2.dp),
+                                .padding(top = 4.dp),
                         ) {
                             queue.upNext.take(8).forEachIndexed { offset, track ->
                                 Artwork(
                                     uri = track.artworkUri,
                                     title = track.title,
                                     modifier = Modifier
-                                        .size(width = 54.dp, height = 34.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .size(width = 64.dp, height = 40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(
+                                            1.dp,
+                                            Color.White.copy(alpha = 0.14f),
+                                            RoundedCornerShape(10.dp),
+                                        )
                                         .clickable(
                                             onClickLabel = "Play ${track.title}",
                                         ) { viewModel.playQueueItem(queue.index + 1 + offset) },
-                                    corner = 8.dp,
+                                    corner = 10.dp,
                                     isVideo = track.kind == MediaKind.Video,
                                 )
                             }
@@ -486,24 +514,35 @@ private fun CircleControl(
     onClick: () -> Unit,
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Surface(
-        onClick = {
-            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-        shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.32f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-        modifier = Modifier.size(size),
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "circleScale")
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.32f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClickLabel = label,
+            ) {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = ControlTint,
-                modifier = Modifier.size(if (size > 48.dp) 28.dp else 24.dp),
-            )
-        }
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = ControlTint,
+            modifier = Modifier.size(if (size > 48.dp) 28.dp else 24.dp),
+        )
     }
 }
 
@@ -530,11 +569,22 @@ private fun LabeledGlassIcon(
     onClick: () -> Unit,
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "labelScale")
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = label) {
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClickLabel = label,
+            ) {
                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                 onClick()
             }
