@@ -1,5 +1,10 @@
 package com.zemen.player.ui.player
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -272,42 +277,76 @@ fun VideoControls(
             )
             Box(
                 modifier = Modifier
-                    .size(82.dp)
+                    .size(88.dp)
                     .graphicsLayer {
                         scaleX = playScale
                         scaleY = playScale
-                    }
-                    .shadow(18.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary,
-                            )
-                        )
-                    )
-                    .combinedClickable(
-                        interactionSource = playInteraction,
-                        indication = LocalIndication.current,
-                        onClickLabel = if (state.isPlaying) "Pause" else "Play",
-                        onLongClickLabel = "Toggle 2x speed",
-                        onClick = { tick(); viewModel.playPause() },
-                        onLongClick = {
-                            haptics.performHapticFeedback(
-                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
-                            )
-                            viewModel.setSpeed(if (state.speed > 1.5f) 1f else 2f)
-                        },
-                    ),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    tint = Color.White,
-                    modifier = Modifier.size(46.dp),
-                )
+                // Progress ring around the button, like modern players.
+                val ringStart = MaterialTheme.colorScheme.primary
+                val ringEnd = MaterialTheme.colorScheme.secondary
+                Canvas(Modifier.matchParentSize()) {
+                    val stroke = 3.dp.toPx()
+                    val inset = stroke / 2
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    drawArc(
+                        color = Color.White.copy(alpha = 0.18f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(stroke, cap = StrokeCap.Round),
+                    )
+                    if (state.progress > 0f) {
+                        drawArc(
+                            brush = Brush.linearGradient(listOf(ringStart, ringEnd)),
+                            startAngle = -90f,
+                            sweepAngle = 360f * state.progress,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = Stroke(stroke, cap = StrokeCap.Round),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .shadow(14.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.secondary,
+                                )
+                            )
+                        )
+                        .combinedClickable(
+                            interactionSource = playInteraction,
+                            indication = LocalIndication.current,
+                            onClickLabel = if (state.isPlaying) "Pause" else "Play",
+                            onLongClickLabel = "Toggle 2x speed",
+                            onClick = { tick(); viewModel.playPause() },
+                            onLongClick = {
+                                haptics.performHapticFeedback(
+                                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+                                )
+                                viewModel.setSpeed(if (state.speed > 1.5f) 1f else 2f)
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
             }
             CircleControl(
                 icon = Icons.Rounded.SkipNext,

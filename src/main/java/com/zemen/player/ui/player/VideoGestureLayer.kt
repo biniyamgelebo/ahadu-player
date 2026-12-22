@@ -163,7 +163,14 @@ fun VideoGestureLayer(
                     .padding(horizontal = 28.dp),
             )
         }
-        seekHint?.let { SeekHintOverlay(it, Modifier.align(Alignment.Center)) }
+        seekHint?.let {
+            SeekHintOverlay(
+                it,
+                Modifier
+                    .align(if (it.forward) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = 36.dp),
+            )
+        }
     }
 }
 

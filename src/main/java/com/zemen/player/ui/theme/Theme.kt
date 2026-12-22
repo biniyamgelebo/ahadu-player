@@ -11,6 +11,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -55,11 +56,15 @@ fun accentColors(accent: Accent): Pair<Color, Color> = when (accent) {
     Accent.Lime -> Color(0xFF84CC16) to Color(0xFF22C55E)
 }
 
+/** Picks black or white text for whatever color it sits on. */
+private fun contrastOn(color: Color): Color =
+    if (color.luminance() > 0.42f) Color(0xFF14110A) else Color.White
+
 private fun darkScheme(primary: Color, secondary: Color) = darkColorScheme(
     primary = primary,
-    onPrimary = Color.White,
+    onPrimary = contrastOn(primary),
     secondary = secondary,
-    onSecondary = Color(0xFF06121A),
+    onSecondary = contrastOn(secondary),
     tertiary = secondary,
     background = Color(0xFF090A10),
     onBackground = Color(0xFFF2F2F7),
@@ -73,9 +78,9 @@ private fun darkScheme(primary: Color, secondary: Color) = darkColorScheme(
 
 private fun lightScheme(primary: Color, secondary: Color) = lightColorScheme(
     primary = primary,
-    onPrimary = Color.White,
+    onPrimary = contrastOn(primary),
     secondary = secondary,
-    onSecondary = Color(0xFF06121A),
+    onSecondary = contrastOn(secondary),
     tertiary = secondary,
     background = Color(0xFFF6F5FB),
     onBackground = Color(0xFF11131A),
