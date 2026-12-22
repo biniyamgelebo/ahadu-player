@@ -16,6 +16,11 @@ android {
         versionCode = 10
         versionName = "1.7.1"
 
+        // CI passes the workflow run number so every published build is
+        // detectable as newer, even without a manual version bump.
+        val buildId = (findProperty("ahaduBuildId") as String?)?.toIntOrNull() ?: 0
+        buildConfigField("int", "BUILD_ID", buildId.toString())
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }

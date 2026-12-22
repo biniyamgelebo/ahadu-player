@@ -144,7 +144,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _themeStore = MutableStateFlow(ThemeStoreState())
     val themeStore: StateFlow<ThemeStoreState> = _themeStore.asStateFlow()
 
-    private var autoCheckStarted = false
     private val _updateState = MutableStateFlow(UpdateState())
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
@@ -194,8 +193,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             restoreQueueIfNeeded(mediaController)
             applyDefaultSpeed(mediaController)
         }, ContextCompat.getMainExecutor(application))
-
-        autoCheckForUpdates()
 
         viewModelScope.launch {
             while (isActive) {
@@ -839,24 +836,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit("Back to the built-in colors")
     }
 
-    fun checkForUpdates() = checkForUpdates(downloadIfNewer = false)
-
-    /** Runs once per app start: checks quietly and downloads a newer release. */
-    fun autoCheckForUpdates() {
-        if (autoCheckStarted) return
-        autoCheckStarted = true
-        checkForUpdates(downloadIfNewer = true)
-    }
-
-    private fun checkForUpdates(downloadIfNewer: Boolean) {
+    /** Only runs when the user asks: the update prompt never appears on its own. */
+    fun checkForUpdates() {
         if (_updateState.value.checking || _updateState.value.downloading) return
         _updateState.value = UpdateState(checking = true)
         viewModelScope.launch {
             themeRepository.fetchLatestRelease()
                 .onSuccess { release ->
-                    val upToDate = !VersionCompare.isNewer(release.versionName, BuildConfig.VERSION_NAME)
+                    val upToDate = if (release.buildId > 0) {
+                        release.buildId <= BuildConfig.BUILD_ID
+                    } else {
+                        !VersionCompare.isNewer(release.versionName, BuildConfig.VERSION_NAME)
+                    }
                     _updateState.value = UpdateState(release = release, upToDate = upToDate)
-                    if (downloadIfNewer && !upToDate) downloadUpdate()
                 }
                 .onFailure { error ->
                     _updateState.value = UpdateState(error = friendlyNetworkError(error))

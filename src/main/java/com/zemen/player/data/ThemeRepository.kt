@@ -22,6 +22,7 @@ data class ThemeCatalog(val themes: List<OnlineTheme> = emptyList())
 data class AppRelease(
     val versionName: String = "",
     val notes: String = "",
+    val buildId: Int = 0,
     val apkUrl: String = "",
     val url: String = "https://github.com/biniyamgelebo/ahadu-player",
 )
@@ -86,6 +87,8 @@ class ThemeRepository {
             "https://cdn.jsdelivr.net/gh/$REPO@main/themes/themes.json",
         )
         val RELEASE_URLS = listOf(
+            // Published by CI with a unique build number for every APK.
+            "https://github.com/$REPO/releases/download/latest/version.json",
             "https://raw.githubusercontent.com/$REPO/main/version.json",
             "https://cdn.jsdelivr.net/gh/$REPO@main/version.json",
         )
@@ -120,6 +123,7 @@ class ThemeRepository {
             return AppRelease(
                 versionName = root.optString("versionName").trim(),
                 notes = root.optString("notes").trim(),
+                buildId = root.optInt("buildId"),
                 apkUrl = root.optString("apkUrl").trim(),
                 url = root.optString("url").trim().ifEmpty {
                     "https://github.com/biniyamgelebo/ahadu-player"
