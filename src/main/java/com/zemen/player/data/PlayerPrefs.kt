@@ -114,6 +114,10 @@ class PlayerPrefs(context: Context) {
         decodeIdSet(prefs[Keys.privateIds])
     }
 
+    val favoriteIds: Flow<Set<String>> = dataStore.data.map { prefs ->
+        decodeIdSet(prefs[Keys.favoriteIds])
+    }
+
     val pinHash: Flow<String?> = dataStore.data.map { prefs -> prefs[Keys.pinHash] }
 
     suspend fun setThemeMode(mode: ThemeMode) = dataStore.edit { it[Keys.theme] = mode.name }
@@ -210,6 +214,23 @@ class PlayerPrefs(context: Context) {
         )
     }
 
+    /** Adds or removes an item atomically and returns its new favorite state. */
+    suspend fun toggleFavorite(id: String): Boolean = dataStore.edit { prefs ->
+        val favoriteIds = decodeIdSet(prefs[Keys.favoriteIds])
+        val nowFavorite = id !in favoriteIds
+        val updated = if (nowFavorite) favoriteIds + id else favoriteIds - id
+        if (updated.isEmpty()) prefs.remove(Keys.favoriteIds)
+        else prefs[Keys.favoriteIds] = updated.joinToString("\n")
+        nowFavorite
+    }
+
+    suspend fun setFavorites(ids: Collection<String>, favorite: Boolean) = dataStore.edit { prefs ->
+        val current = decodeIdSet(prefs[Keys.favoriteIds])
+        val updated = if (favorite) current + ids else current - ids.toSet()
+        if (updated.isEmpty()) prefs.remove(Keys.favoriteIds)
+        else prefs[Keys.favoriteIds] = updated.joinToString("\n")
+    }
+
     // ---- codecs ----
 
     private fun encodePositions(positions: Map<String, Long>): String = buildJsonObject {
@@ -259,6 +280,7 @@ class PlayerPrefs(context: Context) {
         val eqEnabled = booleanPreferencesKey("eq_enabled")
         val eqLevels = stringPreferencesKey("eq_levels")
         val privateIds = stringPreferencesKey("private_ids")
+        val favoriteIds = stringPreferencesKey("favorite_ids")
         val pinHash = stringPreferencesKey("pin_hash")
     }
 

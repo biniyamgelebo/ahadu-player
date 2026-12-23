@@ -92,6 +92,9 @@ fun PlayerScreen(
 ) {
     val controller by viewModel.controller.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val currentTrack = queue.current
+    val currentIsFavorite = currentTrack?.id?.let { it in favoriteIds } == true
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val reducedMotion = rememberReducedMotion()
@@ -227,6 +230,8 @@ fun PlayerScreen(
                 queue = queue,
                 chapters = chapters,
                 viewModel = viewModel,
+                isFavorite = currentIsFavorite,
+                onToggleFavorite = { currentTrack?.let(viewModel::toggleFavorite) },
                 onSpeed = { speedOpen = true },
                 onQueue = { queueOpen = true },
             )
@@ -294,6 +299,8 @@ fun PlayerScreen(
                         state = state,
                         queue = queue,
                         chapters = chapters,
+                        isFavorite = currentIsFavorite,
+                        onToggleFavorite = { currentTrack?.let(viewModel::toggleFavorite) },
                         fullscreen = fullscreen,
                         scale = videoScale,
                         muted = muted,

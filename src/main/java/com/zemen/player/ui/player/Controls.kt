@@ -60,6 +60,8 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -126,6 +128,8 @@ fun VideoControls(
     state: PlayerUiState,
     queue: QueueUiState,
     chapters: List<Chapter>,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     fullscreen: Boolean,
     scale: VideoScale,
     muted: Boolean,
@@ -269,6 +273,13 @@ fun VideoControls(
                     PlayerMenuItem(Icons.AutoMirrored.Outlined.QueueMusic, "Playlist") {
                         menuOpen = false
                         onQueue()
+                    }
+                    PlayerMenuItem(
+                        if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        if (isFavorite) "Remove from favorites" else "Add to favorites",
+                    ) {
+                        menuOpen = false
+                        onToggleFavorite()
                     }
                     PlayerMenuItem(Icons.Rounded.Share, "Share") {
                         menuOpen = false

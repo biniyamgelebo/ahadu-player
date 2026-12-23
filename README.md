@@ -6,6 +6,7 @@ A modern video and music player for Android.
 
 - Plays video and audio from your device library (MP4, MKV, WebM, MP3, FLAC, OGG, WAV and more)
 - Playlist, shuffle and repeat
+- Persistent favorites with quick filters in the music and video libraries
 - Gesture controls: double-tap seek, volume, lock
 - Subtitle support (embedded tracks and external SRT/VTT files)
 - Equalizer, playback speed, sleep timer, A-B repeat

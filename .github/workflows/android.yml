@@ -46,11 +46,12 @@ jobs:
           APK=$(ls build/outputs/apk/release/*.apk | head -1)
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1)
           VERSION=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          NOTES_JSON=$(python3 -c 'import json; d=json.load(open("version.json")); print(json.dumps(d.get("notes", "A fresh Ahadu build with the latest improvements.")))')
           cat > version.json <<EOF
           {
             "versionName": "$VERSION",
             "buildId": ${{ github.run_number }},
-            "notes": "A fresh Ahadu build with the latest improvements.",
+            "notes": $NOTES_JSON,
             "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/$(basename "$APK")",
             "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
           }

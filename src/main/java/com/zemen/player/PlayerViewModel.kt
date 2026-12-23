@@ -176,8 +176,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val privateIds: StateFlow<Set<String>> = prefs.privateIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    val favoriteIds: StateFlow<Set<String>> = prefs.favoriteIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     val pinHash: StateFlow<String?> = prefs.pinHash
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun toggleFavorite(track: MediaTrack) = viewModelScope.launch {
+        val favorite = prefs.toggleFavorite(track.id)
+        _messages.tryEmit(if (favorite) "Added to favorites" else "Removed from favorites")
+    }
+
+    fun setFavorites(tracks: Collection<MediaTrack>, favorite: Boolean) = viewModelScope.launch {
+        if (tracks.isEmpty()) return@launch
+        prefs.setFavorites(tracks.map { it.id }, favorite)
+        _messages.tryEmit(if (favorite) "Added to favorites" else "Removed from favorites")
+    }
 
     init {
         controllerFuture.addListener({

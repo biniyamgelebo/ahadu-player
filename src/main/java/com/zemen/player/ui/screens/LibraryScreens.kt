@@ -54,6 +54,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
@@ -104,6 +106,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -172,6 +176,7 @@ fun VideoLibraryScreen(
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -186,6 +191,7 @@ fun VideoLibraryScreen(
     }
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val sort = MediaSort.entries.firstOrNull { it.name.equals(settings.videoSort, true) } ?: MediaSort.Date
 
@@ -198,9 +204,10 @@ fun VideoLibraryScreen(
         (device.videos + localTracks.filter { it.kind != MediaKind.Audio }).distinctBy { it.id }
     }
     val folders = remember(videos) { videos.mapNotNull { it.folder }.distinct().sorted() }
-    val visible = remember(videos, privateIds, query, folder, sort) {
+    val visible = remember(videos, privateIds, favoriteIds, query, folder, favoritesOnly, sort) {
         videos
             .filterNot { it.id in privateIds }
+            .filter { !favoritesOnly || it.id in favoriteIds }
             .filter { folder == null || it.folder == folder }
             .filter { it.matches(query) }
             .sortedWith(sort.comparator)
@@ -271,7 +278,10 @@ fun VideoLibraryScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LibrarySearchField(
                     query = query,
-                    onQueryChange = { query = it },
+                    onQueryChange = {
+                        query = it
+                        selection = emptySet()
+                    },
                     placeholder = "Search videos",
                     modifier = Modifier.weight(1f),
                 )
@@ -285,6 +295,16 @@ fun VideoLibraryScreen(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
+            MediaFilterRow(
+                favoritesOnly = favoritesOnly,
+                onFavoritesOnlyChange = {
+                    favoritesOnly = it
+                    selection = emptySet()
+                },
+            )
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
             AnimatedVisibility(
                 visible = selection.isNotEmpty(),
                 enter = fadeIn() + expandVertically(),
@@ -295,6 +315,21 @@ fun VideoLibraryScreen(
                     onClose = { selection = emptySet() },
                     onSelectAll = { selection = visible.map { it.id }.toSet() },
                     onShare = { shareTracks(context, selectedTracks) },
+                    onFavorite = {
+                        val add = selectedTracks.any { it.id !in favoriteIds }
+                        viewModel.setFavorites(selectedTracks, add)
+                        selection = emptySet()
+                    },
+                    favoriteLabel = if (selectedTracks.isNotEmpty() && selectedTracks.all { it.id in favoriteIds }) {
+                        "Remove"
+                    } else {
+                        "Favorite"
+                    },
+                    favoriteDescription = if (selectedTracks.isNotEmpty() && selectedTracks.all { it.id in favoriteIds }) {
+                        "Remove selected items from favorites"
+                    } else {
+                        "Add selected items to favorites"
+                    },
                     onDelete = { confirmBulkDelete = true },
                 )
             }
@@ -308,15 +343,20 @@ fun VideoLibraryScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Text(
+                        "Folders",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     PillChip(
                         selected = folder == null,
-                        onClick = { folder = null },
-                        label = { Text("All") },
+                        onClick = { folder = null; selection = emptySet() },
+                        label = { Text("All folders") },
                     )
                     folders.forEach { name ->
                         PillChip(
                             selected = folder == name,
-                            onClick = { folder = name },
+                            onClick = { folder = name; selection = emptySet() },
                             label = { Text(name) },
                         )
                     }
@@ -324,7 +364,7 @@ fun VideoLibraryScreen(
             }
         }
 
-        if (recent.isNotEmpty()) {
+        if (recent.isNotEmpty() && query.isBlank() && folder == null && !favoritesOnly) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 RecentlyPlayed(
                     "Continue watching",
@@ -342,8 +382,16 @@ fun VideoLibraryScreen(
             }
         } else if (visible.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                val filtered = query.isNotBlank() || folder != null
-                if (filtered) {
+                val filtered = query.isNotBlank() || folder != null || favoritesOnly
+                if (favoritesOnly && query.isBlank() && folder == null) {
+                    EmptyHint(
+                        icon = Icons.Rounded.FavoriteBorder,
+                        title = "No favorite videos yet",
+                        subtitle = "Save a video with the heart button to find it here.",
+                        actionLabel = "Show all videos",
+                        onAction = { favoritesOnly = false },
+                    )
+                } else if (filtered) {
                     EmptyHint(
                         icon = Icons.Rounded.SearchOff,
                         title = "No videos match",
@@ -352,6 +400,7 @@ fun VideoLibraryScreen(
                         onAction = {
                             query = ""
                             folder = null
+                            favoritesOnly = false
                         },
                     )
                 } else {
@@ -376,11 +425,27 @@ fun VideoLibraryScreen(
                 visible.firstOrNull()?.let { featured ->
                     HeroCard(
                         track = featured,
+                        isCurrent = state.mediaId == featured.id,
+                        isPlaying = state.isPlaying && state.mediaId == featured.id,
+                        isFavorite = featured.id in favoriteIds,
+                        onToggleFavorite = {
+                            viewModel.toggleFavorite(featured)
+                            selection = emptySet()
+                        },
+                        selected = featured.id in selection,
+                        selectionMode = selection.isNotEmpty(),
+                        onLongPress = {
+                            selection = if (featured.id in selection) {
+                                selection - featured.id
+                            } else {
+                                selection + featured.id
+                            }
+                        },
                         onPlay = { viewModel.playAll(visible, 0) },
                     )
                 }
             }
-            items(visible, key = { it.id }) { track ->
+            items(visible.drop(1), key = { it.id }) { track ->
                 VideoCard(
                     track = track,
                     isCurrent = state.mediaId == track.id,
@@ -389,6 +454,11 @@ fun VideoLibraryScreen(
                     onEnqueue = { viewModel.enqueue(track) },
                     onPlayNext = { viewModel.playNext(track) },
                     onMakePrivate = { viewModel.addPrivate(track) },
+                    isFavorite = track.id in favoriteIds,
+                    onToggleFavorite = {
+                        viewModel.toggleFavorite(track)
+                        selection = emptySet()
+                    },
                     onRemove = if (localTracks.any { it.id == track.id }) {
                         { viewModel.removeLocalTrack(track.id) }
                     } else null,
@@ -409,13 +479,32 @@ fun VideoLibraryScreen(
 }
 
 @Composable
-private fun HeroCard(track: MediaTrack, onPlay: () -> Unit) {
+private fun HeroCard(
+    track: MediaTrack,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onLongPress: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
     Box(
         Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(24.dp))
-            .clickable(onClickLabel = "Play ${track.title}", onClick = onPlay)
+            .combinedClickable(
+                onClickLabel = if (selectionMode) "Select ${track.title}" else "Play ${track.title}",
+                onLongClickLabel = "Select ${track.title}",
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
+                },
+                onClick = if (selectionMode) onLongPress else onPlay,
+            )
     ) {
         VideoThumbnail(
             uri = track.uri,
@@ -434,11 +523,43 @@ private fun HeroCard(track: MediaTrack, onPlay: () -> Unit) {
                     )
                 )
         )
-        Badge(
-            text = "Featured",
-            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
-            highlighted = true,
-        )
+        if (selectionMode) {
+            Badge(
+                text = if (selected) "Selected" else "Hold to select",
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                highlighted = selected,
+            )
+        } else if (isCurrent) {
+            Badge(
+                text = if (isPlaying) "Playing" else "Paused",
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                highlighted = true,
+            )
+        }
+        Surface(
+            onClick = onToggleFavorite,
+            shape = RoundedCornerShape(50),
+            color = Color.Black.copy(alpha = 0.56f),
+            contentColor = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .size(48.dp)
+                .semantics {
+                    contentDescription = if (isFavorite) {
+                        "Remove ${track.title} from favorites"
+                    } else {
+                        "Add ${track.title} to favorites"
+                    }
+                },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = null,
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -491,6 +612,8 @@ private fun VideoCard(
     onEnqueue: () -> Unit,
     onPlayNext: () -> Unit,
     onMakePrivate: () -> Unit,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     onRemove: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onRename: () -> Unit = {},
@@ -557,23 +680,50 @@ private fun VideoCard(
                         )
                     }
                 }
-                Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Surface(
-                        onClick = { menuOpen = true },
+                        onClick = onToggleFavorite,
                         shape = RoundedCornerShape(50),
                         color = Color.Black.copy(alpha = 0.45f),
-                        contentColor = Color.White,
-                        modifier = Modifier.size(34.dp),
+                        contentColor = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics {
+                                contentDescription = if (isFavorite) {
+                                    "Remove ${track.title} from favorites"
+                                } else {
+                                    "Add ${track.title} to favorites"
+                                }
+                            },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.Rounded.MoreVert,
-                                contentDescription = "More options for ${track.title}",
+                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
                     }
-                    ModernDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    Box {
+                        Surface(
+                            onClick = { menuOpen = true },
+                            shape = RoundedCornerShape(50),
+                            color = Color.Black.copy(alpha = 0.45f),
+                            contentColor = Color.White,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = "More options for ${track.title}",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        ModernDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("Play now") },
                             leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
@@ -588,6 +738,16 @@ private fun VideoCard(
                             text = { Text("Play next") },
                             leadingIcon = { Icon(Icons.Rounded.SkipNext, contentDescription = null) },
                             onClick = { menuOpen = false; onPlayNext() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isFavorite) "Remove from favorites" else "Add to favorites") },
+                            leadingIcon = {
+                                Icon(
+                                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = { menuOpen = false; onToggleFavorite() },
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                         DropdownMenuItem(
@@ -623,6 +783,7 @@ private fun VideoCard(
                                 leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                                 onClick = { menuOpen = false; delete() },
                             )
+                        }
                         }
                     }
                 }
@@ -704,6 +865,7 @@ fun MusicLibraryScreen(
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -718,6 +880,7 @@ fun MusicLibraryScreen(
     }
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val sort = MediaSort.entries.firstOrNull { it.name.equals(settings.audioSort, true) } ?: MediaSort.Name
 
@@ -730,9 +893,10 @@ fun MusicLibraryScreen(
         (device.audio + localTracks.filter { it.kind != MediaKind.Video }).distinctBy { it.id }
     }
     val folders = remember(songs) { songs.mapNotNull { it.folder }.distinct().sorted() }
-    val visible = remember(songs, privateIds, query, folder, sort) {
+    val visible = remember(songs, privateIds, favoriteIds, query, folder, favoritesOnly, sort) {
         songs
             .filterNot { it.id in privateIds }
+            .filter { !favoritesOnly || it.id in favoriteIds }
             .filter { folder == null || it.folder == folder }
             .filter { it.matches(query) }
             .sortedWith(sort.comparator)
@@ -807,7 +971,10 @@ fun MusicLibraryScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LibrarySearchField(
                     query = query,
-                    onQueryChange = { query = it },
+                    onQueryChange = {
+                        query = it
+                        selection = emptySet()
+                    },
                     placeholder = "Search music",
                     modifier = Modifier.weight(1f),
                 )
@@ -821,6 +988,16 @@ fun MusicLibraryScreen(
         }
 
         item {
+            MediaFilterRow(
+                favoritesOnly = favoritesOnly,
+                onFavoritesOnlyChange = {
+                    favoritesOnly = it
+                    selection = emptySet()
+                },
+            )
+        }
+
+        item {
             AnimatedVisibility(
                 visible = selection.isNotEmpty(),
                 enter = fadeIn() + expandVertically(),
@@ -831,6 +1008,21 @@ fun MusicLibraryScreen(
                     onClose = { selection = emptySet() },
                     onSelectAll = { selection = visible.map { it.id }.toSet() },
                     onShare = { shareTracks(context, selectedTracks) },
+                    onFavorite = {
+                        val add = selectedTracks.any { it.id !in favoriteIds }
+                        viewModel.setFavorites(selectedTracks, add)
+                        selection = emptySet()
+                    },
+                    favoriteLabel = if (selectedTracks.isNotEmpty() && selectedTracks.all { it.id in favoriteIds }) {
+                        "Remove"
+                    } else {
+                        "Favorite"
+                    },
+                    favoriteDescription = if (selectedTracks.isNotEmpty() && selectedTracks.all { it.id in favoriteIds }) {
+                        "Remove selected items from favorites"
+                    } else {
+                        "Add selected items to favorites"
+                    },
                     onDelete = { confirmBulkDelete = true },
                 )
             }
@@ -844,15 +1036,28 @@ fun MusicLibraryScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PillChip(selected = folder == null, onClick = { folder = null }, label = { Text("All") })
+                    Text(
+                        "Folders",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    PillChip(
+                        selected = folder == null,
+                        onClick = { folder = null; selection = emptySet() },
+                        label = { Text("All folders") },
+                    )
                     folders.forEach { name ->
-                        PillChip(selected = folder == name, onClick = { folder = name }, label = { Text(name) })
+                        PillChip(
+                            selected = folder == name,
+                            onClick = { folder = name; selection = emptySet() },
+                            label = { Text(name) },
+                        )
                     }
                 }
             }
         }
 
-        if (recent.isNotEmpty()) {
+        if (recent.isNotEmpty() && query.isBlank() && folder == null && !favoritesOnly) {
             item { RecentlyPlayed(
                 "Recently played",
                 recent,
@@ -866,8 +1071,16 @@ fun MusicLibraryScreen(
             item { PermissionCard(onGrant = access.onRequest) }
         } else if (visible.isEmpty()) {
             item {
-                val filtered = query.isNotBlank() || folder != null
-                if (filtered) {
+                val filtered = query.isNotBlank() || folder != null || favoritesOnly
+                if (favoritesOnly && query.isBlank() && folder == null) {
+                    EmptyHint(
+                        icon = Icons.Rounded.FavoriteBorder,
+                        title = "No favorite songs yet",
+                        subtitle = "Save a song with the heart button to find it here.",
+                        actionLabel = "Show all songs",
+                        onAction = { favoritesOnly = false },
+                    )
+                } else if (filtered) {
                     EmptyHint(
                         icon = Icons.Rounded.SearchOff,
                         title = "No songs match",
@@ -876,6 +1089,7 @@ fun MusicLibraryScreen(
                         onAction = {
                             query = ""
                             folder = null
+                            favoritesOnly = false
                         },
                     )
                 } else {
@@ -941,6 +1155,11 @@ fun MusicLibraryScreen(
                     onEnqueue = { viewModel.enqueue(track) },
                     onPlayNext = { viewModel.playNext(track) },
                     onMakePrivate = { viewModel.addPrivate(track) },
+                    isFavorite = track.id in favoriteIds,
+                    onToggleFavorite = {
+                        viewModel.toggleFavorite(track)
+                        selection = emptySet()
+                    },
                     onRemove = if (localTracks.any { it.id == track.id }) {
                         { viewModel.removeLocalTrack(track.id) }
                     } else null,
@@ -969,6 +1188,8 @@ private fun MusicRow(
     onEnqueue: () -> Unit,
     onPlayNext: () -> Unit,
     onMakePrivate: () -> Unit,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     onRemove: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onRename: () -> Unit = {},
@@ -1045,6 +1266,23 @@ private fun MusicRow(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.semantics {
+                    contentDescription = if (isFavorite) {
+                        "Remove ${track.title} from favorites"
+                    } else {
+                        "Add ${track.title} to favorites"
+                    }
+                },
+            ) {
+                Icon(
+                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = null,
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 track.durationMs?.let(::formatTime) ?: "",
                 style = MaterialTheme.typography.labelSmall,
@@ -1069,6 +1307,16 @@ private fun MusicRow(
                         text = { Text("Play next") },
                         leadingIcon = { Icon(Icons.Rounded.SkipNext, contentDescription = null) },
                         onClick = { menuOpen = false; onPlayNext() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isFavorite) "Remove from favorites" else "Add to favorites") },
+                        leadingIcon = {
+                            Icon(
+                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = { menuOpen = false; onToggleFavorite() },
                     )
                     HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                     DropdownMenuItem(
@@ -1423,6 +1671,31 @@ private fun RecentlyPlayed(
 }
 
 @Composable
+private fun MediaFilterRow(
+    favoritesOnly: Boolean,
+    onFavoritesOnlyChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PillChip(
+            selected = !favoritesOnly,
+            onClick = { onFavoritesOnlyChange(false) },
+            label = { Text("All") },
+        )
+        PillChip(
+            selected = favoritesOnly,
+            onClick = { onFavoritesOnlyChange(true) },
+            leadingIcon = if (favoritesOnly) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            label = { Text("Favorites") },
+        )
+    }
+}
+
+@Composable
 fun LibrarySearchField(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -1650,6 +1923,9 @@ private fun SelectionBar(
     onClose: () -> Unit,
     onSelectAll: () -> Unit,
     onShare: () -> Unit,
+    onFavorite: () -> Unit,
+    favoriteLabel: String,
+    favoriteDescription: String,
     onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1696,6 +1972,13 @@ private fun SelectionBar(
                 contentDescription = "Share selected",
                 tint = colors.primary,
                 onClick = onShare,
+            )
+            SelectionActionButton(
+                label = favoriteLabel,
+                icon = Icons.Rounded.FavoriteBorder,
+                contentDescription = favoriteDescription,
+                tint = colors.primary,
+                onClick = onFavorite,
             )
             SelectionActionButton(
                 label = "Delete",

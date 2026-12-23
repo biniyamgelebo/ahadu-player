@@ -42,6 +42,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -87,6 +89,8 @@ fun AudioStage(
     queue: QueueUiState,
     chapters: List<Chapter>,
     viewModel: PlayerViewModel,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     onSpeed: () -> Unit,
     onQueue: () -> Unit,
     modifier: Modifier = Modifier,
@@ -227,6 +231,28 @@ fun AudioStage(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Surface(
+            onClick = onToggleFavorite,
+            shape = RoundedCornerShape(50),
+            color = colors.surface.copy(alpha = 0.84f),
+            contentColor = if (isFavorite) colors.primary else colors.onSurfaceVariant,
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(if (isFavorite) "Saved to favorites" else "Add to favorites")
+            }
         }
 
         Spacer(Modifier.height(14.dp))
