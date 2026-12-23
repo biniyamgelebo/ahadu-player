@@ -215,13 +215,16 @@ class PlayerPrefs(context: Context) {
     }
 
     /** Adds or removes an item atomically and returns its new favorite state. */
-    suspend fun toggleFavorite(id: String): Boolean = dataStore.edit { prefs ->
-        val favoriteIds = decodeIdSet(prefs[Keys.favoriteIds])
-        val nowFavorite = id !in favoriteIds
-        val updated = if (nowFavorite) favoriteIds + id else favoriteIds - id
-        if (updated.isEmpty()) prefs.remove(Keys.favoriteIds)
-        else prefs[Keys.favoriteIds] = updated.joinToString("\n")
-        nowFavorite
+    suspend fun toggleFavorite(id: String): Boolean {
+        var nowFavorite = false
+        dataStore.edit { prefs ->
+            val favoriteIds = decodeIdSet(prefs[Keys.favoriteIds])
+            nowFavorite = id !in favoriteIds
+            val updated = if (nowFavorite) favoriteIds + id else favoriteIds - id
+            if (updated.isEmpty()) prefs.remove(Keys.favoriteIds)
+            else prefs[Keys.favoriteIds] = updated.joinToString("\n")
+        }
+        return nowFavorite
     }
 
     suspend fun setFavorites(ids: Collection<String>, favorite: Boolean) = dataStore.edit { prefs ->
