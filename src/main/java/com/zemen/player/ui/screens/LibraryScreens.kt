@@ -491,6 +491,7 @@ private fun HeroCard(
     onLongPress: () -> Unit,
     onPlay: () -> Unit,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     Box(
         Modifier
@@ -537,13 +538,41 @@ private fun HeroCard(
                 highlighted = true,
             )
         }
-        FavoriteIconButton(
-            isFavorite = isFavorite,
-            itemLabel = track.title,
-            onClick = onToggleFavorite,
-            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-            darkSurface = true,
-        )
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(6.dp),
+        ) {
+            IconButton(
+                onClick = { menuOpen = true },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.48f),
+                    contentColor = Color.White,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = "More options for ${track.title}",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+            ModernDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(if (isFavorite) "Remove from favorites" else "Add to favorites") },
+                    leadingIcon = {
+                        Icon(
+                            if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = { menuOpen = false; onToggleFavorite() },
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -668,12 +697,6 @@ private fun VideoCard(
                     Modifier.align(Alignment.TopEnd).padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FavoriteIconButton(
-                        isFavorite = isFavorite,
-                        itemLabel = track.title,
-                        onClick = onToggleFavorite,
-                        darkSurface = true,
-                    )
                     Box {
                         IconButton(
                             onClick = { menuOpen = true },

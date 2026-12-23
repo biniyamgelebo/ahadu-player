@@ -13,7 +13,7 @@ android {
         applicationId = "com.zemen.player"
         minSdk = 26
         targetSdk = 37
-        versionName = "1.7.3"
+        versionName = "1.7.4"
 
         // Android requires a higher version code to install an app update.
         val buildId = (findProperty("ahaduBuildId") as String?)?.toIntOrNull() ?: 0

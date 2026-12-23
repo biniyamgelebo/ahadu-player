@@ -1,6 +1,6 @@
 {
-  "versionName": "1.7.3",
-  "notes": "Video thumbnails in Now playing and Continue watching, with quicker favorite actions from the menu.",
+  "versionName": "1.7.4",
+  "notes": "Video favorites are available in card menus instead of overlay hearts.",
   "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }
