@@ -13,8 +13,8 @@ android {
         applicationId = "com.zemen.player"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.7.1"
+        versionCode = 11
+        versionName = "1.7.2"
 
         // CI passes the workflow run number so every published build is
         // detectable as newer, even without a manual version bump.
