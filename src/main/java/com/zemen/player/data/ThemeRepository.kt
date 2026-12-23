@@ -49,7 +49,10 @@ class ThemeRepository {
     }
 
     suspend fun fetchLatestRelease(): Result<AppRelease> = withContext(Dispatchers.IO) {
-        runCatching { parseRelease(fetchFirst(RELEASE_URLS)) }
+        runCatching {
+            val url = "$RELEASE_METADATA_URL?cacheBust=${System.currentTimeMillis()}"
+            parseRelease(fetch(url))
+        }
     }
 
     /** Tries each mirror in order: GitHub raw first, then the jsDelivr CDN. */
@@ -69,7 +72,10 @@ class ThemeRepository {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
+        connection.useCaches = false
         connection.requestMethod = "GET"
+        connection.setRequestProperty("Cache-Control", "no-cache, no-store")
+        connection.setRequestProperty("Pragma", "no-cache")
         try {
             if (connection.responseCode !in 200..299) {
                 error("Server returned HTTP ${connection.responseCode}")
@@ -86,12 +92,10 @@ class ThemeRepository {
             "https://raw.githubusercontent.com/$REPO/main/themes/themes.json",
             "https://cdn.jsdelivr.net/gh/$REPO@main/themes/themes.json",
         )
-        val RELEASE_URLS = listOf(
-            // Published by CI with a unique build number for every APK.
-            "https://github.com/$REPO/releases/download/latest/version.json",
-            "https://raw.githubusercontent.com/$REPO/main/version.json",
-            "https://cdn.jsdelivr.net/gh/$REPO@main/version.json",
-        )
+        // This release asset is rewritten on each build; never fall back to
+        // version.json on main, which can falsely report an old APK as latest.
+        private const val RELEASE_METADATA_URL =
+            "https://github.com/$REPO/releases/download/latest/version.json"
         private const val TIMEOUT_MS = 15_000
 
         /** Parses the theme catalog JSON. Unknown fields are ignored. */
