@@ -1,5 +1,10 @@
 package com.zemen.player.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -72,8 +77,8 @@ import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -111,6 +116,7 @@ import com.zemen.player.data.MediaTrack
 import com.zemen.player.data.cleanTag
 import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.components.Artwork
+import com.zemen.player.ui.components.ModernDropdownMenu
 import com.zemen.player.ui.components.PillChip
 import com.zemen.player.ui.components.VideoThumbnail
 import com.zemen.player.util.formatTime
@@ -278,8 +284,12 @@ fun VideoLibraryScreen(
             }
         }
 
-        if (selection.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            AnimatedVisibility(
+                visible = selection.isNotEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
                 SelectionBar(
                     count = selection.size,
                     onClose = { selection = emptySet() },
@@ -500,7 +510,7 @@ private fun VideoCard(
         Column(
             Modifier.combinedClickable(
                 onClickLabel = "Play ${track.title}",
-                onLongClickLabel = "More options for ${track.title}",
+                onLongClickLabel = "Select ${track.title}",
                 onLongClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (onLongPress != null) onLongPress() else menuOpen = true
@@ -563,7 +573,7 @@ private fun VideoCard(
                             )
                         }
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    ModernDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("Play now") },
                             leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
@@ -579,6 +589,7 @@ private fun VideoCard(
                             leadingIcon = { Icon(Icons.Rounded.SkipNext, contentDescription = null) },
                             onClick = { menuOpen = false; onPlayNext() },
                         )
+                        HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                         DropdownMenuItem(
                             text = { Text("Move to private") },
                             leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
@@ -809,8 +820,12 @@ fun MusicLibraryScreen(
             }
         }
 
-        if (selection.isNotEmpty()) {
-            item {
+        item {
+            AnimatedVisibility(
+                visible = selection.isNotEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
                 SelectionBar(
                     count = selection.size,
                     onClose = { selection = emptySet() },
@@ -978,7 +993,7 @@ private fun MusicRow(
             modifier = Modifier
                 .combinedClickable(
                     onClickLabel = "Play ${track.title}",
-                    onLongClickLabel = "More options for ${track.title}",
+                    onLongClickLabel = "Select ${track.title}",
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (onLongPress != null) onLongPress() else menuOpen = true
@@ -1039,7 +1054,7 @@ private fun MusicRow(
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "More options for ${track.title}")
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                ModernDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
                         text = { Text("Play now") },
                         leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
@@ -1055,6 +1070,7 @@ private fun MusicRow(
                         leadingIcon = { Icon(Icons.Rounded.SkipNext, contentDescription = null) },
                         onClick = { menuOpen = false; onPlayNext() },
                     )
+                    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                     DropdownMenuItem(
                         text = { Text("Move to private") },
                         leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
@@ -1104,7 +1120,7 @@ private fun AddMediaButton(onAddFiles: () -> Unit, onOpenLink: () -> Unit) {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Rounded.Add, contentDescription = "Add media")
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ModernDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text("Add files") },
                 leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
@@ -1385,7 +1401,7 @@ private fun RecentlyPlayed(
                         )
                     }
                     }
-                    DropdownMenu(
+                    ModernDropdownMenu(
                         expanded = menuTrack?.id == track.id,
                         onDismissRequest = { menuTrack = null },
                     ) {
@@ -1455,7 +1471,7 @@ private fun SortMenu(sort: MediaSort, onSort: (MediaSort) -> Unit) {
                 Icon(Icons.Rounded.Sort, contentDescription = "Sort by ${sort.label}")
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ModernDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             MediaSort.entries.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option.label) },
@@ -1638,33 +1654,81 @@ private fun SelectionBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = colors.primary.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerHigh,
+        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.22f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) {
+            IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
             }
-            Text(
-                "$count selected",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    "$count selected",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "Choose an action",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            SelectionActionButton(
+                label = "All",
+                icon = Icons.Rounded.SelectAll,
+                contentDescription = "Select all",
+                tint = colors.primary,
+                onClick = onSelectAll,
             )
-            IconButton(onClick = onSelectAll) {
-                Icon(Icons.Rounded.SelectAll, contentDescription = "Select all")
-            }
-            IconButton(onClick = onShare) {
-                Icon(Icons.Rounded.Share, contentDescription = "Share selected")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.Delete, contentDescription = "Delete selected", tint = colors.error)
-            }
+            SelectionActionButton(
+                label = "Share",
+                icon = Icons.Rounded.Share,
+                contentDescription = "Share selected",
+                tint = colors.primary,
+                onClick = onShare,
+            )
+            SelectionActionButton(
+                label = "Delete",
+                icon = Icons.Rounded.Delete,
+                contentDescription = "Delete selected",
+                tint = colors.error,
+                onClick = onDelete,
+            )
         }
+    }
+}
+
+@Composable
+private fun SelectionActionButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.width(48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+        )
     }
 }
 

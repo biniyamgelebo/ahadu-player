@@ -4,8 +4,10 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,8 +35,8 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +69,7 @@ import com.zemen.player.data.MediaKind
 import com.zemen.player.data.MediaTrack
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
+import com.zemen.player.ui.components.ModernDropdownMenu
 import com.zemen.player.ui.components.PillChip
 
 @Composable
@@ -366,6 +371,7 @@ fun QueueScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun QueueRow(
     index: Int,
@@ -379,6 +385,7 @@ private fun QueueRow(
     onRemove: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -396,7 +403,15 @@ private fun QueueRow(
     ) {
         Row(
             modifier = Modifier
-                .clickable(onClickLabel = "Play ${track.title}", onClick = onPlay)
+                .combinedClickable(
+                    onClickLabel = "Play ${track.title}",
+                    onLongClickLabel = "Options for ${track.title}",
+                    onClick = onPlay,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuOpen = true
+                    },
+                )
                 .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -442,7 +457,7 @@ private fun QueueRow(
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "More options for ${track.title}")
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                ModernDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
                         text = { Text("Play now") },
                         leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
@@ -458,6 +473,7 @@ private fun QueueRow(
                         enabled = canMoveDown,
                         onClick = { menuOpen = false; onMoveDown() },
                     )
+                    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                     DropdownMenuItem(
                         text = { Text("Remove from playlist") },
                         onClick = { menuOpen = false; onRemove() },

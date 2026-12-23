@@ -76,7 +76,6 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -113,6 +112,7 @@ import com.zemen.player.data.MediaTrack
 import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
+import com.zemen.player.ui.components.ModernDropdownMenu
 import com.zemen.player.ui.components.VideoThumbnail
 import com.zemen.player.util.formatRemaining
 import com.zemen.player.util.formatSpeed
@@ -127,6 +127,7 @@ fun VideoControls(
     queue: QueueUiState,
     chapters: List<Chapter>,
     fullscreen: Boolean,
+    scale: VideoScale,
     muted: Boolean,
     deviceVideos: List<MediaTrack> = emptyList(),
     viewModel: PlayerViewModel,
@@ -205,7 +206,14 @@ fun VideoControls(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(glass)
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+            ) {
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "Minimize player",
@@ -223,16 +231,36 @@ fun VideoControls(
                     .weight(1f)
                     .padding(horizontal = 8.dp),
             )
+            if (state.speed != 1f) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                ) {
+                    Text(
+                        formatSpeed(state.speed),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ControlTint,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(glass)
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                ) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = ControlTint)
                 }
-                DropdownMenu(
+                ModernDropdownMenu(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
-                    shape = RoundedCornerShape(22.dp),
                     containerColor = Color(0xFF1B1C22),
-                    shadowElevation = 12.dp,
                 ) {
                     PlayerMenuItem(Icons.Outlined.Tune, "Settings") {
                         menuOpen = false
@@ -329,7 +357,11 @@ fun VideoControls(
                             interactionSource = playInteraction,
                             indication = LocalIndication.current,
                             onClickLabel = if (state.isPlaying) "Pause" else "Play",
-                            onLongClickLabel = "Toggle 2x speed",
+                            onLongClickLabel = if (state.speed > 1.5f) {
+                                "Return to normal speed"
+                            } else {
+                                "Play at 2x speed"
+                            },
                             onClick = { tick(); viewModel.playPause() },
                             onLongClick = {
                                 haptics.performHapticFeedback(
@@ -381,6 +413,7 @@ fun VideoControls(
                 shape = RoundedCornerShape(30.dp),
                 color = glass,
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                shadowElevation = 12.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)) {
@@ -456,7 +489,11 @@ fun VideoControls(
                             tick()
                             subtitleOpen = true
                         }
-                        LabeledGlassIcon(Icons.Rounded.AspectRatio, "Fit") {
+                        LabeledGlassIcon(
+                            Icons.Rounded.AspectRatio,
+                            scale.label,
+                            tint = if (scale == VideoScale.Fit) ControlTint else activeTint,
+                        ) {
                             tick()
                             onCycleScale()
                         }

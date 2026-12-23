@@ -295,6 +295,7 @@ fun PlayerScreen(
                         queue = queue,
                         chapters = chapters,
                         fullscreen = fullscreen,
+                        scale = videoScale,
                         muted = muted,
                         deviceVideos = deviceMedia.videos,
                         viewModel = viewModel,
