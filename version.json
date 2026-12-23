@@ -1,6 +1,6 @@
 {
-  "versionName": "1.7.2",
-  "notes": "Save favorite songs and videos, filter your library, and favorite the current track from the player. Includes refreshed menus and video controls.",
+  "versionName": "1.7.3",
+  "notes": "Video thumbnails in Now playing and Continue watching, with quicker favorite actions from the menu.",
   "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }
