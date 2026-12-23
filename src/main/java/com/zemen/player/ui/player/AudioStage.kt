@@ -42,8 +42,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -78,6 +76,7 @@ import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
 import com.zemen.player.ui.components.EqualizerBars
+import com.zemen.player.ui.components.FavoriteIconButton
 import com.zemen.player.ui.components.rememberReducedMotion
 import com.zemen.player.ui.theme.rememberArtworkPalette
 import com.zemen.player.util.formatSpeed
@@ -233,26 +232,13 @@ fun AudioStage(
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-        Surface(
-            onClick = onToggleFavorite,
-            shape = RoundedCornerShape(50),
-            color = colors.surface.copy(alpha = 0.84f),
-            contentColor = if (isFavorite) colors.primary else colors.onSurfaceVariant,
-            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(if (isFavorite) "Saved to favorites" else "Add to favorites")
-            }
+        if (state.hasMedia) {
+            Spacer(Modifier.height(10.dp))
+            FavoriteIconButton(
+                isFavorite = isFavorite,
+                itemLabel = state.title ?: "current track",
+                onClick = onToggleFavorite,
+            )
         }
 
         Spacer(Modifier.height(14.dp))

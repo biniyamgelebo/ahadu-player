@@ -106,8 +106,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -120,6 +118,7 @@ import com.zemen.player.data.MediaTrack
 import com.zemen.player.data.cleanTag
 import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.components.Artwork
+import com.zemen.player.ui.components.FavoriteIconButton
 import com.zemen.player.ui.components.ModernDropdownMenu
 import com.zemen.player.ui.components.PillChip
 import com.zemen.player.ui.components.VideoThumbnail
@@ -536,30 +535,13 @@ private fun HeroCard(
                 highlighted = true,
             )
         }
-        Surface(
+        FavoriteIconButton(
+            isFavorite = isFavorite,
+            itemLabel = track.title,
             onClick = onToggleFavorite,
-            shape = RoundedCornerShape(50),
-            color = Color.Black.copy(alpha = 0.56f),
-            contentColor = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(8.dp)
-                .size(48.dp)
-                .semantics {
-                    contentDescription = if (isFavorite) {
-                        "Remove ${track.title} from favorites"
-                    } else {
-                        "Add ${track.title} to favorites"
-                    }
-                },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = null,
-                )
-            }
-        }
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            darkSurface = true,
+        )
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -684,43 +666,30 @@ private fun VideoCard(
                     Modifier.align(Alignment.TopEnd).padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Surface(
+                    FavoriteIconButton(
+                        isFavorite = isFavorite,
+                        itemLabel = track.title,
                         onClick = onToggleFavorite,
-                        shape = RoundedCornerShape(50),
-                        color = Color.Black.copy(alpha = 0.45f),
-                        contentColor = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .semantics {
-                                contentDescription = if (isFavorite) {
-                                    "Remove ${track.title} from favorites"
-                                } else {
-                                    "Add ${track.title} to favorites"
-                                }
-                            },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
+                        darkSurface = true,
+                    )
                     Box {
-                        Surface(
+                        IconButton(
                             onClick = { menuOpen = true },
-                            shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.45f),
-                            contentColor = Color.White,
                             modifier = Modifier.size(48.dp),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.MoreVert,
-                                    contentDescription = "More options for ${track.title}",
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.48f),
+                                contentColor = Color.White,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.MoreVert,
+                                        contentDescription = "More options for ${track.title}",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                         ModernDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -1266,23 +1235,11 @@ private fun MusicRow(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
-            IconButton(
+            FavoriteIconButton(
+                isFavorite = isFavorite,
+                itemLabel = track.title,
                 onClick = onToggleFavorite,
-                modifier = Modifier.semantics {
-                    contentDescription = if (isFavorite) {
-                        "Remove ${track.title} from favorites"
-                    } else {
-                        "Add ${track.title} to favorites"
-                    }
-                },
-            ) {
-                Icon(
-                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = null,
-                    tint = if (isFavorite) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            )
             Text(
                 track.durationMs?.let(::formatTime) ?: "",
                 style = MaterialTheme.typography.labelSmall,
