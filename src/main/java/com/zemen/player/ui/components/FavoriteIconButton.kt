@@ -1,6 +1,7 @@
 package com.zemen.player.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -43,16 +44,20 @@ fun FavoriteIconButton(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (darkSurface) {
-                Color.Black.copy(alpha = 0.48f)
-            } else if (isFavorite) {
-                colors.primary.copy(alpha = 0.14f)
-            } else {
-                colors.surfaceVariant.copy(alpha = 0.72f)
+            color = when {
+                darkSurface && isFavorite -> Color(0xFFE84767)
+                darkSurface -> Color.Black.copy(alpha = 0.52f)
+                isFavorite -> colors.primary.copy(alpha = 0.14f)
+                else -> colors.surfaceVariant.copy(alpha = 0.72f)
             },
-            contentColor = if (isFavorite) colors.primary else {
-                if (darkSurface) Color.White else colors.onSurfaceVariant
+            contentColor = when {
+                darkSurface -> Color.White
+                isFavorite -> colors.primary
+                else -> colors.onSurfaceVariant
             },
+            border = if (darkSurface) {
+                BorderStroke(1.dp, Color.White.copy(alpha = if (isFavorite) 0.7f else 0.28f))
+            } else null,
             modifier = Modifier.size(36.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {

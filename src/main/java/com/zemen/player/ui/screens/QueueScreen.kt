@@ -71,6 +71,7 @@ import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
 import com.zemen.player.ui.components.ModernDropdownMenu
 import com.zemen.player.ui.components.PillChip
+import com.zemen.player.ui.components.VideoThumbnail
 
 @Composable
 fun QueueScreen(
@@ -183,13 +184,20 @@ fun QueueScreen(
                         .padding(14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(
-                            uri = current.artworkUri,
-                            title = current.title,
-                            modifier = Modifier.size(56.dp),
-                            corner = 16.dp,
-                            isVideo = current.kind == MediaKind.Video,
-                        )
+                        if (current.kind == MediaKind.Video) {
+                            VideoThumbnail(
+                                uri = current.uri,
+                                modifier = Modifier.size(width = 88.dp, height = 56.dp),
+                                corner = 14.dp,
+                            )
+                        } else {
+                            Artwork(
+                                uri = current.artworkUri,
+                                title = current.title,
+                                modifier = Modifier.size(56.dp),
+                                corner = 16.dp,
+                            )
+                        }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -422,13 +430,20 @@ private fun QueueRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(26.dp),
             )
-            Artwork(
-                uri = track.artworkUri,
-                title = track.title,
-                modifier = Modifier.size(42.dp),
-                corner = 12.dp,
-                isVideo = track.kind == MediaKind.Video,
-            )
+            if (track.kind == MediaKind.Video) {
+                VideoThumbnail(
+                    uri = track.uri,
+                    modifier = Modifier.size(width = 64.dp, height = 42.dp),
+                    corner = 10.dp,
+                )
+            } else {
+                Artwork(
+                    uri = track.artworkUri,
+                    title = track.title,
+                    modifier = Modifier.size(42.dp),
+                    corner = 12.dp,
+                )
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(

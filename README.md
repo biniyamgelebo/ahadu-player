@@ -27,6 +27,7 @@ A modern video and music player for Android.
 ```
 
 The APK is written to `build/outputs/apk/`.
+Android Studio debug builds use a separate app ID and cannot install official release updates.
 
 ## Developer
 

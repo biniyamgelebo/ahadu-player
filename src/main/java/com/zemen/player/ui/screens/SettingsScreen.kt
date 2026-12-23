@@ -383,7 +383,11 @@ fun SettingsScreen(
             SettingRow(
                 icon = Icons.Rounded.Refresh,
                 title = "Check for updates",
-                subtitle = "Check for a newer version of Ahadu",
+                subtitle = if (BuildConfig.DEBUG) {
+                    "Only available in the official release build"
+                } else {
+                    "Check for a newer version of Ahadu"
+                },
                 value = if (update.checking) "Checking…" else null,
                 onClick = { viewModel.checkForUpdates() },
             )

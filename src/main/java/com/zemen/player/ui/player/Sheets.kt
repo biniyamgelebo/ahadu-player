@@ -89,6 +89,7 @@ import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
 import com.zemen.player.ui.components.PillChip
+import com.zemen.player.ui.components.VideoThumbnail
 import com.zemen.player.ui.screens.eqPresets
 import com.zemen.player.util.formatSpeed
 import com.zemen.player.util.formatTime
@@ -956,13 +957,20 @@ fun QueueSheet(
                                     color = if (current) colors.primary else colors.onSurfaceVariant,
                                     modifier = Modifier.width(26.dp),
                                 )
-                                Artwork(
-                                    uri = track.artworkUri,
-                                    title = track.title,
-                                    modifier = Modifier.size(40.dp),
-                                    corner = 12.dp,
-                                    isVideo = track.kind == MediaKind.Video,
-                                )
+                                if (track.kind == MediaKind.Video) {
+                                    VideoThumbnail(
+                                        uri = track.uri,
+                                        modifier = Modifier.size(width = 60.dp, height = 40.dp),
+                                        corner = 10.dp,
+                                    )
+                                } else {
+                                    Artwork(
+                                        uri = track.artworkUri,
+                                        title = track.title,
+                                        modifier = Modifier.size(40.dp),
+                                        corner = 12.dp,
+                                    )
+                                }
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(

@@ -13,12 +13,11 @@ android {
         applicationId = "com.zemen.player"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
         versionName = "1.7.2"
 
-        // CI passes the workflow run number so every published build is
-        // detectable as newer, even without a manual version bump.
+        // Android requires a higher version code to install an app update.
         val buildId = (findProperty("ahaduBuildId") as String?)?.toIntOrNull() ?: 0
+        versionCode = maxOf(11, buildId)
         buildConfigField("int", "BUILD_ID", buildId.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -26,6 +25,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             signingConfig = signingConfigs.getByName("debug")
             optimization {

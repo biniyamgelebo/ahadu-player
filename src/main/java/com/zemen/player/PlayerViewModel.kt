@@ -862,6 +862,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Only runs when the user asks: the update prompt never appears on its own. */
     fun checkForUpdates() {
+        if (BuildConfig.DEBUG) {
+            _updateState.value = UpdateState(error = DEBUG_UPDATE_MESSAGE)
+            return
+        }
         if (_updateState.value.checking || _updateState.value.downloading) return
         _updateState.value = UpdateState(checking = true)
         viewModelScope.launch {
@@ -886,6 +890,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Downloads the release APK; the UI installs it once [UpdateState.apk] is set. */
     fun downloadUpdate() {
+        if (BuildConfig.DEBUG) {
+            _updateState.update { it.copy(error = DEBUG_UPDATE_MESSAGE) }
+            return
+        }
         val release = _updateState.value.release ?: return
         if (_updateState.value.downloading) return
         val url = release.apkUrl.ifBlank { release.url }
@@ -1017,6 +1025,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     companion object {
+        private const val DEBUG_UPDATE_MESSAGE =
+            "App updates are only available in the official release build."
         private const val TRUSTED_UPDATE_BASE =
             "https://github.com/biniyamgelebo/ahadu-player/releases/download/"
         private const val MAX_QUEUE_HISTORY = 20

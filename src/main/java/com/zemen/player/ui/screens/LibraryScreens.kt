@@ -1568,7 +1568,11 @@ private fun RecentlyPlayed(
             items(tracks, key = { it.id }) { track ->
                 Box {
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = if (track.kind == MediaKind.Video) {
+                            RoundedCornerShape(18.dp)
+                        } else {
+                            RoundedCornerShape(50)
+                        },
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
                         tonalElevation = 1.dp,
@@ -1582,29 +1586,67 @@ private fun RecentlyPlayed(
                             onClick = { onPlay(track) },
                         ),
                     ) {
-                    Row(
-                        Modifier.padding(4.dp).padding(end = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
                         if (track.kind == MediaKind.Video) {
-                            VideoThumbnail(track.uri, Modifier.size(36.dp), corner = 18.dp)
+                            Column(
+                                Modifier
+                                    .width(156.dp)
+                                    .padding(6.dp),
+                            ) {
+                                Box {
+                                    VideoThumbnail(
+                                        track.uri,
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(16f / 9f),
+                                        corner = 12.dp,
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.52f),
+                                        contentColor = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(6.dp)
+                                            .size(28.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Rounded.PlayArrow,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    track.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, end = 4.dp),
+                                )
+                            }
                         } else {
-                            Artwork(
-                                uri = track.artworkUri,
-                                title = track.title,
-                                modifier = Modifier.size(36.dp),
-                                corner = 18.dp,
-                            )
+                            Row(
+                                Modifier.padding(4.dp).padding(end = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Artwork(
+                                    uri = track.artworkUri,
+                                    title = track.title,
+                                    modifier = Modifier.size(36.dp),
+                                    corner = 18.dp,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    track.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 150.dp),
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            track.title,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 150.dp),
-                        )
-                    }
                     }
                     ModernDropdownMenu(
                         expanded = menuTrack?.id == track.id,

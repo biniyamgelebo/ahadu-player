@@ -54,8 +54,8 @@ jobs:
             echo "Unexpected package id in release APK: $PACKAGE" >&2
             exit 1
           fi
-          if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -lt 11 ]; then
-            echo "Release APK version code must be 11 or newer; got $VERSION_CODE" >&2
+          if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -lt 11 ] || [ "$VERSION_CODE" -lt "${{ github.run_number }}" ]; then
+            echo "Release APK version code must be at least 11 and match the increasing build number; got $VERSION_CODE for build ${{ github.run_number }}" >&2
             exit 1
           fi
           if [ -z "$MIN_SDK" ] || [ "$MIN_SDK" -gt 26 ]; then
