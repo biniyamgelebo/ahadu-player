@@ -39,13 +39,29 @@ jobs:
           printf '%s' "$DEBUG_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
 
       - name: Build release APK
-        run: ./gradlew assembleRelease --no-daemon -PahaduBuildId=${{ github.run_number }}
+        run: ./gradlew testDebugUnitTest lintRelease assembleRelease --no-daemon -PahaduBuildId=${{ github.run_number }}
 
       - name: Write version info for the in-app updater
         run: |
           APK=$(ls build/outputs/apk/release/*.apk | head -1)
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1)
-          VERSION=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          BADGING=$("$AAPT" dump badging "$APK")
+          PACKAGE=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p")
+          VERSION=$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")
+          MIN_SDK=$(printf '%s\n' "$BADGING" | sed -n "s/^sdkVersion:'\([^']*\)'.*/\1/p")
+          if [ "$PACKAGE" != "com.zemen.player" ]; then
+            echo "Unexpected package id in release APK: $PACKAGE" >&2
+            exit 1
+          fi
+          if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -lt 11 ]; then
+            echo "Release APK version code must be 11 or newer; got $VERSION_CODE" >&2
+            exit 1
+          fi
+          if [ -z "$MIN_SDK" ] || [ "$MIN_SDK" -gt 26 ]; then
+            echo "Release APK minimum SDK must remain compatible with API 26; got $MIN_SDK" >&2
+            exit 1
+          fi
           NOTES_JSON=$(python3 -c 'import json; d=json.load(open("version.json")); print(json.dumps(d.get("notes", "A fresh Ahadu build with the latest improvements.")))')
           cat > version.json <<EOF
           {
