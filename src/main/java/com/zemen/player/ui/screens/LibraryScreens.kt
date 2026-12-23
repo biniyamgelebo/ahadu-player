@@ -118,7 +118,6 @@ import com.zemen.player.data.MediaTrack
 import com.zemen.player.data.cleanTag
 import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.components.Artwork
-import com.zemen.player.ui.components.FavoriteIconButton
 import com.zemen.player.ui.components.ModernDropdownMenu
 import com.zemen.player.ui.components.PillChip
 import com.zemen.player.ui.components.VideoThumbnail
@@ -1262,11 +1261,6 @@ private fun MusicRow(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
-            FavoriteIconButton(
-                isFavorite = isFavorite,
-                itemLabel = track.title,
-                onClick = onToggleFavorite,
-            )
             Text(
                 track.durationMs?.let(::formatTime) ?: "",
                 style = MaterialTheme.typography.labelSmall,

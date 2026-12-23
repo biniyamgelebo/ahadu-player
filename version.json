@@ -1,6 +1,6 @@
 {
   "versionName": "1.7.4",
-  "notes": "Video favorites are available in card menus instead of overlay hearts.",
+  "notes": "Video and music favorites are available from media menus instead of library-row hearts.",
   "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }
