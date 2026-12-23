@@ -368,6 +368,8 @@ fun VideoLibraryScreen(
                 RecentlyPlayed(
                     "Continue watching",
                     recent,
+                    favoriteIds = favoriteIds,
+                    onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                     onPlay = viewModel::playNow,
                     onRemove = viewModel::removeFromHistory,
                     onClear = { viewModel.clearHistory(recent, "Continue watching") },
@@ -1030,6 +1032,8 @@ fun MusicLibraryScreen(
             item { RecentlyPlayed(
                 "Recently played",
                 recent,
+                favoriteIds = favoriteIds,
+                onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                 onPlay = viewModel::playNow,
                 onRemove = viewModel::removeFromHistory,
                 onClear = { viewModel.clearHistory(recent, "Recently played") },
@@ -1545,6 +1549,8 @@ private fun TrackDeleteDialog(
 private fun RecentlyPlayed(
     title: String,
     tracks: List<MediaTrack>,
+    favoriteIds: Set<String>,
+    onToggleFavorite: (MediaTrack) -> Unit,
     onPlay: (MediaTrack) -> Unit,
     onRemove: (MediaTrack) -> Unit,
     onClear: () -> Unit,
@@ -1568,11 +1574,7 @@ private fun RecentlyPlayed(
             items(tracks, key = { it.id }) { track ->
                 Box {
                     Surface(
-                        shape = if (track.kind == MediaKind.Video) {
-                            RoundedCornerShape(18.dp)
-                        } else {
-                            RoundedCornerShape(50)
-                        },
+                        shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
                         tonalElevation = 1.dp,
@@ -1586,72 +1588,59 @@ private fun RecentlyPlayed(
                             onClick = { onPlay(track) },
                         ),
                     ) {
-                        if (track.kind == MediaKind.Video) {
-                            Column(
-                                Modifier
-                                    .width(156.dp)
-                                    .padding(6.dp),
-                            ) {
-                                Box {
-                                    VideoThumbnail(
-                                        track.uri,
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(16f / 9f),
-                                        corner = 12.dp,
-                                    )
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color.Black.copy(alpha = 0.52f),
-                                        contentColor = Color.White,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(6.dp)
-                                            .size(28.dp),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Rounded.PlayArrow,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                                Text(
-                                    track.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, end = 4.dp),
-                                )
-                            }
-                        } else {
-                            Row(
-                                Modifier.padding(4.dp).padding(end = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                        Row(
+                            Modifier.padding(4.dp).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (track.kind == MediaKind.Video) {
+                                VideoThumbnail(track.uri, Modifier.size(36.dp), corner = 18.dp)
+                            } else {
                                 Artwork(
                                     uri = track.artworkUri,
                                     title = track.title,
                                     modifier = Modifier.size(36.dp),
                                     corner = 18.dp,
                                 )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    track.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 150.dp),
-                                )
                             }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                track.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 150.dp),
+                            )
                         }
                     }
                     ModernDropdownMenu(
                         expanded = menuTrack?.id == track.id,
                         onDismissRequest = { menuTrack = null },
                     ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (track.id in favoriteIds) {
+                                        "Remove from favorites"
+                                    } else {
+                                        "Add to favorites"
+                                    }
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (track.id in favoriteIds) {
+                                        Icons.Rounded.Favorite
+                                    } else {
+                                        Icons.Rounded.FavoriteBorder
+                                    },
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onToggleFavorite(track)
+                                menuTrack = null
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text("Remove from $title") },
                             leadingIcon = {

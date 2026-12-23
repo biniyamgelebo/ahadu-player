@@ -72,6 +72,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.zemen.player.PlayerViewModel
+import com.zemen.player.data.MediaKind
 import com.zemen.player.ui.components.AppBackground
 import com.zemen.player.ui.components.MiniPlayer
 import com.zemen.player.ui.player.PlayerScreen
@@ -255,6 +256,9 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                 Column(Modifier.fillMaxWidth()) {
                     MiniPlayer(
                         state = state,
+                        videoUri = queue.current
+                            ?.takeIf { it.kind == MediaKind.Video }
+                            ?.uri,
                         onOpen = { playerOpen = true },
                         onPlayPause = viewModel::playPause,
                         onNext = viewModel::next,

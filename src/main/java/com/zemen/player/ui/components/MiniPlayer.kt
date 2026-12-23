@@ -37,6 +37,7 @@ import com.zemen.player.ui.PlayerUiState
 @Composable
 fun MiniPlayer(
     state: PlayerUiState,
+    videoUri: String? = null,
     onOpen: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -78,13 +79,21 @@ fun MiniPlayer(
                     .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Artwork(
-                    uri = state.artworkUri,
-                    title = state.title ?: "",
-                    modifier = Modifier.size(46.dp),
-                    corner = 14.dp,
-                    isVideo = state.hasVideo,
-                )
+                if (state.hasVideo && videoUri != null) {
+                    VideoThumbnail(
+                        uri = videoUri,
+                        modifier = Modifier.size(46.dp),
+                        corner = 14.dp,
+                    )
+                } else {
+                    Artwork(
+                        uri = state.artworkUri,
+                        title = state.title ?: "",
+                        modifier = Modifier.size(46.dp),
+                        corner = 14.dp,
+                        isVideo = state.hasVideo,
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
