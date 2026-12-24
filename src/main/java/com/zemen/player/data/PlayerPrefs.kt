@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +26,14 @@ data class SavedQueue(
     val index: Int,
     val positionMs: Long,
 )
+
+/** Drops hidden items, keeping the current item selected when it survives. */
+fun SavedQueue.without(ids: Set<String>): SavedQueue {
+    val kept = items.filterNot { it.id in ids }
+    val current = items.getOrNull(index)
+    val newIndex = kept.indexOfFirst { it.id == current?.id }
+    return SavedQueue(kept, newIndex.coerceAtLeast(0), if (newIndex >= 0) positionMs else 0L)
+}
 
 enum class ThemeMode { System, Light, Dark }
 
@@ -152,7 +162,20 @@ class PlayerPrefs(context: Context) {
 
     // ---- Private folder ----
 
-    suspend fun setPinHash(hash: String) = dataStore.edit { it[Keys.pinHash] = hash }
+    suspend fun setPinHash(hash: String) = dataStore.edit {
+        it[Keys.pinHash] = hash
+        it.remove(Keys.pinFailures)
+        it.remove(Keys.pinLockedUntil)
+    }
+
+    suspend fun pinLockedUntil(): Long = dataStore.data.first()[Keys.pinLockedUntil] ?: 0L
+
+    /** Every fifth wrong PIN locks the folder for a minute. */
+    suspend fun recordPinAttempt(correct: Boolean) = dataStore.edit {
+        val failures = if (correct) 0 else (it[Keys.pinFailures] ?: 0) + 1
+        it[Keys.pinFailures] = failures
+        if (failures > 0 && failures % 5 == 0) it[Keys.pinLockedUntil] = System.currentTimeMillis() + 60_000
+    }
 
     suspend fun addPrivateId(id: String) = dataStore.edit { prefs ->
         prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) + id).joinToString("\n")
@@ -160,6 +183,40 @@ class PlayerPrefs(context: Context) {
 
     suspend fun removePrivateId(id: String) = dataStore.edit { prefs ->
         prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) - id).joinToString("\n")
+    }
+
+    // ---- Saved playlists and subtitles ----
+
+    val playlists: Flow<Map<String, List<MediaTrack>>> = dataStore.data.map { decodePlaylists(it[Keys.playlists]) }
+
+    suspend fun savePlaylist(name: String, tracks: List<MediaTrack>) = dataStore.edit {
+        it[Keys.playlists] = encodePlaylists(decodePlaylists(it[Keys.playlists]) + (name to tracks))
+    }
+
+    suspend fun deletePlaylist(name: String) = dataStore.edit {
+        it[Keys.playlists] = encodePlaylists(decodePlaylists(it[Keys.playlists]) - name)
+    }
+
+    suspend fun rememberSubtitles(track: MediaTrack) = dataStore.edit {
+        val others = decodeTracks(it[Keys.subtitled]).filterNot { old -> old.id == track.id }
+        it[Keys.subtitled] = encodeTracks((listOf(track) + others).take(100))
+    }
+
+    suspend fun withSavedSubtitles(tracks: List<MediaTrack>): List<MediaTrack> {
+        val saved = decodeTracks(dataStore.data.first()[Keys.subtitled]).associateBy { it.id }
+        return tracks.map { track -> saved[track.id]?.let { track.copy(subtitles = it.subtitles) } ?: track }
+    }
+
+    private fun encodePlaylists(playlists: Map<String, List<MediaTrack>>): String = buildJsonObject {
+        playlists.forEach { (name, tracks) -> put(name, encodeTracks(tracks)) }
+    }.toString()
+
+    private fun decodePlaylists(raw: String?): Map<String, List<MediaTrack>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(raw).jsonObject
+                .mapValues { (_, value) -> decodeTracks(value.jsonPrimitive.content) }
+        }.getOrDefault(emptyMap())
     }
 
     // ---- Resume positions ----
@@ -175,6 +232,10 @@ class PlayerPrefs(context: Context) {
     suspend fun getPosition(mediaId: String): Long =
         decodePositions(dataStore.data.first()[Keys.positions])[mediaId] ?: 0L
 
+    suspend fun removePosition(mediaId: String) = dataStore.edit { prefs ->
+        prefs[Keys.positions] = encodePositions(decodePositions(prefs[Keys.positions]) - mediaId)
+    }
+
     suspend fun clearPositions() = dataStore.edit { it.remove(Keys.positions) }
 
     // ---- Queue ----
@@ -185,7 +246,9 @@ class PlayerPrefs(context: Context) {
 
     suspend fun loadQueue(): SavedQueue? {
         val raw = dataStore.data.first()[Keys.queue] ?: return null
-        return TrackCodec.decodeQueue(raw)
+        val saved = TrackCodec.decodeQueue(raw) ?: return null
+        val hidden = decodeIdSet(dataStore.data.first()[Keys.privateIds])
+        return saved.without(hidden)
     }
 
     // ---- Recently opened local files ----
@@ -198,7 +261,14 @@ class PlayerPrefs(context: Context) {
     suspend fun replaceIptvPlaylist(tracks: List<MediaTrack>) = dataStore.edit { prefs ->
         require(tracks.isNotEmpty()) { "The playlist has no channels." }
         val sourcePrefix = tracks.first().id.substringBeforeLast('-') + "-"
-        val existing = decodeTracks(prefs[Keys.iptvTracks]).filterNot { it.id.startsWith(sourcePrefix) }
+        val (replaced, existing) = decodeTracks(prefs[Keys.iptvTracks]).partition { it.id.startsWith(sourcePrefix) }
+        // Carry favorites and private marks over to the new ids (also upgrades old position-based ids).
+        val newIds = tracks.associate { it.uri to it.id }
+        val renamed = replaced.mapNotNull { old -> newIds[old.uri]?.let { old.id to it } }.toMap()
+        listOf(Keys.favoriteIds, Keys.privateIds).forEach { key ->
+            val ids = decodeIdSet(prefs[key])
+            if (ids.isNotEmpty()) prefs[key] = ids.map { renamed[it] ?: it }.toSet().joinToString("\n")
+        }
         require(existing.size + tracks.size <= MAX_IPTV_CHANNELS) {
             "Remove an IPTV playlist before adding more channels."
         }
@@ -304,11 +374,15 @@ class PlayerPrefs(context: Context) {
         val privateIds = stringPreferencesKey("private_ids")
         val favoriteIds = stringPreferencesKey("favorite_ids")
         val pinHash = stringPreferencesKey("pin_hash")
+        val playlists = stringPreferencesKey("playlists")
+        val subtitled = stringPreferencesKey("subtitled_tracks")
+        val pinFailures = intPreferencesKey("pin_failures")
+        val pinLockedUntil = longPreferencesKey("pin_locked_until")
     }
 
     companion object {
         const val MIN_RESUME_MS = 5_000L
-        private const val MAX_LOCAL_TRACKS = 20
+        private const val MAX_LOCAL_TRACKS = 1_000
         private const val MAX_IPTV_CHANNELS = 2_000
         private const val MAX_HISTORY = 15
     }

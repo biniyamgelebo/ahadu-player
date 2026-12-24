@@ -5,6 +5,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
 import android.net.Uri
+import androidx.media3.common.PlaybackException
+import java.net.InetAddress
+import android.provider.MediaStore
+import android.os.Looper
+import android.os.Handler
+import android.database.ContentObserver
+import android.os.SystemClock
+import com.zemen.player.playback.PlaybackTimers
+import com.zemen.player.data.LocalNetwork
+import android.os.Build
+import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -28,7 +39,8 @@ import com.zemen.player.data.DeviceMediaRepository
 import com.zemen.player.data.IptvPlaylistParser
 import com.zemen.player.data.OnlineTheme
 import com.zemen.player.data.ThemeRepository
-import com.zemen.player.data.VersionCompare
+import com.zemen.player.data.SubtitleSpec
+import com.zemen.player.data.without
 import com.zemen.player.data.MediaKind
 import com.zemen.player.data.MediaTrack
 import com.zemen.player.data.PinHasher
@@ -70,18 +82,6 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 
-/** Result of an online update check. */
-data class UpdateState(
-    val checking: Boolean = false,
-    val release: AppRelease? = null,
-    val upToDate: Boolean = false,
-    val downloading: Boolean = false,
-    val progress: Float = 0f,
-    val apk: java.io.File? = null,
-    val error: String? = null,
-)
-
-/** State of the online theme catalog screen. */
 data class ThemeStoreState(
     val loading: Boolean = false,
     val themes: List<OnlineTheme> = emptyList(),
@@ -107,7 +107,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var connectedController: MediaController? = null
     private var autoQuality = true
-    private var sleepTimerJob: Job? = null
 
     private val _controller = MutableStateFlow<MediaController?>(null)
     val controller: StateFlow<MediaController?> = _controller.asStateFlow()
@@ -139,6 +138,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _playerVisible.value = visible
     }
 
+    private val _localNetworkRequest = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val localNetworkRequest: SharedFlow<Unit> = _localNetworkRequest.asSharedFlow()
+
+    private fun requireLocalNetwork(urls: List<String>) {
+        if (Build.VERSION.SDK_INT < 37) return
+        if (app.checkSelfPermission(LocalNetwork.PERMISSION) == PackageManager.PERMISSION_GRANTED) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val web = urls.filter { it.startsWith("http", ignoreCase = true) }
+            val local = web.any(LocalNetwork::isLocal) ||
+                web.mapNotNull { Uri.parse(it).host }.distinct().take(5).any { host ->
+                    runCatching {
+                        InetAddress.getByName(host).let { it.isSiteLocalAddress || it.isLinkLocalAddress }
+                    }.getOrDefault(false)
+                }
+            if (local) _localNetworkRequest.tryEmit(Unit)
+        }
+    }
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -151,16 +168,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _themeStore = MutableStateFlow(ThemeStoreState())
     val themeStore: StateFlow<ThemeStoreState> = _themeStore.asStateFlow()
 
-    private val _updateState = MutableStateFlow(UpdateState())
-    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
-
     private val _iptvImporting = MutableStateFlow(false)
     val iptvImporting: StateFlow<Boolean> = _iptvImporting.asStateFlow()
 
     private val _deviceMedia = MutableStateFlow(DeviceMedia())
     val deviceMedia: StateFlow<DeviceMedia> = _deviceMedia.asStateFlow()
 
+    private var libraryLoaded = false
+    private var refreshJob: Job? = null
+
+    /** Reloads the library shortly after files are added, renamed or deleted. */
+    private val libraryObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            if (!libraryLoaded) return
+            refreshJob?.cancel()
+            refreshJob = viewModelScope.launch {
+                delay(1_000)
+                _deviceMedia.value = deviceMediaRepository.load()
+            }
+        }
+    }.also {
+        application.contentResolver.registerContentObserver(MediaStore.Files.getContentUri("external"), true, it)
+    }
+
     fun loadDeviceMedia() {
+        libraryLoaded = true
         viewModelScope.launch {
             _deviceMedia.value = deviceMediaRepository.load()
         }
@@ -187,7 +219,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     val privateIds: StateFlow<Set<String>> = prefs.privateIds
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     val favoriteIds: StateFlow<Set<String>> = prefs.favoriteIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
@@ -226,13 +258,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val player = connectedController?.takeIf { it.isConnected }
                 if (player != null) {
                     syncPosition(player)
-                    val repeatA = _uiState.value.repeatA
-                    val repeatB = _uiState.value.repeatB
-                    if (repeatA != null && repeatB != null && player.currentPosition >= repeatB) {
-                        player.seekTo(repeatA)
-                    }
                 }
-                delay(if (_uiState.value.repeatB != null) 200 else 500)
+                delay(500)
+            }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            PlaybackTimers.sleep.collect { sleep ->
+                _uiState.update { it.copy(sleepTimerMinutes = sleep?.minutes) }
+            }
+        }
+        viewModelScope.launch {
+            PlaybackTimers.loop.collect { loop ->
+                _uiState.update { it.copy(repeatA = loop.startMs, repeatB = loop.endMs) }
             }
         }
     }
@@ -241,9 +281,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-                _uiState.update { it.copy(repeatA = null, repeatB = null) }
-            }
             val queueChanged = events.contains(Player.EVENT_TIMELINE_CHANGED) ||
                 events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
             syncFrom(player, forceQueue = queueChanged)
@@ -279,7 +316,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 artworkUri = player.mediaMetadata.artworkUri?.toString(),
                 mediaId = player.currentMediaItem?.mediaId,
                 error = player.playerError?.let {
-                    PlayerError(it.localizedMessage ?: "Playback failed", it.errorCodeName)
+                    PlayerError(playbackErrorMessage(it), it.errorCodeName)
                 },
                 trackChoices = buildTrackChoices(player.currentTracks, player.trackSelectionParameters),
                 autoQuality = autoQuality,
@@ -287,6 +324,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         if (forceQueue) updateQueue(player)
+    }
+
+    private fun playbackErrorMessage(error: PlaybackException): String = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        -> "Can't reach this stream. Check your connection and try again."
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "The server refused this stream. It may be offline."
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "This file was moved or deleted."
+        PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "Ahadu no longer has access to this file. Add it again."
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        -> "This phone can't play this file format."
+        else -> "Playback failed. Try again."
     }
 
     private fun syncPosition(player: Player) {
@@ -378,6 +429,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // ---- transport ----
 
     fun playPause() = withController { player ->
+        player.currentMediaItem?.toTrackOrNull()?.let { requireLocalNetwork(listOf(it.uri)) }
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         if (player.playWhenReady) player.pause() else player.play()
     }
@@ -520,18 +572,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---- A-B repeat ----
 
-    fun setRepeatPointA() = _uiState.update { it.copy(repeatA = it.positionMs, repeatB = null) }
-
-    fun setRepeatPointB() = _uiState.update { state ->
-        val start = state.repeatA
-        if (start != null && state.positionMs > start + 1_000) {
-            state.copy(repeatB = state.positionMs)
-        } else {
-            state
-        }
+    fun setRepeatPointA() {
+        PlaybackTimers.loop.value = PlaybackTimers.Loop(startMs = _uiState.value.positionMs)
     }
 
-    fun clearRepeatPoints() = _uiState.update { it.copy(repeatA = null, repeatB = null) }
+    fun setRepeatPointB() {
+        val start = PlaybackTimers.loop.value.startMs ?: return
+        val end = _uiState.value.positionMs
+        if (end > start + 1_000) PlaybackTimers.loop.value = PlaybackTimers.Loop(start, end)
+    }
+
+    fun clearRepeatPoints() {
+        PlaybackTimers.loop.value = PlaybackTimers.Loop()
+    }
 
     // ---- equalizer and private folder ----
 
@@ -540,15 +593,53 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setEqLevels(levels: List<Float>) = viewModelScope.launch { prefs.setEqLevels(levels) }
 
     fun setPin(pin: String) = viewModelScope.launch {
-        prefs.setPinHash(PinHasher.hash(pin))
+        prefs.setPinHash(withContext(Dispatchers.Default) { PinHasher.hash(pin) })
         _messages.tryEmit("PIN saved")
     }
 
-    fun verifyPin(pin: String): Boolean = pinHash.value == PinHasher.hash(pin)
+    /** Calls [onResult] with null on success, or with the message to show. */
+    fun verifyPin(pin: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val stored = pinHash.value ?: return@launch
+            val waitMs = prefs.pinLockedUntil() - System.currentTimeMillis()
+            if (waitMs > 0) {
+                onResult("Too many tries. Wait ${waitMs / 1000 + 1} seconds.")
+                return@launch
+            }
+            val correct = withContext(Dispatchers.Default) { PinHasher.verify(pin, stored) }
+            prefs.recordPinAttempt(correct)
+            if (correct && PinHasher.isLegacy(stored)) {
+                prefs.setPinHash(withContext(Dispatchers.Default) { PinHasher.hash(pin) })
+            }
+            onResult(if (correct) null else "Wrong PIN · try again")
+        }
+    }
 
     fun addPrivate(track: MediaTrack) = viewModelScope.launch {
         prefs.addPrivateId(track.id)
+        removeFromQueues(setOf(track.id))
         _messages.tryEmit("Moved to private")
+    }
+
+    /** Called when the app leaves the screen, so private items don't stay loaded. */
+    fun unloadPrivateItems() {
+        viewModelScope.launch {
+            val hidden = prefs.privateIds.first()
+            if (_queue.value.items.any { it.id in hidden }) removeFromQueues(hidden)
+        }
+    }
+
+    private fun removeFromQueues(hidden: Set<String>) {
+        _undoStack.update { stack -> stack.map { it.without(hidden) } }
+        _redoStack.update { stack -> stack.map { it.without(hidden) } }
+        _lastClearedQueue.update { it?.without(hidden) }
+        withController { player ->
+            for (index in player.mediaItemCount - 1 downTo 0) {
+                if (player.getMediaItemAt(index).mediaId in hidden) player.removeMediaItem(index)
+            }
+            if (player.mediaItemCount == 0) player.stop()
+            updateQueue(player)
+        }
     }
 
     fun removePrivate(id: String) = viewModelScope.launch {
@@ -561,9 +652,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit("Exported ${ids.size} ${if (ids.size == 1) "item" else "items"} to the library")
     }
 
+    // ---- saved playlists ----
+
+    val playlists: StateFlow<Map<String, List<MediaTrack>>> = prefs.playlists
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun savePlaylist(name: String) = viewModelScope.launch {
+        val items = _queue.value.items
+        if (name.isBlank() || items.isEmpty()) return@launch
+        prefs.savePlaylist(name.trim(), items)
+        _messages.tryEmit("Playlist saved")
+    }
+
+    fun playPlaylist(name: String) = viewModelScope.launch {
+        val hidden = prefs.privateIds.first()
+        playAll(playlists.value[name].orEmpty().filterNot { it.id in hidden })
+    }
+
+    fun deletePlaylist(name: String) = viewModelScope.launch { prefs.deletePlaylist(name) }
+
     // ---- queue ----
 
     fun playNow(track: MediaTrack) {
+        requireLocalNetwork(listOf(track.uri))
         val player = connectedController ?: return
         viewModelScope.launch {
             val resume = if (settings.value.resumeEnabled) prefs.getPosition(track.id) else 0L
@@ -571,7 +682,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 player.getMediaItemAt(it).mediaId == track.id
             }
             val index = existing ?: run {
-                player.addMediaItem(track.toMediaItem())
+                player.addMediaItem(prefs.withSavedSubtitles(listOf(track)).first().toMediaItem())
                 player.mediaItemCount - 1
             }
             player.seekTo(index, resume)
@@ -584,10 +695,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun playAll(tracks: List<MediaTrack>, startIndex: Int = 0) {
         val player = connectedController ?: return
         if (tracks.isEmpty()) return
+        requireLocalNetwork(tracks.map { it.uri })
         val index = startIndex.coerceIn(0, tracks.lastIndex)
         viewModelScope.launch {
             val resume = if (settings.value.resumeEnabled) prefs.getPosition(tracks[index].id) else 0L
-            player.setMediaItems(tracks.map { it.toMediaItem() }, index, resume)
+            player.setMediaItems(prefs.withSavedSubtitles(tracks).map { it.toMediaItem() }, index, resume)
             player.prepare()
             player.play()
             _openPlayer.tryEmit(Unit)
@@ -693,14 +805,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (uris.isEmpty()) return
         viewModelScope.launch {
             uris.forEach { uri ->
-                val track = trackForUri(uri)
-                prefs.addLocalTrack(track)
-                prefs.addPrivateId(track.id)
+                // Hide the library's own copy if the picked file is already there.
+                val libraryId = deviceMediaRepository.findLibraryId(uri)
+                val id = libraryId ?: trackForUri(uri).also { prefs.addLocalTrack(it) }.id
+                prefs.addPrivateId(id)
+                removeFromQueues(setOf(id))
             }
             _messages.tryEmit(
                 if (uris.size == 1) "Added 1 file to private"
                 else "Added ${uris.size} files to private"
             )
+            loadDeviceMedia()
         }
     }
 
@@ -778,6 +893,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun importIptvPlaylist(source: String, readContents: suspend () -> String) {
         if (_iptvImporting.value) return
+        requireLocalNetwork(listOf(source))
         viewModelScope.launch {
             _iptvImporting.value = true
             _messages.tryEmit("Importing IPTV playlist…")
@@ -789,7 +905,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     ?: "IPTV playlist"
                 val tracks = IptvPlaylistParser.parse(contents, source, name)
                 prefs.replaceIptvPlaylist(tracks)
-                _messages.tryEmit("Added ${tracks.size} IPTV channels")
+                _messages.tryEmit(
+                    if (tracks.size == IptvPlaylistParser.MAX_CHANNELS) "Added the first ${tracks.size} IPTV channels"
+                    else "Added ${tracks.size} IPTV channels"
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -875,17 +994,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setSleepTimer(minutes: Int?) {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
-        _uiState.update { it.copy(sleepTimerMinutes = minutes) }
-        _messages.tryEmit(if (minutes == null) "Sleep timer off" else "Sleep timer: $minutes min")
-        if (minutes == null) return
-        sleepTimerJob = viewModelScope.launch {
-            delay(minutes * 60_000L)
-            connectedController?.pause()
-            _uiState.update { it.copy(sleepTimerMinutes = null) }
-            _messages.tryEmit("Sleep timer finished")
+        PlaybackTimers.sleep.value = minutes?.let {
+            PlaybackTimers.Sleep(it, SystemClock.elapsedRealtime() + it * 60_000L)
         }
+        _messages.tryEmit(if (minutes == null) "Sleep timer off" else "Sleep timer: $minutes min")
     }
 
     fun addSubtitleFile(uri: Uri) {
@@ -902,14 +1014,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val item = player.getMediaItemAt(index)
             val position = player.currentPosition
             val playWhenReady = player.playWhenReady
-            val configuration = MediaItem.SubtitleConfiguration.Builder(uri)
-                .setMimeType(mimeType)
-                .setLabel(name.substringBeforeLast('.'))
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                .build()
-            val updated = item.buildUpon()
-                .setSubtitleConfigurations(item.localConfiguration?.subtitleConfigurations.orEmpty() + configuration)
-                .build()
+            val track = item.toTrackOrNull() ?: return@launch
+            val subtitle = SubtitleSpec(
+                uri = uri.toString(),
+                mimeType = mimeType,
+                label = name.substringBeforeLast('.'),
+            )
+            // Stored on the track, so it survives a saved and restored queue.
+            val withSubtitle = track.copy(subtitles = track.subtitles + subtitle)
+            prefs.rememberSubtitles(withSubtitle)
+            val updated = withSubtitle.toMediaItem()
             player.replaceMediaItem(index, updated)
             player.seekTo(index, position)
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -955,131 +1069,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit("Back to the built-in colors")
     }
 
-    /** Only runs when the user asks: the update prompt never appears on its own. */
-    fun checkForUpdates() {
-        if (BuildConfig.DEBUG) {
-            _updateState.value = UpdateState(error = DEBUG_UPDATE_MESSAGE)
-            return
-        }
-        if (_updateState.value.checking || _updateState.value.downloading) return
-        _updateState.value = UpdateState(checking = true)
-        viewModelScope.launch {
-            themeRepository.fetchLatestRelease()
-                .onSuccess { release ->
-                    val upToDate = if (release.buildId > 0) {
-                        release.buildId <= BuildConfig.BUILD_ID
-                    } else {
-                        !VersionCompare.isNewer(release.versionName, BuildConfig.VERSION_NAME)
-                    }
-                    _updateState.value = UpdateState(release = release, upToDate = upToDate)
-                }
-                .onFailure { error ->
-                    _updateState.value = UpdateState(error = friendlyNetworkError(error))
-                }
-        }
-    }
-
-    fun dismissUpdateCheck() {
-        _updateState.value = UpdateState()
-    }
-
-    /** Downloads the release APK; the UI installs it once [UpdateState.apk] is set. */
-    fun downloadUpdate() {
-        if (BuildConfig.DEBUG) {
-            _updateState.update { it.copy(error = DEBUG_UPDATE_MESSAGE) }
-            return
-        }
-        val release = _updateState.value.release ?: return
-        if (_updateState.value.downloading) return
-        val url = release.apkUrl.ifBlank { release.url }
-        // Never fetch an update from anywhere but the official release.
-        if (!url.startsWith(TRUSTED_UPDATE_BASE)) {
-            _updateState.update { it.copy(error = "This update comes from an unknown source.") }
-            return
-        }
-        _updateState.update { it.copy(downloading = true, progress = 0f, error = null) }
-        viewModelScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) { downloadApk(url) }
-            }.onSuccess { file ->
-                _updateState.update { it.copy(downloading = false, progress = 1f, apk = file) }
-            }.onFailure { error ->
-                _updateState.update {
-                    it.copy(downloading = false, error = friendlyNetworkError(error))
-                }
-            }
-        }
-    }
-
-    fun consumeUpdateApk() = _updateState.update { it.copy(apk = null) }
-
-    fun notifyUpdateInstallFailure() {
-        _messages.tryEmit("Android couldn't start the update installer. The downloaded APK is still ready.")
-    }
-
-    /** Refuses a downloaded file that isn't actually a newer Ahadu APK. */
-    private fun verifyUpdateApk(file: java.io.File) {
-        val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            app.packageManager.getPackageArchiveInfo(
-                file.absolutePath,
-                android.content.pm.PackageManager.PackageInfoFlags.of(0),
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            app.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
-        }
-        if (info == null || info.packageName != app.packageName) {
-            file.delete()
-            error("The downloaded update was not a valid Ahadu build.")
-        }
-        val code = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            info.longVersionCode
-        } else {
-            @Suppress("DEPRECATION")
-            info.versionCode.toLong()
-        }
-        if (code < BuildConfig.VERSION_CODE) {
-            file.delete()
-            error("The downloaded update is older than the installed app.")
-        }
-    }
-
-    private fun downloadApk(url: String): java.io.File {
-        val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-        connection.connectTimeout = 20_000
-        connection.readTimeout = 30_000
-        connection.instanceFollowRedirects = true
-        connection.requestMethod = "GET"
-        try {
-            if (connection.responseCode !in 200..299) {
-                error("Server returned HTTP ${connection.responseCode}")
-            }
-            val total = connection.contentLengthLong
-            val dir = java.io.File(app.cacheDir, "updates").apply { mkdirs() }
-            val target = java.io.File(dir, "ahadu-update.apk")
-            connection.inputStream.use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var copied = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        output.write(buffer, 0, read)
-                        copied += read
-                        if (total > 0) {
-                            val progress = (copied.toFloat() / total).coerceIn(0f, 1f)
-                            _updateState.update { it.copy(progress = progress) }
-                        }
-                    }
-                }
-            }
-            if (target.length() == 0L) error("The update file was empty")
-            verifyUpdateApk(target)
-            return target
-        } finally {
-            connection.disconnect()
-        }
-    }
     fun setResumeEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setResumeEnabled(enabled) }
     fun setAutoplayNext(enabled: Boolean) = viewModelScope.launch { prefs.setAutoplayNext(enabled) }
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { prefs.setDynamicColor(enabled) }
@@ -1116,6 +1105,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        app.contentResolver.unregisterContentObserver(libraryObserver)
         connectedController?.removeListener(playerListener)
         connectedController = null
         _controller.value = null
@@ -1124,10 +1114,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     companion object {
-        private const val DEBUG_UPDATE_MESSAGE =
-            "App updates are only available in the official release build."
-        private const val TRUSTED_UPDATE_BASE =
-            "https://github.com/biniyamgelebo/ahadu-player/releases/download/"
         private const val MAX_IPTV_PLAYLIST_BYTES = 8 * 1024 * 1024
         private const val MAX_QUEUE_HISTORY = 20
         val SPEED_PRESETS = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)

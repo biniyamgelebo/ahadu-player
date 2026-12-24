@@ -73,7 +73,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.FileProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +96,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zemen.player.BuildConfig
 import com.zemen.player.PlayerViewModel
-import com.zemen.player.UpdateState
 import com.zemen.player.data.Accent
 import com.zemen.player.data.CaptionBackground
 import com.zemen.player.data.CaptionTextColor
@@ -122,7 +120,6 @@ fun SettingsScreen(
     onOpenTerms: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val update by viewModel.updateState.collectAsStateWithLifecycle()
     val counters by PlaybackAnalytics.counters.collectAsStateWithLifecycle()
     val events by PlaybackAnalytics.events.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -381,18 +378,6 @@ fun SettingsScreen(
             )
             RowDivider()
             SettingRow(
-                icon = Icons.Rounded.Refresh,
-                title = "Check for updates",
-                subtitle = if (BuildConfig.DEBUG) {
-                    "Only available in the official release build"
-                } else {
-                    "Check for a newer version of Ahadu"
-                },
-                value = if (update.checking) "Checking…" else null,
-                onClick = { viewModel.checkForUpdates() },
-            )
-            RowDivider()
-            SettingRow(
                 icon = Icons.Rounded.BugReport,
                 title = "Report an issue",
                 subtitle = "Email the developer",
@@ -472,7 +457,7 @@ fun SettingsScreen(
                 }
             }
             Text(
-                "No account, no ads. Internet is used for the theme store, update checks, and IPTV streams you choose to add. Made with care for the Ahadu project.",
+                "No account, no ads. Internet is used for the theme store and IPTV streams you choose to add. Made with care for the Ahadu project.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 12.dp),
@@ -513,11 +498,6 @@ fun SettingsScreen(
         null -> Unit
     }
 
-    // The app-level install prompt takes over once the APK is downloaded.
-    if (update.apk == null) {
-        UpdateCheckDialog(update = update, viewModel = viewModel)
-    }
-
     confirm?.let { action ->
         AlertDialog(
             onDismissRequest = { confirm = null },
@@ -549,117 +529,6 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirm = null }) { Text("Cancel") }
-            },
-        )
-    }
-}
-
-@Composable
-private fun UpdateCheckDialog(update: UpdateState, viewModel: PlayerViewModel) {
-    val context = LocalContext.current
-    val onDismiss = viewModel::dismissUpdateCheck
-    val release = update.release
-    val sourceLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { }
-
-    when {
-        update.checking -> AlertDialog(
-            onDismissRequest = {},
-            shape = RoundedCornerShape(28.dp),
-            title = { Text("Checking for updates") },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Looking up the latest version…", style = MaterialTheme.typography.bodyMedium)
-                }
-            },
-            confirmButton = {},
-        )
-        update.error != null -> AlertDialog(
-            onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(28.dp),
-            title = { Text("Couldn't check right now") },
-            text = { Text(update.error ?: "", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        )
-        release != null -> AlertDialog(
-            onDismissRequest = if (update.downloading) ({}) else onDismiss,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text(if (update.upToDate) "You're up to date" else "A new version is ready")
-            },
-            text = {
-                Column {
-                    Text(
-                        if (update.upToDate) {
-                            "You already have the newest Ahadu (${release.versionName}). Nothing to do."
-                        } else {
-                            "Ahadu ${release.versionName} is available. Updating is quick and your settings stay as they are."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    if (release.notes.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(release.notes, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Checked over HTTPS against the official release · no personal data sent",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (update.downloading) {
-                        Spacer(Modifier.height(14.dp))
-                        if (update.progress > 0f) {
-                            LinearProgressIndicator(
-                                progress = { update.progress },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Downloading… ${(update.progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                if (!update.upToDate) {
-                    TextButton(
-                        enabled = !update.downloading,
-                        onClick = {
-                            val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                                context.packageManager.canRequestPackageInstalls()
-                            if (canInstall) {
-                                viewModel.downloadUpdate()
-                            } else {
-                                runCatching {
-                                    sourceLauncher.launch(
-                                        Intent(
-                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                            Uri.parse("package:${context.packageName}"),
-                                        )
-                                    )
-                                }
-                            }
-                        },
-                    ) {
-                        Text(
-                            when {
-                                update.downloading -> "Downloading…"
-                                update.progress >= 1f -> "Install"
-                                else -> "Update now"
-                            }
-                        )
-                    }
-                }
-                TextButton(onClick = onDismiss, enabled = !update.downloading) { Text("Close") }
             },
         )
     }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -134,6 +135,35 @@ class DeviceMediaRepository(private val context: Context) {
             }
         }
         return tracks
+    }
+
+    /** The library id of a picked document, matched by file name and size. */
+    suspend fun findLibraryId(document: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+            val (name, size) = context.contentResolver.query(document, columns, null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) to it.getLong(1) else null
+            } ?: return@runCatching null
+            val collections = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                listOf(
+                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                    MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                )
+            } else {
+                listOf(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
+            }
+            collections.firstNotNullOfOrNull { collection ->
+                context.contentResolver.query(
+                    collection,
+                    arrayOf(MediaStore.MediaColumns._ID),
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.SIZE} = ?",
+                    arrayOf(name, size.toString()),
+                    null,
+                )?.use {
+                    if (it.moveToFirst()) ContentUris.withAppendedId(collection, it.getLong(0)).toString() else null
+                }
+            }
+        }.getOrNull()
     }
 
     companion object {

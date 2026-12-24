@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import android.content.Intent
+import android.app.Activity
+import android.app.KeyguardManager
+import androidx.compose.material3.TextButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Add
@@ -87,6 +90,18 @@ fun PrivateScreen(
     var confirmPin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
+    var changingPin by remember { mutableStateOf(false) }
+    val confirmDevice = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            pin = ""
+            confirmPin = ""
+            error = null
+            changingPin = true
+        }
+    }
+
     val privateTracks = remember(privateIds, device, localTracks) {
         (device.videos + device.audio + localTracks)
             .filter { it.id in privateIds }
@@ -143,7 +158,7 @@ fun PrivateScreen(
         Spacer(Modifier.height(14.dp))
 
         when {
-            pinHash == null -> PinCard(
+            pinHash == null || changingPin -> PinCard(
                 title = "Create a PIN",
                 subtitle = "Use 4–8 digits. You'll need it to open this folder again.",
                 icon = Icons.Rounded.Lock,
@@ -162,6 +177,7 @@ fun PrivateScreen(
                                 pin = ""
                                 confirmPin = ""
                                 unlocked = true
+                                changingPin = false
                                 null
                             }
                         }
@@ -170,6 +186,11 @@ fun PrivateScreen(
                         .fillMaxWidth()
                         .height(48.dp),
                 ) { Text("Save PIN") }
+                if (changingPin) {
+                    TextButton(onClick = { changingPin = false; pin = ""; confirmPin = ""; error = null }) {
+                        Text("Cancel")
+                    }
+                }
             }
 
             !unlocked -> PinCard(
@@ -182,12 +203,9 @@ fun PrivateScreen(
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
-                        if (viewModel.verifyPin(pin)) {
-                            unlocked = true
-                            pin = ""
-                            error = null
-                        } else {
-                            error = "Wrong PIN · try again"
+                        viewModel.verifyPin(pin) { message ->
+                            unlocked = message == null
+                            error = message
                             pin = ""
                         }
                     },
@@ -195,6 +213,18 @@ fun PrivateScreen(
                         .fillMaxWidth()
                         .height(48.dp),
                 ) { Text("Unlock") }
+                TextButton(
+                    onClick = {
+                        val keyguard = context.getSystemService(KeyguardManager::class.java)
+                        @Suppress("DEPRECATION")
+                        val intent = keyguard.createConfirmDeviceCredentialIntent(
+                            "Reset PIN",
+                            "Confirm your phone's screen lock",
+                        )
+                        if (intent == null) error = "Set up a phone screen lock first, then try again."
+                        else confirmDevice.launch(intent)
+                    },
+                ) { Text("Forgot PIN?") }
             }
 
             else -> Column {
@@ -238,6 +268,7 @@ fun PrivateScreen(
                         .padding(bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
+                    TextButton(onClick = { changingPin = true }) { Text("Change PIN") }
                     OutlinedButton(onClick = { addFiles.launch(arrayOf("video/*", "audio/*")) }) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))

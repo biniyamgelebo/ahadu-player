@@ -68,7 +68,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.zemen.player.PlayerViewModel
@@ -120,57 +119,6 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                 snackbar.currentSnackbarData?.dismiss()
             }
         }
-    }
-
-    // ---- one-tap update prompt (auto-check + background download happen in the ViewModel) ----
-    val update by viewModel.updateState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val installLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            viewModel.consumeUpdateApk()
-            viewModel.dismissUpdateCheck()
-        } else {
-            viewModel.notifyUpdateInstallFailure()
-        }
-    }
-    val updateApk = update.apk
-    if (!inPip && updateApk != null) {
-        val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            context.packageManager.canRequestPackageInstalls()
-        UpdateReadyDialog(
-            versionName = update.release?.versionName.orEmpty(),
-            notes = update.release?.notes.orEmpty(),
-            canInstall = canInstall,
-            onInstall = {
-                if (!canInstall) {
-                    runCatching {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:${context.packageName}"),
-                            )
-                        )
-                    }
-                } else {
-                    runCatching {
-                        val uri = FileProvider.getUriForFile(
-                            context,
-                            "${context.packageName}.updates",
-                            updateApk,
-                        )
-                        installLauncher.launch(
-                            Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                .setDataAndType(uri, "application/vnd.android.package-archive")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
-                        )
-                    }.onFailure { viewModel.notifyUpdateInstallFailure() }
-                }
-            },
-            onLater = { viewModel.dismissUpdateCheck() },
-        )
     }
 
     if (inPip) {
@@ -256,7 +204,8 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
             snackbarHost = { AhaduSnackbarHost(snackbar) },
             bottomBar = {
                 Column(Modifier.fillMaxWidth()) {
-                    MiniPlayer(
+                    val hiddenIds by viewModel.privateIds.collectAsStateWithLifecycle()
+                    if (state.mediaId !in hiddenIds) MiniPlayer(
                         state = state,
                         videoUri = queue.current
                             ?.takeIf { it.kind == MediaKind.Video }
@@ -396,130 +345,6 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-/** Modern, privacy-first prompt shown once an update APK is downloaded. */
-@Composable
-private fun UpdateReadyDialog(
-    versionName: String,
-    notes: String,
-    canInstall: Boolean,
-    onInstall: () -> Unit,
-    onLater: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Dialog(onDismissRequest = onLater) {
-        Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = colors.surface,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                Modifier.padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(colors.primary, colors.secondary)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.SystemUpdate,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Text("A new version is ready", style = MaterialTheme.typography.titleLarge)
-                if (versionName.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Surface(shape = RoundedCornerShape(50), color = colors.primary.copy(alpha = 0.12f)) {
-                        Text(
-                            "Version $versionName",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "It takes a moment to install and keeps all your settings.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                if (notes.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        notes,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Official release over HTTPS · no personal data sent",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
-                Button(
-                    onClick = onInstall,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (canInstall) "Install now" else "Allow & install")
-                }
-                TextButton(onClick = onLater) { Text("Later") }
-            }
-        }
-    }
-}
-
-/** Rounded, icon-led snackbar used for all in-app feedback. */
-@Composable
-private fun AhaduSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
-    SnackbarHost(hostState, modifier) { data ->
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            shadowElevation = 8.dp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(data.visuals.message, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

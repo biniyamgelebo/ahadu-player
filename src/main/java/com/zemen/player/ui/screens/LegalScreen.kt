@@ -82,14 +82,14 @@ private val privacySections = listOf(
         "The private-folder PIN is stored only as a hash. Ahadu does not upload your " +
         "local library or app data.",
     "When the internet is used" to
-        "The Theme store and Check for updates fetch public files from the project's " +
+        "The Theme store fetches public files from the project's " +
         "GitHub repository. IPTV playlists and live streams connect to the URLs you " +
         "choose; credentials embedded in those URLs are sent to their provider. " +
         "Prefer HTTPS because HTTP traffic is not encrypted. No usage analytics or " +
         "device identifiers are sent to Ahadu.",
     "Permissions" to
         "Ahadu asks for access to your video and audio files, internet (for themes, " +
-        "updates, and user-added IPTV), notifications and foreground playback. It " +
+        "user-added IPTV), local network access for IPTV sources on your network, notifications and foreground playback. It " +
         "does not use location, contacts, camera or microphone.",
     "Private folder" to
         "The private folder hides items inside the app only. The files remain on the " +

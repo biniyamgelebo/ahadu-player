@@ -2,6 +2,7 @@ package com.zemen.player.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.SystemClock
 import android.media.audiofx.Equalizer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -29,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -72,6 +74,24 @@ class PlaybackService : MediaSessionService() {
             }
         }
         serviceScope.launch {
+            PlaybackTimers.sleep.collectLatest { sleep ->
+                if (sleep == null) return@collectLatest
+                delay((sleep.endsAtMs - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+                player.pause()
+                PlaybackTimers.sleep.value = null
+            }
+        }
+        serviceScope.launch {
+            PlaybackTimers.loop.collectLatest { loop ->
+                val start = loop.startMs ?: return@collectLatest
+                val end = loop.endMs ?: return@collectLatest
+                while (isActive) {
+                    if (player.currentPosition >= end) player.seekTo(start)
+                    delay(200)
+                }
+            }
+        }
+        serviceScope.launch {
             while (isActive) {
                 delay(SAVE_INTERVAL_MS)
                 if (player.isPlaying) saveSnapshot()
@@ -88,6 +108,8 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         saveSnapshot()
         serviceScope.cancel()
+        PlaybackTimers.sleep.value = null
+        PlaybackTimers.loop.value = PlaybackTimers.Loop()
         equalizer?.release()
         equalizer = null
         session?.run {
@@ -141,6 +163,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                PlaybackTimers.loop.value = PlaybackTimers.Loop()
                 saveSnapshot()
                 mediaItem?.toTrackOrNull()?.let { track ->
                     serviceScope.launch { prefs.addToHistory(track) }
@@ -160,6 +183,7 @@ class PlaybackService : MediaSessionService() {
                         PlaybackAnalytics.record("completed")
                         PlaybackAnalytics.update { it.copy(completions = it.completions + 1) }
                         saveSnapshot()
+                        player.currentMediaItem?.mediaId?.let(::forgetPosition)
                     }
                 }
             }
@@ -174,6 +198,14 @@ class PlaybackService : MediaSessionService() {
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
+                val oldId = oldPosition.mediaItem?.mediaId
+                // A finished or rewound item starts from the beginning next time.
+                val finished = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                val rewound = reason == Player.DISCONTINUITY_REASON_SEEK &&
+                    oldId == newPosition.mediaItem?.mediaId &&
+                    newPosition.positionMs < PlayerPrefs.MIN_RESUME_MS
+                if (finished || rewound) oldId?.let(::forgetPosition)
+
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                     PlaybackAnalytics.record("seek", "${newPosition.positionMs} ms")
                     PlaybackAnalytics.update { it.copy(seeks = it.seeks + 1) }
@@ -240,6 +272,10 @@ class PlaybackService : MediaSessionService() {
     }
 
     // ---- persistence ----
+
+    private fun forgetPosition(mediaId: String) {
+        serviceScope.launch { prefs.removePosition(mediaId) }
+    }
 
     private fun saveSnapshot() {
         val queue = snapshotQueue() ?: return

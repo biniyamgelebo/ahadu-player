@@ -164,6 +164,8 @@ fun QueueScreen(
             )
         }
 
+        SavedPlaylists(viewModel, canSave = queue.items.isNotEmpty())
+
         queue.current?.let { current ->
             Surface(
                 shape = RoundedCornerShape(24.dp),

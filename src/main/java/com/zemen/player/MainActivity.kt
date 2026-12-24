@@ -9,6 +9,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
+import com.zemen.player.data.LocalNetwork
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +32,13 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
     private var inPip by mutableStateOf(false)
+
+    private val localNetworkPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val message = if (granted) "Local network allowed. Try again."
+            else "Local network access is off, so sources on your network won't load."
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +68,11 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightStatusBars = !dark
                     isAppearanceLightNavigationBars = !dark
                 }
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.localNetworkRequest.collect {
+                localNetworkPermission.launch(LocalNetwork.PERMISSION)
             }
         }
         requestNotificationPermissionIfNeeded()
@@ -93,10 +109,18 @@ class MainActivity : ComponentActivity() {
             .launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    override fun onStop() {
+        super.onStop()
+        val pip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        if (!pip && !isChangingConfigurations) viewModel.unloadPrivateItems()
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val state = viewModel.uiState.value
-        if (state.hasVideo && state.isPlaying && viewModel.playerVisible.value) enterPip()
+        if (state.hasVideo && state.isPlaying && viewModel.playerVisible.value &&
+            state.mediaId !in viewModel.privateIds.value
+        ) enterPip()
     }
 
     override fun onPictureInPictureModeChanged(

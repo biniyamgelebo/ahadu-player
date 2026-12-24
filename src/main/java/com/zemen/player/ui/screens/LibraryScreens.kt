@@ -12,6 +12,8 @@ import androidx.activity.compose.BackHandler
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -160,6 +162,8 @@ private fun rememberMediaAccess(viewModel: PlayerViewModel): MediaAccess {
     LaunchedEffect(granted) {
         if (granted) viewModel.loadDeviceMedia()
     }
+    // Picks up access granted from the system settings screen.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = hasMediaPermission(context) }
     return MediaAccess(granted, onRequest = { launcher.launch(mediaPermissions()) })
 }
 
@@ -1931,6 +1935,7 @@ private fun ListHeader(label: String, onPlayAll: () -> Unit, onShuffle: () -> Un
 
 @Composable
 private fun PermissionCard(onGrant: () -> Unit) {
+    val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -1957,6 +1962,17 @@ private fun PermissionCard(onGrant: () -> Unit) {
             )
             Spacer(Modifier.height(14.dp))
             Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) { Text("Allow media access") }
+            TextButton(
+                onClick = {
+                    context.startActivity(
+                        Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.fromParts("package", context.packageName, null),
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Nothing happens? Open app settings") }
         }
     }
 }

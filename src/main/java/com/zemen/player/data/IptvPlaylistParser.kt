@@ -4,7 +4,7 @@ import java.net.URI
 import java.security.MessageDigest
 
 object IptvPlaylistParser {
-    private const val MAX_CHANNELS = 1_000
+    const val MAX_CHANNELS = 1_000
     private const val HLS_MIME_TYPE = "application/vnd.apple.mpegurl"
 
     fun parse(
@@ -23,13 +23,11 @@ object IptvPlaylistParser {
         val base = runCatching { URI(source) }
             .getOrNull()
             ?.takeIf { it.scheme.equals("http", true) || it.scheme.equals("https", true) }
-        val sourceId = MessageDigest.getInstance("SHA-256")
-            .digest(source.toByteArray(Charsets.UTF_8))
-            .take(12)
-            .joinToString("") { "%02x".format(it) }
+        val sourceId = shortHash(source)
         val fallbackPlaylistName = playlistName.substringBeforeLast('.').ifBlank { "IPTV" }
         val channels = mutableListOf<MediaTrack>()
         var pending: ChannelInfo? = null
+        val seen = mutableMapOf<String, Int>()
 
         for (line in lines.drop(1)) {
             when {
@@ -55,8 +53,11 @@ object IptvPlaylistParser {
                             ?: "Live channel"
                     }
                     val group = channel.group?.takeIf(String::isNotBlank) ?: fallbackPlaylistName
+                    // Id follows the stream address, so reordering keeps favorites correct.
+                    val key = shortHash(stream)
+                    val repeat = seen.merge(key, 1, Int::plus) ?: 1
                     channels += MediaTrack(
-                        id = "iptv-$sourceId-${channels.size}",
+                        id = "iptv-$sourceId-$key" + if (repeat > 1) "_$repeat" else "",
                         uri = stream,
                         title = name,
                         artist = group,
@@ -71,16 +72,20 @@ object IptvPlaylistParser {
                         isLive = true,
                         folder = "IPTV · $group",
                     )
-                    require(channels.size <= MAX_CHANNELS) {
-                        "The playlist exceeds the $MAX_CHANNELS channel limit."
-                    }
                     pending = null
+                    if (channels.size == MAX_CHANNELS) break
                 }
             }
         }
         require(channels.isNotEmpty()) { "No playable HTTP or HTTPS channels were found." }
         return channels
     }
+
+    private fun shortHash(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .take(12)
+            .joinToString("") { "%02x".format(it) }
 
     private fun resolveHttpUri(value: String, base: URI?): String? = runCatching {
         val candidate = URI(value.trim())

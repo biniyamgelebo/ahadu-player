@@ -24,12 +24,26 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    // The upload key comes from the environment and is never stored in the repository.
+    val uploadKeystore = System.getenv("UPLOAD_KEYSTORE_PATH")
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
         }
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the upload key the release build stays unsigned.
+            signingConfig = signingConfigs.findByName("upload")
             optimization {
                 enable = true
             }
