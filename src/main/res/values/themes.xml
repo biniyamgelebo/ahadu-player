@@ -8,4 +8,16 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
     </style>
+
+    <style name="Theme.ZemenPlayer.CastDark" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#FFFFB74D</item>
+        <item name="android:colorBackground">#FF121218</item>
+        <item name="android:windowBackground">#FF121218</item>
+    </style>
+
+    <style name="Theme.ZemenPlayer.CastLight" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#FF6366F1</item>
+        <item name="android:colorBackground">#FFF6F5FB</item>
+        <item name="android:windowBackground">#FFF6F5FB</item>
+    </style>
 </resources>
