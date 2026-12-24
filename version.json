@@ -1,6 +1,6 @@
 {
-  "versionName": "1.8.0",
-  "notes": "Import IPTV M3U playlists, clearer dark theme text, and improved phone updates.",
+  "versionName": "1.8.1",
+  "notes": "Restored the previous interface while keeping IPTV playlist support.",
   "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }

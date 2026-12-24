@@ -669,20 +669,13 @@ private fun FeatureCard(
     Box(
         modifier
             .height(112.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .background(
+                brush = Brush.linearGradient(colors),
+                shape = RoundedCornerShape(22.dp),
+            )
             .clickable(onClick = onClick)
             .padding(14.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.linearGradient(colors))
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.2f))
-        )
         Column {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
             Text(
