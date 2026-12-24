@@ -1,0 +1,88 @@
+package com.ahadu.player.data
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** Snapshot of user playlists and favorites suitable for offline backup/restore. */
+data class BackupPayload(
+    val version: Int = CURRENT_VERSION,
+    val exportedAtMs: Long = System.currentTimeMillis(),
+    val playlists: Map<String, List<MediaTrack>> = emptyMap(),
+    val favoriteIds: Set<String> = emptySet(),
+) {
+    val playlistTrackCount: Int get() = playlists.values.sumOf { it.size }
+
+    companion object {
+        const val CURRENT_VERSION = 1
+        const val FORMAT_ID = "ahadu-backup"
+        const val MAX_BACKUP_BYTES = 8 * 1024 * 1024
+    }
+}
+
+object BackupCodec {
+    private val prettyJson = Json { prettyPrint = true; ignoreUnknownKeys = true }
+
+    fun encode(payload: BackupPayload): String {
+        val obj = buildJsonObject {
+            put("format", BackupPayload.FORMAT_ID)
+            put("version", payload.version)
+            put("exportedAtMs", payload.exportedAtMs)
+            put("favoriteIds", buildJsonArray {
+                payload.favoriteIds.sorted().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+            })
+            put("playlists", buildJsonObject {
+                payload.playlists.forEach { (name, tracks) ->
+                    put(name, buildJsonArray {
+                        tracks.forEach { add(TrackCodec.toJson(it)) }
+                    })
+                }
+            })
+        }
+        return prettyJson.encodeToString(JsonObject.serializer(), obj)
+    }
+
+    fun decode(raw: String): Result<BackupPayload> = runCatching {
+        require(raw.isNotBlank()) { "The backup file is empty." }
+        val root = prettyJson.parseToJsonElement(raw).jsonObject
+        val format = root["format"]?.jsonPrimitive?.contentOrNull
+        if (format != null && format != BackupPayload.FORMAT_ID) {
+            error("This file is not an Ahadu backup.")
+        }
+        val version = root["version"]?.jsonPrimitive?.intOrNull ?: BackupPayload.CURRENT_VERSION
+        val exportedAt = root["exportedAtMs"]?.jsonPrimitive?.longOrNull ?: 0L
+        val favorites = (root["favoriteIds"] as? JsonArray)
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) }
+            ?.toSet()
+            .orEmpty()
+        val playlistsObj = root["playlists"] as? JsonObject
+        val playlists = linkedMapOf<String, List<MediaTrack>>()
+        playlistsObj?.forEach { (name, value) ->
+            val trimmed = name.trim()
+            if (trimmed.isNotEmpty() && value is JsonArray) {
+                val tracks = value.mapNotNull { element ->
+                    (element as? JsonObject)?.let { runCatching { TrackCodec.fromJson(it) }.getOrNull() }
+                }
+                playlists[trimmed] = tracks
+            }
+        }
+        if (playlists.isEmpty() && favorites.isEmpty() && format == null) {
+            error("No playlists or favorites were found in this file.")
+        }
+        BackupPayload(
+            version = version,
+            exportedAtMs = exportedAt,
+            playlists = playlists,
+            favoriteIds = favorites,
+        )
+    }
+}
