@@ -320,7 +320,7 @@ fun VideoControls(
                     alpha = centerAlpha
                 },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.Center,
         ) {
             CircleControl(
                 icon = Icons.Rounded.SkipPrevious,
@@ -805,9 +805,6 @@ fun AudioTopBar(
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = tint)
         }
         Spacer(Modifier.weight(1f))
-        if (castAvailable) {
-            CastButton(available = true, tint = tint)
-        }
         if (onLyrics != null) {
             IconButton(onClick = { tick(); onLyrics() }) {
                 Icon(Icons.Rounded.Lyrics, contentDescription = "Lyrics", tint = tint)
