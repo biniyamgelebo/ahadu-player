@@ -106,6 +106,10 @@ class PlayerPrefs(context: Context) {
         decodeTracks(prefs[Keys.localTracks])
     }
 
+    val iptvTracks: Flow<List<MediaTrack>> = dataStore.data.map { prefs ->
+        decodeTracks(prefs[Keys.iptvTracks])
+    }
+
     val history: Flow<List<MediaTrack>> = dataStore.data.map { prefs ->
         decodeTracks(prefs[Keys.history])
     }
@@ -189,6 +193,20 @@ class PlayerPrefs(context: Context) {
     suspend fun addLocalTrack(track: MediaTrack) = dataStore.edit { prefs ->
         val existing = decodeTracks(prefs[Keys.localTracks]).filterNot { it.id == track.id }
         prefs[Keys.localTracks] = encodeTracks((listOf(track) + existing).take(MAX_LOCAL_TRACKS))
+    }
+
+    suspend fun replaceIptvPlaylist(tracks: List<MediaTrack>) = dataStore.edit { prefs ->
+        require(tracks.isNotEmpty()) { "The playlist has no channels." }
+        val sourcePrefix = tracks.first().id.substringBeforeLast('-') + "-"
+        val existing = decodeTracks(prefs[Keys.iptvTracks]).filterNot { it.id.startsWith(sourcePrefix) }
+        require(existing.size + tracks.size <= MAX_IPTV_CHANNELS) {
+            "Remove an IPTV playlist before adding more channels."
+        }
+        prefs[Keys.iptvTracks] = encodeTracks(tracks + existing)
+    }
+
+    suspend fun removeIptvTrack(id: String) = dataStore.edit { prefs ->
+        prefs[Keys.iptvTracks] = encodeTracks(decodeTracks(prefs[Keys.iptvTracks]).filterNot { it.id == id })
     }
 
     suspend fun removeLocalTrack(id: String) = dataStore.edit { prefs ->
@@ -279,6 +297,7 @@ class PlayerPrefs(context: Context) {
         val positions = stringPreferencesKey("positions")
         val queue = stringPreferencesKey("queue")
         val localTracks = stringPreferencesKey("local_tracks")
+        val iptvTracks = stringPreferencesKey("iptv_tracks")
         val history = stringPreferencesKey("history")
         val eqEnabled = booleanPreferencesKey("eq_enabled")
         val eqLevels = stringPreferencesKey("eq_levels")
@@ -290,6 +309,7 @@ class PlayerPrefs(context: Context) {
     companion object {
         const val MIN_RESUME_MS = 5_000L
         private const val MAX_LOCAL_TRACKS = 20
+        private const val MAX_IPTV_CHANNELS = 2_000
         private const val MAX_HISTORY = 15
     }
 }

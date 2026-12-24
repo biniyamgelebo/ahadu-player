@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -177,8 +178,14 @@ fun VideoLibraryScreen(
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
+    val iptvTracks by viewModel.iptvTracks.collectAsStateWithLifecycle()
+    val iptvImporting by viewModel.iptvImporting.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var linkDialog by remember { mutableStateOf(false) }
+    var iptvDialog by remember { mutableStateOf(false) }
+    val importIptvFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importIptvPlaylistFile)
+    }
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             runCatching {
@@ -198,8 +205,9 @@ fun VideoLibraryScreen(
     var pendingDelete by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingRename by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
-    val videos = remember(device.videos, localTracks) {
-        (device.videos + localTracks.filter { it.kind != MediaKind.Audio }).distinctBy { it.id }
+    val videos = remember(device.videos, localTracks, iptvTracks) {
+        (device.videos + localTracks.filter { it.kind != MediaKind.Audio } + iptvTracks)
+            .distinctBy { it.id }
     }
     val folders = remember(videos) { videos.mapNotNull { it.folder }.distinct().sorted() }
     val visible = remember(videos, privateIds, favoriteIds, query, folder, favoritesOnly, sort) {
@@ -222,8 +230,10 @@ fun VideoLibraryScreen(
     BackHandler(enabled = selection.isNotEmpty()) { selection = emptySet() }
     val performBulkDelete = {
         confirmBulkDelete = false
-        val contentUris = selectedTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
-        selectedTracks
+        selectedTracks.filter { it in iptvTracks }.forEach { viewModel.removeIptvTrack(it.id) }
+        val deleteTracks = selectedTracks.filterNot { it in iptvTracks }
+        val contentUris = deleteTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
+        deleteTracks
             .filter { Uri.parse(it.uri).scheme != "content" }
             .forEach { track -> runCatching { context.contentResolver.delete(Uri.parse(track.uri), null, null) } }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty()) {
@@ -258,6 +268,27 @@ fun VideoLibraryScreen(
             },
         )
     }
+    if (iptvDialog) {
+        IptvPlaylistDialog(
+            importing = iptvImporting,
+            onDismiss = { if (!iptvImporting) iptvDialog = false },
+            onImportUrl = { url ->
+                viewModel.importIptvPlaylistUrl(url)
+                iptvDialog = false
+            },
+            onChooseFile = {
+                iptvDialog = false
+                importIptvFile.launch(
+                    arrayOf(
+                        "application/x-mpegURL",
+                        "application/vnd.apple.mpegurl",
+                        "audio/x-mpegurl",
+                        "text/plain",
+                    )
+                )
+            },
+        )
+    }
     TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
     TrackInfoDialog(pendingInfo) { pendingInfo = null }
 
@@ -288,6 +319,7 @@ fun VideoLibraryScreen(
                 AddMediaButton(
                     onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
                     onOpenLink = { linkDialog = true },
+                    onAddIptv = { iptvDialog = true },
                 )
             }
         }
@@ -459,7 +491,9 @@ fun VideoLibraryScreen(
                         viewModel.toggleFavorite(track)
                         selection = emptySet()
                     },
-                    onRemove = if (localTracks.any { it.id == track.id }) {
+                    onRemove = if (iptvTracks.any { it.id == track.id }) {
+                        { viewModel.removeIptvTrack(track.id) }
+                    } else if (localTracks.any { it.id == track.id }) {
                         { viewModel.removeLocalTrack(track.id) }
                     } else null,
                     onDelete = if (canDeleteFile(track)) {
@@ -507,11 +541,21 @@ private fun HeroCard(
                 onClick = if (selectionMode) onLongPress else onPlay,
             )
     ) {
-        VideoThumbnail(
-            uri = track.uri,
-            modifier = Modifier.fillMaxSize(),
-            corner = 24.dp,
-        )
+        if (track.isLive) {
+            Artwork(
+                uri = track.artworkUri,
+                title = track.title,
+                modifier = Modifier.fillMaxSize(),
+                corner = 24.dp,
+                isVideo = true,
+            )
+        } else {
+            VideoThumbnail(
+                uri = track.uri,
+                modifier = Modifier.fillMaxSize(),
+                corner = 24.dp,
+            )
+        }
         Box(
             Modifier
                 .matchParentSize()
@@ -529,6 +573,12 @@ private fun HeroCard(
                 text = if (selected) "Selected" else "Hold to select",
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                 highlighted = selected,
+            )
+        } else if (track.isLive) {
+            Badge(
+                text = "LIVE",
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                highlighted = true,
             )
         } else if (isCurrent) {
             Badge(
@@ -654,20 +704,38 @@ private fun VideoCard(
             )
         ) {
             Box {
-                VideoThumbnail(
-                    uri = track.uri,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f),
-                    corner = 20.dp,
-                )
+                if (track.isLive) {
+                    Artwork(
+                        uri = track.artworkUri,
+                        title = track.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f),
+                        corner = 20.dp,
+                        isVideo = true,
+                    )
+                } else {
+                    VideoThumbnail(
+                        uri = track.uri,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f),
+                        corner = 20.dp,
+                    )
+                }
                 track.durationMs?.let { duration ->
                     Badge(
                         text = formatTime(duration),
                         modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
                     )
                 }
-                if (isCurrent) {
+                if (track.isLive) {
+                    Badge(
+                        text = "LIVE",
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                        highlighted = true,
+                    )
+                } else if (isCurrent) {
                     Badge(
                         text = if (isPlaying) "Playing" else "Paused",
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
@@ -1340,7 +1408,11 @@ private fun MusicRow(
 // ---------------- shared ----------------
 
 @Composable
-private fun AddMediaButton(onAddFiles: () -> Unit, onOpenLink: () -> Unit) {
+private fun AddMediaButton(
+    onAddFiles: () -> Unit,
+    onOpenLink: () -> Unit,
+    onAddIptv: (() -> Unit)? = null,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -1357,8 +1429,75 @@ private fun AddMediaButton(onAddFiles: () -> Unit, onOpenLink: () -> Unit) {
                 leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
                 onClick = { open = false; onOpenLink() },
             )
+            onAddIptv?.let { addIptv ->
+                DropdownMenuItem(
+                    text = { Text("Add IPTV playlist") },
+                    leadingIcon = { Icon(Icons.Rounded.LiveTv, contentDescription = null) },
+                    onClick = { open = false; addIptv() },
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun IptvPlaylistDialog(
+    importing: Boolean,
+    onDismiss: () -> Unit,
+    onImportUrl: (String) -> Unit,
+    onChooseFile: () -> Unit,
+) {
+    var url by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Add IPTV playlist") },
+        text = {
+            Column {
+                Text(
+                    "Import live channels from an M3U or M3U8 playlist.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "HTTPS is recommended. HTTP channel streams are not encrypted.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("Playlist URL") },
+                    placeholder = { Text("https://example.com/channels.m3u") },
+                    singleLine = true,
+                    enabled = !importing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = onChooseFile, enabled = !importing) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Choose playlist file")
+                }
+                if (importing) {
+                    Text(
+                        "Importing channels…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onImportUrl(url.trim()) },
+                enabled = url.isNotBlank() && !importing,
+            ) { Text("Import playlist") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !importing) { Text("Cancel") } },
+    )
 }
 
 @Composable

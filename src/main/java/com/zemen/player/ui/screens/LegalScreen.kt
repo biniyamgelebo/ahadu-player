@@ -79,16 +79,18 @@ private val privacySections = listOf(
     "What is stored on your phone" to
         "Settings, playlist, resume positions, recently played items, imported file " +
         "references and the private-folder list are stored locally in app storage. " +
-        "The private-folder PIN is stored only as a hash. Nothing is uploaded.",
+        "The private-folder PIN is stored only as a hash. Ahadu does not upload your " +
+        "local library or app data.",
     "When the internet is used" to
-        "Only two features go online: the Theme store and Check for updates. They " +
-        "download a theme catalog or version file from the project's GitHub " +
-        "repository (or its jsDelivr mirror). No media, personal data or device " +
-        "identifiers are sent.",
+        "The Theme store and Check for updates fetch public files from the project's " +
+        "GitHub repository. IPTV playlists and live streams connect to the URLs you " +
+        "choose; credentials embedded in those URLs are sent to their provider. " +
+        "Prefer HTTPS because HTTP traffic is not encrypted. No usage analytics or " +
+        "device identifiers are sent to Ahadu.",
     "Permissions" to
-        "Ahadu asks for access to your video and audio files, internet (for the two " +
-        "features above), notifications and foreground playback. It does not use " +
-        "location, contacts, camera or microphone.",
+        "Ahadu asks for access to your video and audio files, internet (for themes, " +
+        "updates, and user-added IPTV), notifications and foreground playback. It " +
+        "does not use location, contacts, camera or microphone.",
     "Private folder" to
         "The private folder hides items inside the app only. The files remain on the " +
         "device and can be seen by other apps with storage access.",

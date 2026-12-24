@@ -127,13 +127,14 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     val context = LocalContext.current
     val installLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) {
-        viewModel.consumeUpdateApk()
-        viewModel.dismissUpdateCheck()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            viewModel.consumeUpdateApk()
+            viewModel.dismissUpdateCheck()
+        } else {
+            viewModel.notifyUpdateInstallFailure()
+        }
     }
-    val sourceLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { }
     val updateApk = update.apk
     if (!inPip && updateApk != null) {
         val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
@@ -160,11 +161,12 @@ fun ZemenPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                             updateApk,
                         )
                         installLauncher.launch(
-                            Intent(Intent.ACTION_VIEW)
+                            Intent(Intent.ACTION_INSTALL_PACKAGE)
                                 .setDataAndType(uri, "application/vnd.android.package-archive")
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
                         )
-                    }.onFailure { viewModel.consumeUpdateApk() }
+                    }.onFailure { viewModel.notifyUpdateInstallFailure() }
                 }
             },
             onLater = { viewModel.dismissUpdateCheck() },

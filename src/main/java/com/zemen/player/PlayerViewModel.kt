@@ -25,6 +25,7 @@ import com.zemen.player.data.DeviceMedia
 import com.zemen.player.data.AppRelease
 import com.zemen.player.data.CustomAccent
 import com.zemen.player.data.DeviceMediaRepository
+import com.zemen.player.data.IptvPlaylistParser
 import com.zemen.player.data.OnlineTheme
 import com.zemen.player.data.ThemeRepository
 import com.zemen.player.data.VersionCompare
@@ -45,6 +46,7 @@ import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.TrackChoice
 import com.zemen.player.ui.buildTrackChoices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -62,6 +64,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
 
 /** Result of an online update check. */
 data class UpdateState(
@@ -147,6 +154,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _updateState = MutableStateFlow(UpdateState())
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
+    private val _iptvImporting = MutableStateFlow(false)
+    val iptvImporting: StateFlow<Boolean> = _iptvImporting.asStateFlow()
+
     private val _deviceMedia = MutableStateFlow(DeviceMedia())
     val deviceMedia: StateFlow<DeviceMedia> = _deviceMedia.asStateFlow()
 
@@ -157,6 +167,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     val localTracks: StateFlow<List<MediaTrack>> = prefs.localTracks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val iptvTracks: StateFlow<List<MediaTrack>> = prefs.iptvTracks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val history: StateFlow<List<MediaTrack>> = prefs.history
@@ -724,6 +737,88 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun importIptvPlaylistUrl(rawUrl: String) {
+        val source = rawUrl.trim()
+        val parsed = runCatching { URI(source) }.getOrNull()
+        if (parsed == null ||
+            !(parsed.scheme.equals("http", ignoreCase = true) ||
+                parsed.scheme.equals("https", ignoreCase = true)) ||
+            parsed.host.isNullOrBlank()
+        ) {
+            _messages.tryEmit("Enter a valid HTTP or HTTPS playlist URL")
+            return
+        }
+        importIptvPlaylist(source) {
+            val connection = URL(source).openConnection() as HttpURLConnection
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 30_000
+            connection.instanceFollowRedirects = true
+            connection.useCaches = false
+            connection.setRequestProperty(
+                "Accept",
+                "application/vnd.apple.mpegurl, audio/x-mpegurl, text/plain, */*",
+            )
+            try {
+                if (connection.responseCode !in 200..299) {
+                    error("Playlist server returned HTTP ${connection.responseCode}.")
+                }
+                connection.inputStream.use(::readIptvPlaylist)
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
+    fun importIptvPlaylistFile(uri: Uri) {
+        importIptvPlaylist(uri.toString()) {
+            app.contentResolver.openInputStream(uri)?.use(::readIptvPlaylist)
+                ?: error("Could not open the selected playlist file.")
+        }
+    }
+
+    private fun importIptvPlaylist(source: String, readContents: suspend () -> String) {
+        if (_iptvImporting.value) return
+        viewModelScope.launch {
+            _iptvImporting.value = true
+            _messages.tryEmit("Importing IPTV playlist…")
+            try {
+                val contents = withContext(Dispatchers.IO) { readContents() }
+                val name = Uri.parse(source).lastPathSegment
+                    ?.substringBefore('?')
+                    ?.ifBlank { "IPTV playlist" }
+                    ?: "IPTV playlist"
+                val tracks = IptvPlaylistParser.parse(contents, source, name)
+                prefs.replaceIptvPlaylist(tracks)
+                _messages.tryEmit("Added ${tracks.size} IPTV channels")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _messages.tryEmit(error.message ?: "Could not import the IPTV playlist")
+            } finally {
+                _iptvImporting.value = false
+            }
+        }
+    }
+
+    private fun readIptvPlaylist(input: InputStream): String {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (output.size() + count > MAX_IPTV_PLAYLIST_BYTES) {
+                error("The IPTV playlist is larger than 8 MB.")
+            }
+            output.write(buffer, 0, count)
+        }
+        return output.toString(Charsets.UTF_8.name())
+    }
+
+    fun removeIptvTrack(id: String) = viewModelScope.launch {
+        prefs.removeIptvTrack(id)
+        _messages.tryEmit("IPTV channel removed")
+    }
+
     fun removeLocalTrack(id: String) {
         viewModelScope.launch {
             prefs.removeLocalTrack(id)
@@ -918,6 +1013,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun consumeUpdateApk() = _updateState.update { it.copy(apk = null) }
 
+    fun notifyUpdateInstallFailure() {
+        _messages.tryEmit("Android couldn't start the update installer. The downloaded APK is still ready.")
+    }
+
     /** Refuses a downloaded file that isn't actually a newer Ahadu APK. */
     private fun verifyUpdateApk(file: java.io.File) {
         val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -1029,6 +1128,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             "App updates are only available in the official release build."
         private const val TRUSTED_UPDATE_BASE =
             "https://github.com/biniyamgelebo/ahadu-player/releases/download/"
+        private const val MAX_IPTV_PLAYLIST_BYTES = 8 * 1024 * 1024
         private const val MAX_QUEUE_HISTORY = 20
         val SPEED_PRESETS = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
     }

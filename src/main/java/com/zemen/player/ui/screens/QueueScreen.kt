@@ -176,8 +176,8 @@ fun QueueScreen(
                         .background(
                             Brush.linearGradient(
                                 listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.secondary,
+                                    MaterialTheme.colorScheme.primary.darkenForText(),
+                                    MaterialTheme.colorScheme.secondary.darkenForText(),
                                 )
                             )
                         )
@@ -378,6 +378,9 @@ fun QueueScreen(
         }
     }
 }
+
+private fun Color.darkenForText(): Color =
+    Color(red * 0.58f, green * 0.58f, blue * 0.58f, alpha)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

@@ -79,7 +79,7 @@ fun MiniPlayer(
                     .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (state.hasVideo && videoUri != null) {
+                if (state.hasVideo && !state.isLive && videoUri != null) {
                     VideoThumbnail(
                         uri = videoUri,
                         modifier = Modifier.size(46.dp),

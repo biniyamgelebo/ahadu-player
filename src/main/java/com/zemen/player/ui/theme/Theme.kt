@@ -60,9 +60,9 @@ fun accentColors(accent: Accent): Pair<Color, Color> = when (accent) {
 
 private fun darkScheme(primary: Color, secondary: Color) = darkColorScheme(
     primary = primary,
-    onPrimary = Color.White,
+    onPrimary = contrastColor(primary),
     secondary = secondary,
-    onSecondary = Color.White,
+    onSecondary = contrastColor(secondary),
     tertiary = secondary,
     background = Color(0xFF090A10),
     onBackground = Color(0xFFF2F2F7),
@@ -76,9 +76,9 @@ private fun darkScheme(primary: Color, secondary: Color) = darkColorScheme(
 
 private fun lightScheme(primary: Color, secondary: Color) = lightColorScheme(
     primary = primary,
-    onPrimary = Color.White,
+    onPrimary = contrastColor(primary),
     secondary = secondary,
-    onSecondary = Color.White,
+    onSecondary = contrastColor(secondary),
     tertiary = secondary,
     background = Color(0xFFF6F5FB),
     onBackground = Color(0xFF11131A),
@@ -89,6 +89,9 @@ private fun lightScheme(primary: Color, secondary: Color) = lightColorScheme(
     outline = Color(0xFFC7C9D6),
     error = Color(0xFFB3261E),
 )
+
+private fun contrastColor(background: Color): Color =
+    if (background.luminance() > 0.18f) Color(0xFF14121A) else Color.White
 
 private fun variableWeight(weight: Int) = FontVariation.Settings(FontVariation.weight(weight))
 

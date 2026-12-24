@@ -472,7 +472,7 @@ fun SettingsScreen(
                 }
             }
             Text(
-                "No account, no ads. Internet is used only for the theme store and update checks. Made with care for the Ahadu project.",
+                "No account, no ads. Internet is used for the theme store, update checks, and IPTV streams you choose to add. Made with care for the Ahadu project.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 12.dp),

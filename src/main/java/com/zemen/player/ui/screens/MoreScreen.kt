@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -232,7 +233,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "A modern video and music player for Android. No account, no ads. Internet is used only for the theme store and update checks.",
+                    "A modern video and music player for Android. No account, no ads. Internet is used for the theme store, updates, and IPTV streams you choose.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -670,10 +671,19 @@ private fun FeatureCard(
         modifier
             .height(112.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(colors))
             .clickable(onClick = onClick)
             .padding(14.dp),
     ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Brush.linearGradient(colors))
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Color.Black.copy(alpha = 0.2f))
+        )
         Column {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
             Text(

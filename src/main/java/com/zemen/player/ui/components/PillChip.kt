@@ -1,6 +1,5 @@
 package com.zemen.player.ui.components
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -40,7 +39,7 @@ fun PillChip(
             else -> colors.surfaceVariant.copy(alpha = 0.6f)
         },
         contentColor = when {
-            selected -> Color.White
+            selected -> colors.onPrimary
             else -> colors.onSurfaceVariant
         },
         modifier = modifier.selectable(

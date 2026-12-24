@@ -13,7 +13,7 @@ android {
         applicationId = "com.zemen.player"
         minSdk = 26
         targetSdk = 37
-        versionName = "1.7.4"
+        versionName = "1.8.0"
 
         // Android requires a higher version code to install an app update.
         val buildId = (findProperty("ahaduBuildId") as String?)?.toIntOrNull() ?: 0
@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui)
 

@@ -65,7 +65,7 @@ fun ThemeStoreScreen(
     ) {
         SubScreenHeader("Theme store", onBack, subtitle = "Download a fresh look")
         Text(
-            "Themes are fetched from the project's GitHub catalog. Internet is used only for this screen and update checks.",
+            "Themes are fetched from the project's GitHub catalog. Internet is also used for update checks and IPTV playlists you choose to add.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )

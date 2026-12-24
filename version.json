@@ -1,6 +1,6 @@
 {
-  "versionName": "1.7.4",
-  "notes": "Video and music favorites are available from media menus instead of library-row hearts.",
+  "versionName": "1.8.0",
+  "notes": "Import IPTV M3U playlists, clearer dark theme text, and improved phone updates.",
   "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }
