@@ -209,6 +209,7 @@ fun VideoLibraryScreen(
     var pendingDelete by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingRename by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingPlaylistTrack by remember { mutableStateOf<MediaTrack?>(null) }
     val videos = remember(device.videos, localTracks, iptvTracks) {
         (device.videos + localTracks.filter { it.kind != MediaKind.Audio } + iptvTracks)
             .distinctBy { it.id }
@@ -295,6 +296,9 @@ fun VideoLibraryScreen(
     }
     TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
     TrackInfoDialog(pendingInfo) { pendingInfo = null }
+    pendingPlaylistTrack?.let { target ->
+        AddToPlaylistDialog(track = target, viewModel = viewModel) { pendingPlaylistTrack = null }
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -488,6 +492,7 @@ fun VideoLibraryScreen(
                     isPlaying = state.isPlaying && state.mediaId == track.id,
                     onPlay = { viewModel.playAll(visible, visible.indexOf(track)) },
                     onEnqueue = { viewModel.enqueue(track) },
+                    onAddToPlaylist = { pendingPlaylistTrack = track },
                     onPlayNext = { viewModel.playNext(track) },
                     onMakePrivate = { viewModel.addPrivate(track) },
                     isFavorite = track.id in favoriteIds,
@@ -676,6 +681,7 @@ private fun VideoCard(
     isPlaying: Boolean,
     onPlay: () -> Unit,
     onEnqueue: () -> Unit,
+    onAddToPlaylist: () -> Unit = {},
     onPlayNext: () -> Unit,
     onMakePrivate: () -> Unit,
     isFavorite: Boolean = false,
@@ -795,9 +801,14 @@ private fun VideoCard(
                             onClick = { menuOpen = false; onPlay() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Add to playlist") },
+                            text = { Text("Add to queue") },
                             leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
                             onClick = { menuOpen = false; onEnqueue() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add to playlist…") },
+                            leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
+                            onClick = { menuOpen = false; onAddToPlaylist() },
                         )
                         DropdownMenuItem(
                             text = { Text("Play next") },
@@ -954,6 +965,7 @@ fun MusicLibraryScreen(
     var pendingDelete by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingRename by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingPlaylistTrack by remember { mutableStateOf<MediaTrack?>(null) }
     val songs = remember(device.audio, localTracks) {
         (device.audio + localTracks.filter { it.kind != MediaKind.Video }).distinctBy { it.id }
     }
@@ -1022,6 +1034,9 @@ fun MusicLibraryScreen(
     }
     TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
     TrackInfoDialog(pendingInfo) { pendingInfo = null }
+    pendingPlaylistTrack?.let { target ->
+        AddToPlaylistDialog(track = target, viewModel = viewModel) { pendingPlaylistTrack = null }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -1220,6 +1235,7 @@ fun MusicLibraryScreen(
                     isPlaying = state.isPlaying && state.mediaId == track.id,
                     onPlay = { viewModel.playAll(visible, visible.indexOf(track)) },
                     onEnqueue = { viewModel.enqueue(track) },
+                    onAddToPlaylist = { pendingPlaylistTrack = track },
                     onPlayNext = { viewModel.playNext(track) },
                     onMakePrivate = { viewModel.addPrivate(track) },
                     isFavorite = track.id in favoriteIds,
@@ -1253,6 +1269,7 @@ private fun MusicRow(
     isPlaying: Boolean,
     onPlay: () -> Unit,
     onEnqueue: () -> Unit,
+    onAddToPlaylist: () -> Unit = {},
     onPlayNext: () -> Unit,
     onMakePrivate: () -> Unit,
     isFavorite: Boolean = false,
@@ -1349,9 +1366,14 @@ private fun MusicRow(
                         onClick = { menuOpen = false; onPlay() },
                     )
                     DropdownMenuItem(
-                        text = { Text("Add to playlist") },
+                        text = { Text("Add to queue") },
                         leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
                         onClick = { menuOpen = false; onEnqueue() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Add to playlist…") },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
+                        onClick = { menuOpen = false; onAddToPlaylist() },
                     )
                     DropdownMenuItem(
                         text = { Text("Play next") },

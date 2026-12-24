@@ -31,6 +31,7 @@ data class PlayerUiState(
     val sleepTimerMinutes: Int? = null,
     val repeatA: Long? = null,
     val repeatB: Long? = null,
+    val subtitleOffsetMs: Long = 0L,
     val playbackState: Int = Player.STATE_IDLE,
 ) {
     val hasMedia: Boolean get() = mediaId != null

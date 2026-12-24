@@ -114,8 +114,12 @@ import com.zemen.player.data.MediaTrack
 import com.zemen.player.ui.PlayerUiState
 import com.zemen.player.ui.QueueUiState
 import com.zemen.player.ui.components.Artwork
+import com.zemen.player.ui.components.CastButton
 import com.zemen.player.ui.components.ModernDropdownMenu
+import com.zemen.player.ui.components.PillChip
 import com.zemen.player.ui.components.VideoThumbnail
+import androidx.compose.material.icons.rounded.Lyrics
+import java.util.Locale
 import com.zemen.player.util.formatRemaining
 import com.zemen.player.util.formatSpeed
 import com.zemen.player.util.formatTime
@@ -146,6 +150,7 @@ fun VideoControls(
     onShare: () -> Unit,
     onRotate: () -> Unit,
     onAddSubtitle: () -> Unit,
+    castAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val activeTint = MaterialTheme.colorScheme.secondary
@@ -247,6 +252,19 @@ fun VideoControls(
                         color = ControlTint,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
+            if (castAvailable) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(glass)
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CastButton(available = true, tint = ControlTint)
                 }
                 Spacer(Modifier.width(4.dp))
             }
@@ -402,6 +420,9 @@ fun VideoControls(
             SubtitleDialog(
                 choices = state.trackChoices.text,
                 captionsEnabled = state.trackChoices.captionsEnabled,
+                offsetMs = state.subtitleOffsetMs,
+                onAdjustOffset = viewModel::adjustSubtitleOffset,
+                onResetOffset = viewModel::resetSubtitleOffset,
                 onSelect = viewModel::selectTextChoice,
                 onAddFile = {
                     subtitleOpen = false
@@ -762,6 +783,8 @@ fun AudioTopBar(
     onQueue: () -> Unit,
     muted: Boolean = false,
     onMute: () -> Unit = {},
+    onLyrics: (() -> Unit)? = null,
+    castAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tint = MaterialTheme.colorScheme.onBackground
@@ -780,6 +803,14 @@ fun AudioTopBar(
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = tint)
         }
         Spacer(Modifier.weight(1f))
+        if (castAvailable) {
+            CastButton(available = true, tint = tint)
+        }
+        if (onLyrics != null) {
+            IconButton(onClick = { tick(); onLyrics() }) {
+                Icon(Icons.Rounded.Lyrics, contentDescription = "Lyrics", tint = tint)
+            }
+        }
         IconButton(onClick = { tick(); onMute() }) {
             Icon(
                 if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
@@ -796,11 +827,14 @@ fun AudioTopBar(
     }
 }
 
-/** Subtitle tracks plus an "add file" entry, each row with a recognizable icon. */
+/** Subtitle tracks plus timing offset controls and an "add file" entry. */
 @Composable
 private fun SubtitleDialog(
     choices: List<TrackChoice>,
     captionsEnabled: Boolean,
+    offsetMs: Long,
+    onAdjustOffset: (Long) -> Unit,
+    onResetOffset: () -> Unit,
     onSelect: (TrackChoice?) -> Unit,
     onAddFile: () -> Unit,
     onDismiss: () -> Unit,
@@ -831,6 +865,38 @@ private fun SubtitleDialog(
                         selected = captionsEnabled && choice.isSelected,
                         onClick = { onSelect(choice) },
                     )
+                }
+                if (choices.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Timing offset",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            String.format(Locale.US, "%+.1f s", offsetMs / 1000f),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (offsetMs != 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PillChip(selected = false, onClick = { onAdjustOffset(-1_000L) }, label = { Text("-1s") })
+                        PillChip(selected = false, onClick = { onAdjustOffset(-500L) }, label = { Text("-0.5s") })
+                        PillChip(selected = offsetMs == 0L, onClick = onResetOffset, label = { Text("0s") })
+                        PillChip(selected = false, onClick = { onAdjustOffset(500L) }, label = { Text("+0.5s") })
+                        PillChip(selected = false, onClick = { onAdjustOffset(1_000L) }, label = { Text("+1s") })
+                    }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SubtitleRow(

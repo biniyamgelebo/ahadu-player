@@ -9,4 +9,7 @@ object PlaybackTimers {
 
     val sleep = MutableStateFlow<Sleep?>(null)
     val loop = MutableStateFlow(Loop())
+
+    /** Offset applied to subtitle cues in milliseconds (positive delays, negative advances). */
+    val subtitleOffsetMs = MutableStateFlow(0L)
 }

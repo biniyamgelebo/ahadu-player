@@ -31,7 +31,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Shield
@@ -97,6 +99,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zemen.player.BuildConfig
 import com.zemen.player.PlayerViewModel
 import com.zemen.player.data.Accent
+import com.zemen.player.data.BackupPayload
 import com.zemen.player.data.CaptionBackground
 import com.zemen.player.data.CaptionTextColor
 import com.zemen.player.data.ThemeMode
@@ -120,13 +123,27 @@ fun SettingsScreen(
     onOpenTerms: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val counters by PlaybackAnalytics.counters.collectAsStateWithLifecycle()
     val events by PlaybackAnalytics.events.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var confirm by remember { mutableStateOf<SettingsConfirm?>(null) }
+    var pendingBackup by remember { mutableStateOf<BackupPayload?>(null) }
     var showEvents by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) viewModel.exportBackup(uri)
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.readBackup(uri) { payload -> pendingBackup = payload }
+    }
 
     Column(
         modifier = modifier
@@ -368,6 +385,28 @@ fun SettingsScreen(
             )
         }
 
+        // ---------- Library & backup ----------
+        SettingsCard("Library & backup", Icons.Rounded.Backup) {
+            SettingRow(
+                icon = Icons.Rounded.Backup,
+                title = "Back up playlists & favorites",
+                subtitle = "Save ${playlists.size} playlists and ${favoriteIds.size} favorites to a file",
+                onClick = {
+                    val date = java.time.LocalDate.now().toString()
+                    exportBackupLauncher.launch("ahadu-backup-$date.json")
+                },
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Restore,
+                title = "Restore from backup",
+                subtitle = "Merge or replace using a saved backup file",
+                onClick = {
+                    importBackupLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+                },
+            )
+        }
+
         // ---------- About ----------
         SettingsCard("About", Icons.Rounded.Info) {
             SettingRow(
@@ -529,6 +568,35 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirm = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    pendingBackup?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingBackup = null },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Restore backup?") },
+            text = {
+                Text(
+                    "Found ${backup.playlists.size} playlists (${backup.playlistTrackCount} items) and ${backup.favoriteIds.size} favorites. " +
+                        "Merge keeps what you already have; Replace overwrites them."
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        viewModel.applyBackup(backup, replace = true)
+                        pendingBackup = null
+                    }) { Text("Replace") }
+                    TextButton(onClick = {
+                        viewModel.applyBackup(backup, replace = false)
+                        pendingBackup = null
+                    }) { Text("Merge") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBackup = null }) { Text("Cancel") }
             },
         )
     }

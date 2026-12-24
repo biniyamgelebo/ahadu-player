@@ -185,17 +185,110 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) - id).joinToString("\n")
     }
 
-    // ---- Saved playlists and subtitles ----
+    // ---- Saved playlists, lyrics, and subtitles ----
 
     val playlists: Flow<Map<String, List<MediaTrack>>> = dataStore.data.map { decodePlaylists(it[Keys.playlists]) }
 
+    val lyricUris: Flow<Map<String, String>> = dataStore.data.map { decodeStringMap(it[Keys.lyricUris]) }
+
     suspend fun savePlaylist(name: String, tracks: List<MediaTrack>) = dataStore.edit {
-        it[Keys.playlists] = encodePlaylists(decodePlaylists(it[Keys.playlists]) + (name to tracks))
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return@edit
+        val updated = LinkedHashMap(decodePlaylists(it[Keys.playlists]))
+        updated[trimmed] = tracks
+        it[Keys.playlists] = encodePlaylists(updated)
+    }
+
+    suspend fun renamePlaylist(oldName: String, newName: String): Boolean {
+        val target = newName.trim()
+        if (target.isEmpty() || target == oldName) return false
+        var renamed = false
+        dataStore.edit {
+            val current = decodePlaylists(it[Keys.playlists])
+            val tracks = current[oldName] ?: return@edit
+            if (target in current) return@edit
+            val updated = linkedMapOf<String, List<MediaTrack>>()
+            current.forEach { (key, value) ->
+                if (key == oldName) updated[target] = tracks else updated[key] = value
+            }
+            it[Keys.playlists] = encodePlaylists(updated)
+            renamed = true
+        }
+        return renamed
+    }
+
+    /** Appends tracks (skipping duplicates already in the playlist) and returns how many were added. */
+    suspend fun addTracksToPlaylist(name: String, tracks: List<MediaTrack>): Int {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || tracks.isEmpty()) return 0
+        var addedCount = 0
+        dataStore.edit {
+            val updated = LinkedHashMap(decodePlaylists(it[Keys.playlists]))
+            val existing = updated[trimmed].orEmpty()
+            val existingIds = existing.map { t -> t.id }.toSet()
+            val additions = tracks.distinctBy { t -> t.id }.filterNot { t -> t.id in existingIds }
+            addedCount = additions.size
+            updated[trimmed] = existing + additions
+            it[Keys.playlists] = encodePlaylists(updated)
+        }
+        return addedCount
+    }
+
+    suspend fun removeTrackFromPlaylist(name: String, index: Int) = dataStore.edit {
+        val updated = LinkedHashMap(decodePlaylists(it[Keys.playlists]))
+        val existing = updated[name]?.toMutableList() ?: return@edit
+        if (index !in existing.indices) return@edit
+        existing.removeAt(index)
+        updated[name] = existing
+        it[Keys.playlists] = encodePlaylists(updated)
+    }
+
+    suspend fun moveTrackInPlaylist(name: String, from: Int, to: Int) = dataStore.edit {
+        val updated = LinkedHashMap(decodePlaylists(it[Keys.playlists]))
+        val existing = updated[name]?.toMutableList() ?: return@edit
+        if (from !in existing.indices || to !in existing.indices || from == to) return@edit
+        val item = existing.removeAt(from)
+        existing.add(to, item)
+        updated[name] = existing
+        it[Keys.playlists] = encodePlaylists(updated)
     }
 
     suspend fun deletePlaylist(name: String) = dataStore.edit {
         it[Keys.playlists] = encodePlaylists(decodePlaylists(it[Keys.playlists]) - name)
     }
+
+    suspend fun restoreBackup(payload: BackupPayload, replace: Boolean) = dataStore.edit { prefs ->
+        val newPlaylists = if (replace) {
+            payload.playlists
+        } else {
+            val merged = LinkedHashMap(decodePlaylists(prefs[Keys.playlists]))
+            payload.playlists.forEach { (name, tracks) ->
+                val existing = merged[name].orEmpty()
+                val seen = existing.map { t -> t.id }.toSet()
+                merged[name] = existing + tracks.filterNot { t -> t.id in seen }
+            }
+            merged
+        }
+        prefs[Keys.playlists] = encodePlaylists(newPlaylists)
+
+        val newFavorites = if (replace) {
+            payload.favoriteIds
+        } else {
+            decodeIdSet(prefs[Keys.favoriteIds]) + payload.favoriteIds
+        }
+        if (newFavorites.isEmpty()) prefs.remove(Keys.favoriteIds)
+        else prefs[Keys.favoriteIds] = newFavorites.joinToString("\n")
+    }
+
+    suspend fun setLyricUri(trackId: String, uri: String?) = dataStore.edit { prefs ->
+        val updated = LinkedHashMap(decodeStringMap(prefs[Keys.lyricUris]))
+        if (uri.isNullOrBlank()) updated.remove(trackId) else updated[trackId] = uri
+        if (updated.isEmpty()) prefs.remove(Keys.lyricUris)
+        else prefs[Keys.lyricUris] = encodeStringMap(updated)
+    }
+
+    suspend fun getLyricUri(trackId: String): String? =
+        decodeStringMap(dataStore.data.first()[Keys.lyricUris])[trackId]
 
     suspend fun rememberSubtitles(track: MediaTrack) = dataStore.edit {
         val others = decodeTracks(it[Keys.subtitled]).filterNot { old -> old.id == track.id }
@@ -205,6 +298,18 @@ class PlayerPrefs(context: Context) {
     suspend fun withSavedSubtitles(tracks: List<MediaTrack>): List<MediaTrack> {
         val saved = decodeTracks(dataStore.data.first()[Keys.subtitled]).associateBy { it.id }
         return tracks.map { track -> saved[track.id]?.let { track.copy(subtitles = it.subtitles) } ?: track }
+    }
+
+    private fun encodeStringMap(map: Map<String, String>): String = buildJsonObject {
+        map.forEach { (k, v) -> put(k, v) }
+    }.toString()
+
+    private fun decodeStringMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(raw).jsonObject
+                .mapValues { (_, value) -> value.jsonPrimitive.content }
+        }.getOrDefault(emptyMap())
     }
 
     private fun encodePlaylists(playlists: Map<String, List<MediaTrack>>): String = buildJsonObject {
@@ -375,6 +480,7 @@ class PlayerPrefs(context: Context) {
         val favoriteIds = stringPreferencesKey("favorite_ids")
         val pinHash = stringPreferencesKey("pin_hash")
         val playlists = stringPreferencesKey("playlists")
+        val lyricUris = stringPreferencesKey("lyric_uris")
         val subtitled = stringPreferencesKey("subtitled_tracks")
         val pinFailures = intPreferencesKey("pin_failures")
         val pinLockedUntil = longPreferencesKey("pin_locked_until")

@@ -13,7 +13,7 @@ import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.zemen.player.data.LocalNetwork
 import kotlinx.coroutines.launch
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,7 +28,7 @@ import com.zemen.player.ui.ZemenPlayerRoot
 import com.zemen.player.ui.theme.ZemenPlayerTheme
 import com.zemen.player.ui.theme.parseHexColor
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
     private var inPip by mutableStateOf(false)

@@ -104,8 +104,11 @@ fun PlayerScreen(
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var speedOpen by remember { mutableStateOf(false) }
+    var lyricsOpen by remember { mutableStateOf(false) }
     var lockHint by remember { mutableStateOf(false) }
     val muted by viewModel.muted.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
+    val castState by viewModel.castState.collectAsStateWithLifecycle()
     val deviceMedia by viewModel.deviceMedia.collectAsStateWithLifecycle()
     var queueOpen by remember { mutableStateOf(false) }
     var videoScale by rememberSaveable { mutableStateOf(VideoScale.Fit) }
@@ -130,6 +133,14 @@ fun PlayerScreen(
                 )
             }
             viewModel.addSubtitleFile(uri)
+        }
+    }
+
+    val lyricsPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.attachLyricsFile(uri)
         }
     }
 
@@ -234,6 +245,7 @@ fun PlayerScreen(
                 onToggleFavorite = { currentTrack?.let(viewModel::toggleFavorite) },
                 onSpeed = { speedOpen = true },
                 onQueue = { queueOpen = true },
+                onLyrics = { lyricsOpen = true },
             )
         }
 
@@ -337,6 +349,7 @@ fun PlayerScreen(
                                 arrayOf("text/*", "application/x-subrip", "application/ttml+xml")
                             )
                         },
+                        castAvailable = castState.available,
                         onShare = {
                             queue.current?.let { track ->
                                 val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -365,6 +378,8 @@ fun PlayerScreen(
                     onQueue = { queueOpen = true },
                     muted = muted,
                     onMute = viewModel::toggleMute,
+                    onLyrics = { lyricsOpen = true },
+                    castAvailable = castState.available,
                 )
             }
         }
@@ -403,6 +418,19 @@ fun PlayerScreen(
                 speed = state.speed,
                 onSpeed = viewModel::setSpeed,
                 onDismiss = { speedOpen = false },
+            )
+        }
+        if (lyricsOpen) {
+            LyricsSheet(
+                title = state.title ?: "Now playing",
+                lyricsState = lyricsState,
+                positionMs = state.positionMs,
+                onSeek = viewModel::seekTo,
+                onPickFile = {
+                    lyricsPicker.launch(arrayOf("text/*", "application/octet-stream"))
+                },
+                onRemove = viewModel::clearLyricsForCurrentTrack,
+                onDismiss = { lyricsOpen = false },
             )
         }
     }

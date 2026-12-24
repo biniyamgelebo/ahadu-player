@@ -30,14 +30,19 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.zemen.player.data.Accent
+import com.zemen.player.data.BackupCodec
+import com.zemen.player.data.BackupPayload
 import com.zemen.player.data.CaptionBackground
 import com.zemen.player.data.CaptionTextColor
 import com.zemen.player.data.DeviceMedia
-import com.zemen.player.data.AppRelease
 import com.zemen.player.data.CustomAccent
 import com.zemen.player.data.DeviceMediaRepository
 import com.zemen.player.data.IptvPlaylistParser
+import com.zemen.player.data.LocalLyricsFinder
+import com.zemen.player.data.Lyrics
 import com.zemen.player.data.OnlineTheme
+import com.zemen.player.cast.CastManager
+import com.zemen.player.cast.CastUiState
 import com.zemen.player.data.ThemeRepository
 import com.zemen.player.data.SubtitleSpec
 import com.zemen.player.data.without
@@ -86,6 +91,13 @@ data class ThemeStoreState(
     val loading: Boolean = false,
     val themes: List<OnlineTheme> = emptyList(),
     val error: String? = null,
+)
+
+data class LyricsUiState(
+    val trackId: String? = null,
+    val lyrics: Lyrics? = null,
+    val loading: Boolean = false,
+    val isCustomFile: Boolean = false,
 )
 
 /**
@@ -168,6 +180,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _themeStore = MutableStateFlow(ThemeStoreState())
     val themeStore: StateFlow<ThemeStoreState> = _themeStore.asStateFlow()
 
+    private val _lyricsState = MutableStateFlow(LyricsUiState())
+    val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
+
+    private val castManager: CastManager = CastManager(
+        context = application,
+        onSessionConnected = { handleCastSessionConnected() },
+        onSessionEnded = {
+            _messages.tryEmit("Disconnected from Chromecast")
+        },
+        onMessage = { _messages.tryEmit(it) },
+    )
+
+    private fun handleCastSessionConnected() {
+        val current = _queue.value.current ?: return
+        val position = _uiState.value.positionMs
+        val wasPlaying = _uiState.value.isPlaying
+        connectedController?.pause()
+        castManager.castTrack(current, position, wasPlaying)
+    }
+
+    val castState: StateFlow<CastUiState> = castManager.state
+
+    fun castCurrentTrack() {
+        val current = _queue.value.current ?: return
+        connectedController?.pause()
+        castManager.castTrack(current, _uiState.value.positionMs, true)
+    }
+
+    fun endCastSession() = castManager.endSession()
+
     private val _iptvImporting = MutableStateFlow(false)
     val iptvImporting: StateFlow<Boolean> = _iptvImporting.asStateFlow()
 
@@ -239,6 +281,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     init {
+        castManager.initialize()
         controllerFuture.addListener({
             val mediaController = runCatching { controllerFuture.get() }.getOrNull()
             if (mediaController == null) {
@@ -273,6 +316,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             PlaybackTimers.loop.collect { loop ->
                 _uiState.update { it.copy(repeatA = loop.startMs, repeatB = loop.endMs) }
+            }
+        }
+        viewModelScope.launch {
+            PlaybackTimers.subtitleOffsetMs.collect { offset ->
+                _uiState.update { it.copy(subtitleOffsetMs = offset) }
+            }
+        }
+        viewModelScope.launch {
+            _queue.map { it.current }.collect { track ->
+                loadLyricsFor(track)
             }
         }
     }
@@ -652,6 +705,102 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit("Exported ${ids.size} ${if (ids.size == 1) "item" else "items"} to the library")
     }
 
+    // ---- subtitle timing adjustment ----
+
+    fun adjustSubtitleOffset(deltaMs: Long) = setSubtitleOffset(PlaybackTimers.subtitleOffsetMs.value + deltaMs)
+
+    fun setSubtitleOffset(offsetMs: Long) {
+        val clamped = offsetMs.coerceIn(-MAX_SUBTITLE_OFFSET_MS, MAX_SUBTITLE_OFFSET_MS)
+        PlaybackTimers.subtitleOffsetMs.value = clamped
+        reparseSubtitlesAtCurrentPosition()
+        val label = if (clamped == 0L) "Subtitles synced (0.0 s)"
+        else String.format(java.util.Locale.US, "Subtitle timing: %+.1f s", clamped / 1000f)
+        _messages.tryEmit(label)
+    }
+
+    fun resetSubtitleOffset() = setSubtitleOffset(0L)
+
+    private fun reparseSubtitlesAtCurrentPosition() = withController { player ->
+        val index = player.currentMediaItemIndex
+        if (index !in 0 until player.mediaItemCount) return@withController
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = player.playWhenReady
+        // Replacing the item forces Media3 to re-read and re-parse subtitle samples with the new offset.
+        val item = player.getMediaItemAt(index)
+        player.replaceMediaItem(index, item)
+        player.seekTo(index, position)
+        player.prepare()
+        if (wasPlaying) player.play() else player.pause()
+    }
+
+    // ---- local .lrc lyrics ----
+
+    private var lyricsJob: Job? = null
+
+    private fun loadLyricsFor(track: MediaTrack?) {
+        lyricsJob?.cancel()
+        if (track == null) {
+            _lyricsState.value = LyricsUiState()
+            return
+        }
+        lyricsJob = viewModelScope.launch {
+            _lyricsState.value = LyricsUiState(trackId = track.id, loading = true)
+            val savedUri = prefs.getLyricUri(track.id)
+            val result = withContext(Dispatchers.IO) {
+                if (!savedUri.isNullOrBlank()) {
+                    val uri = Uri.parse(savedUri)
+                    val label = queryDisplayName(uri) ?: "Saved lyrics"
+                    val loaded = LocalLyricsFinder.readUri(app, uri, label)
+                    if (loaded != null) return@withContext loaded to true
+                }
+                LocalLyricsFinder.findCompanion(app, track) to false
+            }
+            _lyricsState.value = LyricsUiState(
+                trackId = track.id,
+                lyrics = result.first,
+                loading = false,
+                isCustomFile = result.second,
+            )
+        }
+    }
+
+    fun attachLyricsFile(uri: Uri) {
+        val track = _queue.value.current ?: return
+        viewModelScope.launch {
+            runCatching {
+                app.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            val label = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Lyrics"
+            val parsed = withContext(Dispatchers.IO) {
+                LocalLyricsFinder.readUri(app, uri, label)
+            }
+            if (parsed == null) {
+                _messages.tryEmit("Couldn't read lyrics from this file")
+                return@launch
+            }
+            prefs.setLyricUri(track.id, uri.toString())
+            _lyricsState.value = LyricsUiState(
+                trackId = track.id,
+                lyrics = parsed,
+                loading = false,
+                isCustomFile = true,
+            )
+            _messages.tryEmit("Lyrics loaded: $label")
+        }
+    }
+
+    fun clearLyricsForCurrentTrack() {
+        val track = _queue.value.current ?: return
+        viewModelScope.launch {
+            prefs.setLyricUri(track.id, null)
+            loadLyricsFor(track)
+            _messages.tryEmit("Lyrics removed")
+        }
+    }
+
     // ---- saved playlists ----
 
     val playlists: StateFlow<Map<String, List<MediaTrack>>> = prefs.playlists
@@ -664,12 +813,127 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit("Playlist saved")
     }
 
-    fun playPlaylist(name: String) = viewModelScope.launch {
-        val hidden = prefs.privateIds.first()
-        playAll(playlists.value[name].orEmpty().filterNot { it.id in hidden })
+    fun createPlaylist(name: String, initialTracks: List<MediaTrack> = emptyList()) = viewModelScope.launch {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return@launch
+        if (trimmed in playlists.value) {
+            _messages.tryEmit("A playlist named \"$trimmed\" already exists")
+            return@launch
+        }
+        prefs.savePlaylist(trimmed, initialTracks)
+        _messages.tryEmit("Playlist created: $trimmed")
     }
 
-    fun deletePlaylist(name: String) = viewModelScope.launch { prefs.deletePlaylist(name) }
+    fun renamePlaylist(oldName: String, newName: String) = viewModelScope.launch {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty() || trimmed == oldName) return@launch
+        if (prefs.renamePlaylist(oldName, trimmed)) {
+            _messages.tryEmit("Renamed to \"$trimmed\"")
+        } else {
+            _messages.tryEmit("Couldn't rename — name may already exist")
+        }
+    }
+
+    fun addTrackToPlaylist(name: String, track: MediaTrack) = viewModelScope.launch {
+        val added = prefs.addTracksToPlaylist(name, listOf(track))
+        _messages.tryEmit(
+            if (added > 0) "Added to \"$name\"" else "Already in \"$name\""
+        )
+    }
+
+    fun addTracksToPlaylist(name: String, tracks: List<MediaTrack>) = viewModelScope.launch {
+        if (tracks.isEmpty()) return@launch
+        val added = prefs.addTracksToPlaylist(name, tracks)
+        _messages.tryEmit(
+            when (added) {
+                0 -> "All selected items are already in \"$name\""
+                1 -> "Added 1 item to \"$name\""
+                else -> "Added $added items to \"$name\""
+            }
+        )
+    }
+
+    fun removeTrackFromPlaylist(name: String, index: Int) = viewModelScope.launch {
+        prefs.removeTrackFromPlaylist(name, index)
+    }
+
+    fun moveTrackInPlaylist(name: String, from: Int, to: Int) = viewModelScope.launch {
+        prefs.moveTrackInPlaylist(name, from, to)
+    }
+
+    fun playPlaylist(name: String, startIndex: Int = 0) = viewModelScope.launch {
+        val hidden = prefs.privateIds.first()
+        val tracks = playlists.value[name].orEmpty().filterNot { it.id in hidden }
+        if (tracks.isEmpty()) {
+            _messages.tryEmit("This playlist is empty")
+            return@launch
+        }
+        playAll(tracks, startIndex)
+    }
+
+    fun deletePlaylist(name: String) = viewModelScope.launch {
+        prefs.deletePlaylist(name)
+        _messages.tryEmit("Playlist deleted")
+    }
+
+    // ---- backup & restore ----
+
+    fun exportBackup(uri: Uri) = viewModelScope.launch {
+        val result = runCatching {
+            val payload = BackupPayload(
+                playlists = prefs.playlists.first(),
+                favoriteIds = prefs.favoriteIds.first(),
+            )
+            val json = BackupCodec.encode(payload)
+            withContext(Dispatchers.IO) {
+                app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("Could not write to the selected file.")
+            }
+            payload
+        }
+        result.onSuccess { payload ->
+            _messages.tryEmit(
+                "Backed up ${payload.playlists.size} playlists and ${payload.favoriteIds.size} favorites"
+            )
+        }.onFailure { error ->
+            _messages.tryEmit(error.message ?: "Backup failed")
+        }
+    }
+
+    fun readBackup(uri: Uri, onLoaded: (BackupPayload) -> Unit) = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = app.contentResolver.openInputStream(uri)?.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (out.size() + n > BackupPayload.MAX_BACKUP_BYTES) {
+                            error("Backup file is larger than 8 MB.")
+                        }
+                        out.write(buf, 0, n)
+                    }
+                    out.toString(Charsets.UTF_8.name())
+                } ?: error("Could not open the selected file.")
+                BackupCodec.decode(raw).getOrThrow()
+            }
+        }
+        result.onSuccess(onLoaded)
+            .onFailure { _messages.tryEmit(it.message ?: "Could not read backup file") }
+    }
+
+    fun applyBackup(payload: BackupPayload, replace: Boolean) = viewModelScope.launch {
+        prefs.restoreBackup(payload, replace)
+        _messages.tryEmit(
+            if (replace) {
+                "Restored ${payload.playlists.size} playlists and ${payload.favoriteIds.size} favorites"
+            } else {
+                "Merged ${payload.playlists.size} playlists and ${payload.favoriteIds.size} favorites"
+            }
+        )
+    }
 
     // ---- queue ----
 
@@ -1105,6 +1369,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        castManager.release()
         app.contentResolver.unregisterContentObserver(libraryObserver)
         connectedController?.removeListener(playerListener)
         connectedController = null
@@ -1116,6 +1381,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     companion object {
         private const val MAX_IPTV_PLAYLIST_BYTES = 8 * 1024 * 1024
         private const val MAX_QUEUE_HISTORY = 20
+        const val MAX_SUBTITLE_OFFSET_MS = 30_000L
         val SPEED_PRESETS = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
     }
 }

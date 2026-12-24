@@ -329,6 +329,52 @@ fun PlayerSettingsSheet(
                                 }
                             }
                         }
+                        if (hasTextChoices) {
+                            SheetDivider()
+                            SheetItem(
+                                icon = Icons.Rounded.Subtitles,
+                                title = "Subtitle timing",
+                                subtitle = "Shift captions earlier or later to match speech",
+                            ) {
+                                SheetValuePill(
+                                    value = String.format(java.util.Locale.US, "%+.1f s", state.subtitleOffsetMs / 1000f),
+                                    highlighted = state.subtitleOffsetMs != 0L,
+                                )
+                            }
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PillChip(
+                                    selected = false,
+                                    onClick = { viewModel.adjustSubtitleOffset(-1_000L) },
+                                    label = { Text("-1.0s") },
+                                )
+                                PillChip(
+                                    selected = false,
+                                    onClick = { viewModel.adjustSubtitleOffset(-500L) },
+                                    label = { Text("-0.5s") },
+                                )
+                                PillChip(
+                                    selected = state.subtitleOffsetMs == 0L,
+                                    onClick = { viewModel.resetSubtitleOffset() },
+                                    label = { Text("Reset") },
+                                )
+                                PillChip(
+                                    selected = false,
+                                    onClick = { viewModel.adjustSubtitleOffset(500L) },
+                                    label = { Text("+0.5s") },
+                                )
+                                PillChip(
+                                    selected = false,
+                                    onClick = { viewModel.adjustSubtitleOffset(1_000L) },
+                                    label = { Text("+1.0s") },
+                                )
+                            }
+                        }
                         OutlinedButton(
                             onClick = onAddSubtitle,
                             shape = RoundedCornerShape(50),

@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -92,6 +93,7 @@ fun AudioStage(
     onToggleFavorite: () -> Unit = {},
     onSpeed: () -> Unit,
     onQueue: () -> Unit,
+    onLyrics: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -340,7 +342,14 @@ fun AudioStage(
                 onClick = onSpeed,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
+            PillButton(
+                label = "Lyrics",
+                icon = Icons.Rounded.Lyrics,
+                onClick = onLyrics,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
             PillButton(
                 label = "Playlist",
                 icon = Icons.AutoMirrored.Rounded.QueueMusic,
