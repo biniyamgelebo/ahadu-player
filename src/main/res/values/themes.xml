@@ -1,11 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ZemenPlayer" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.AhaduPlayer" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#F6F5FB</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
+    </style>
+
+    <style name="Theme.AhaduPlayer.CastDark" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#FFFFB74D</item>
+        <item name="android:colorBackground">#FF121218</item>
+        <item name="android:windowBackground">#FF121218</item>
+    </style>
+
+    <style name="Theme.AhaduPlayer.CastLight" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#FF6366F1</item>
+        <item name="android:colorBackground">#FFF6F5FB</item>
+        <item name="android:windowBackground">#FFF6F5FB</item>
     </style>
 </resources>

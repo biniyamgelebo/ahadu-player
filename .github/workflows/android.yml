@@ -1,8 +1,6 @@
 name: Build APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -31,56 +29,27 @@ jobs:
           "$SDKMANAGER" "platform-tools" "build-tools;36.0.0"
           "$SDKMANAGER" "platforms;android-37.0" || "$SDKMANAGER" "platforms;android-37"
 
-      - name: Restore signing key
+      - name: Restore upload key
         env:
-          DEBUG_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
         run: |
-          mkdir -p "$HOME/.android"
-          printf '%s' "$DEBUG_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          test -n "$UPLOAD_KEYSTORE_BASE64" || { echo "Missing secret UPLOAD_KEYSTORE_BASE64" >&2; exit 1; }
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
 
-      - name: Build release APK
-        run: ./gradlew testDebugUnitTest lintRelease assembleRelease --no-daemon -PahaduBuildId=${{ github.run_number }}
+      - name: Build release APK and app bundle
+        env:
+          UPLOAD_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew testDebugUnitTest lintRelease assembleRelease bundleRelease --no-daemon -PahaduBuildId=${{ github.run_number }}
 
-      - name: Write version info for the in-app updater
-        run: |
-          APK=$(ls build/outputs/apk/release/*.apk | head -1)
-          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1)
-          BADGING=$("$AAPT" dump badging "$APK")
-          PACKAGE=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-          VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p")
-          VERSION=$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")
-          MIN_SDK=$(printf '%s\n' "$BADGING" | sed -n "s/^sdkVersion:'\([^']*\)'.*/\1/p")
-          if [ "$PACKAGE" != "com.zemen.player" ]; then
-            echo "Unexpected package id in release APK: $PACKAGE" >&2
-            exit 1
-          fi
-          if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -lt 11 ] || [ "$VERSION_CODE" -lt "${{ github.run_number }}" ]; then
-            echo "Release APK version code must be at least 11 and match the increasing build number; got $VERSION_CODE for build ${{ github.run_number }}" >&2
-            exit 1
-          fi
-          if [ -z "$MIN_SDK" ] || [ "$MIN_SDK" -gt 26 ]; then
-            echo "Release APK minimum SDK must remain compatible with API 26; got $MIN_SDK" >&2
-            exit 1
-          fi
-          NOTES_JSON=$(python3 -c 'import json; d=json.load(open("version.json")); print(json.dumps(d.get("notes", "A fresh Ahadu build with the latest improvements.")))')
-          cat > version.json <<EOF
-          {
-            "versionName": "$VERSION",
-            "buildId": ${{ github.run_number }},
-            "notes": $NOTES_JSON,
-            "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/$(basename "$APK")",
-            "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
-          }
-          EOF
-          cat version.json
-
-      - name: Publish APK to the "latest" release
+      - name: Publish to the "latest" release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Latest build
-          prerelease: false
           make_latest: true
           files: |
             build/outputs/apk/release/*.apk
-            version.json
+            build/outputs/bundle/release/*.aab
