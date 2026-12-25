@@ -432,9 +432,14 @@ class PlaybackService : MediaLibraryService() {
                         allVisibleTracks().filter { it.id in favIds }.map { it.toPlayableBrowserItem() }
                     }
                     parentId == PLAYLISTS_ID -> {
-                        prefs.playlists.first().keys.map { name ->
-                            browsableFolder(PLAYLIST_PREFIX + name, name, MediaMetadata.MEDIA_TYPE_PLAYLIST)
-                        }
+                        val hidden = prefs.privateIds.first()
+                        prefs.playlists.first().entries
+                            .filter { (_, tracks) ->
+                                tracks.isEmpty() || tracks.any { it.id !in hidden }
+                            }
+                            .map { (name, _) ->
+                                browsableFolder(PLAYLIST_PREFIX + name, name, MediaMetadata.MEDIA_TYPE_PLAYLIST)
+                            }
                     }
                     parentId.startsWith(PLAYLIST_PREFIX) -> {
                         val hidden = prefs.privateIds.first()

@@ -347,7 +347,7 @@ fun PlayerScreen(
                         },
                         onAddSubtitle = {
                             subtitlePicker.launch(
-                                arrayOf("text/*", "application/x-subrip", "application/ttml+xml")
+                                arrayOf("text/*", "application/x-subrip", "application/ttml+xml", "application/octet-stream")
                             )
                         },
                         castAvailable = castState.available,

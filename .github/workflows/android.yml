@@ -44,6 +44,15 @@ jobs:
           UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: ./gradlew testDebugUnitTest lintRelease assembleRelease bundleRelease --no-daemon -PahaduBuildId=${{ github.run_number }}
 
+      - name: Fetch version.json metadata
+        run: |
+          VERSION_JSON="version.json"
+          if curl --output "$VERSION_JSON" --silent --fail "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/version.json" 2>/dev/null; then
+            echo "version.json found"
+          else
+            echo "{}">$VERSION_JSON
+          fi
+
       - name: Publish to the "latest" release
         uses: softprops/action-gh-release@v2
         with:

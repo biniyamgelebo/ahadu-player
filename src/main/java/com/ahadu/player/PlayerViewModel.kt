@@ -1647,7 +1647,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     ?.substringBefore('?')
                     ?.ifBlank { "IPTV playlist" }
                     ?: "IPTV playlist"
-                val tracks = IptvPlaylistParser.parse(contents, source, name)
+                val tracks = withContext(Dispatchers.Default) {
+                    IptvPlaylistParser.parse(contents, source, name)
+                }
                 prefs.replaceIptvPlaylist(tracks)
                 _messages.tryEmit(
                     if (tracks.size == IptvPlaylistParser.MAX_CHANNELS) "Added the first ${tracks.size} IPTV channels"
