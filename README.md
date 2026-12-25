@@ -33,3 +33,8 @@ Android Studio debug builds use a separate app ID and cannot install official re
 ## Developer
 
 Biniyam Gelebo - [biniamgelebo@gmail.com](mailto:biniamgelebo@gmail.com)
+
+## Legal
+
+- [Privacy Policy](docs/privacy.html)
+- [Terms of Use](docs/terms.html)
