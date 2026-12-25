@@ -140,6 +140,7 @@ fun PrivateScreen(
     }
 
     fun unhide(tracks: List<MediaTrack>) {
+        if (tracks.isEmpty()) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
             PackageManager.PERMISSION_GRANTED

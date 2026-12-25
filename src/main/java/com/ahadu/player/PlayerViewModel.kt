@@ -1141,30 +1141,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun unhidePrivate(tracks: Collection<MediaTrack>) = viewModelScope.launch {
         var restored = 0
         var failed = 0
+        val total = tracks.distinctBy { it.id }.size
+        var processed = 0
+        val failedFiles = mutableListOf<String>()
         for (track in tracks.distinctBy { it.id }) {
             val uri = Uri.parse(track.uri)
+            processed++
             if (!isInPrivateStorage(uri)) {
                 // Streams and legacy hidden library entries have no app-private file to copy back.
                 prefs.removePrivateId(track.id)
                 restored++
+                _messages.tryEmit("Progress: ${processed}/$total items processed")
                 continue
             }
             try {
                 val restoredTrack = restoreFromPrivateStorage(track)
                 prefs.restorePrivateTrack(track.id, restoredTrack)
                 restored++
+                _messages.tryEmit("Progress: ${processed}/$total items processed")
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
+            } catch (e: Exception) {
                 failed++
+                failedFiles.add("${track.title ?: "unknown file"}: ${e.message ?: "unknown error"}")
+                _messages.tryEmit("Error on ${track.title ?: "file"}: ${e.message ?: "cannot restore"}")
             }
         }
         if (restored > 0 && failed == 0) {
             _messages.tryEmit(if (restored == 1) "Restored to shared storage" else "Restored $restored items to shared storage")
         } else if (restored > 0) {
-            _messages.tryEmit("Restored $restored items; $failed could not be restored and remain in Private")
+            _messages.tryEmit("Restored $restored items; ${failed} could not be restored: ${failedFiles.joinToString(", ")}")
         } else if (failed > 0) {
-            _messages.tryEmit("Could not restore the file. It remains in Private")
+            _messages.tryEmit("Could not restore any files: ${failedFiles.joinToString(", ")}. Please try again.")
         }
         if (restored > 0) refreshDeviceMedia()
     }
