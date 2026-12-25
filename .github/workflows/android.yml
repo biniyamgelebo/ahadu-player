@@ -4,7 +4,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  id-token: write
+  actions: read
+  security-events: write
 
 jobs:
   build:

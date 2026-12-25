@@ -250,6 +250,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _messages.tryEmit("Disconnected from Chromecast")
         },
         onMessage = { _messages.tryEmit(it) },
+        onFinished = {},
     )
 
     private fun handleCastSessionConnected() {
@@ -788,7 +789,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             val stored = pinHash.value ?: return@launch
-            val waitMs = prefs.pinLockedUntil() - System.currentTimeMillis()
+            val waitMs = (prefs.getPinLockedUntil()) - System.currentTimeMillis()
             if (waitMs > 0) {
                 onResult("Too many tries. Wait ${waitMs / 1000 + 1} seconds.")
                 return@launch
@@ -1839,6 +1840,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // ---- helpers ----
+
+    fun checkForUpdate() {
+        // TODO: Implement update checking logic
+        // Could check GitHub releases, remote version, etc.
+    }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
         app.contentResolver

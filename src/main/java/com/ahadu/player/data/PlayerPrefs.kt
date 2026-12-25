@@ -109,6 +109,8 @@ class PlayerPrefs(context: Context) {
 
     private val dataStore = context.applicationContext.playerDataStore
 
+    suspend fun getPinLockedUntil(): Long = dataStore.data.first()[Keys.pinLockedUntil] ?: 0L
+
     val settings: Flow<PlayerSettings> = dataStore.data.map { prefs ->
         PlayerSettings(
             themeMode = prefs[Keys.theme]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.Dark,
