@@ -7,6 +7,8 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 data class DeviceMedia(
@@ -17,8 +19,10 @@ data class DeviceMedia(
 /** Reads the user's video and audio library from MediaStore. */
 class DeviceMediaRepository(private val context: Context) {
 
-    suspend fun load(): DeviceMedia = withContext(Dispatchers.IO) {
-        DeviceMedia(videos = queryVideos(), audio = queryAudio())
+    suspend fun load(): DeviceMedia = coroutineScope {
+        val videos = async(Dispatchers.IO) { queryVideos() }
+        val audio = async(Dispatchers.IO) { queryAudio() }
+        DeviceMedia(videos = videos.await(), audio = audio.await())
     }
 
     private fun queryVideos(): List<MediaTrack> {
@@ -27,13 +31,18 @@ class DeviceMediaRepository(private val context: Context) {
         } else {
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         }
+        val folderColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Video.Media.RELATIVE_PATH
+        } else {
+            MediaStore.Video.Media.DATA
+        }
         val projection = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.MIME_TYPE,
-            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
             MediaStore.Video.Media.DATE_ADDED,
+            folderColumn,
         )
         val tracks = mutableListOf<MediaTrack>()
         runCatching {
@@ -48,19 +57,23 @@ class DeviceMediaRepository(private val context: Context) {
                 val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
                 val mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
-                val folderColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
                 val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                val folderIndex = cursor.getColumnIndexOrThrow(folderColumn)
                 while (cursor.moveToNext()) {
                     val uri = ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
+                    val displayName = cursor.getString(nameColumn) ?: "Video"
+                    val rawFolder = cursor.getString(folderIndex)
                     tracks += MediaTrack(
                         id = uri.toString(),
                         uri = uri.toString(),
-                        title = cursor.getString(nameColumn)?.substringBeforeLast('.') ?: "Video",
+                        title = displayName.substringBeforeLast('.'),
                         mimeType = cursor.getString(mimeColumn),
                         kind = MediaKind.Video,
                         durationMs = cursor.getLong(durationColumn).takeIf { it > 0 },
-                        folder = cursor.getString(folderColumn),
+                        folder = folderName(rawFolder),
                         dateAddedMs = cursor.getLong(dateColumn).takeIf { it > 0 }?.times(1000),
+                        restoreDisplayName = displayName,
+                        restoreRelativePath = rawFolder?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q },
                     )
                 }
             }
@@ -130,6 +143,9 @@ class DeviceMediaRepository(private val context: Context) {
                         durationMs = cursor.getLong(durationColumn).takeIf { it > 0 },
                         folder = folderName(cursor.getString(folderIndex)),
                         dateAddedMs = cursor.getLong(dateColumn).takeIf { it > 0 }?.times(1000),
+                        restoreDisplayName = cursor.getString(nameColumn),
+                        restoreRelativePath = cursor.getString(folderIndex)
+                            ?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q },
                     )
                 }
             }

@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.util.Size
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+private val videoThumbnailCache = object : LruCache<String, Bitmap>(
+    (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceAtLeast(1024),
+) {
+    override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+}
 
 /** Video frame preview for library rows, loaded off the main thread. */
 @Composable
@@ -60,17 +67,18 @@ fun VideoThumbnail(uri: String, modifier: Modifier = Modifier, corner: Dp = 14.d
     }
 }
 
-private fun loadThumbnail(context: Context, uri: String): Bitmap? = runCatching {
-    val parsed = Uri.parse(uri)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        context.contentResolver.loadThumbnail(parsed, Size(320, 180), null)
-    } else {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, parsed)
-            retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        } finally {
-            retriever.release()
+private fun loadThumbnail(context: Context, uri: String): Bitmap? =
+    videoThumbnailCache.get(uri) ?: runCatching {
+        val parsed = Uri.parse(uri)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.contentResolver.loadThumbnail(parsed, Size(320, 180), null)
+        } else {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, parsed)
+                retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } finally {
+                retriever.release()
+            }
         }
-    }
-}.getOrNull()
+    }.getOrNull()?.also { videoThumbnailCache.put(uri, it) }

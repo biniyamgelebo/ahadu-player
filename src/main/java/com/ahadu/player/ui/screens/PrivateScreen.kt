@@ -1,5 +1,8 @@
 package com.ahadu.player.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,16 +21,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.app.Activity
 import android.app.KeyguardManager
+import android.net.Uri
+import java.io.File
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -59,10 +72,7 @@ import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
 import com.ahadu.player.ui.components.Artwork
 
-/**
- * PIN-gated list of items hidden from the main library. This hides items inside
- * the app; the files still exist on the device.
- */
+/** PIN- or biometric-gated library for private app-storage copies and hidden streams. */
 @Composable
 fun PrivateScreen(
     viewModel: PlayerViewModel,
@@ -71,8 +81,10 @@ fun PrivateScreen(
 ) {
     val pinHash by viewModel.pinHash.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
+    val biometricUnlockEnabled by viewModel.biometricUnlockEnabled.collectAsStateWithLifecycle()
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
+    val iptvTracks by viewModel.iptvTracks.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val addFiles = rememberLauncherForActivityResult(
@@ -80,7 +92,10 @@ fun PrivateScreen(
     ) { uris ->
         uris.forEach { uri ->
             runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
             }
         }
         viewModel.importPrivateFiles(uris)
@@ -89,8 +104,22 @@ fun PrivateScreen(
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var pendingUnhide by remember { mutableStateOf<List<MediaTrack>?>(null) }
 
     var changingPin by remember { mutableStateOf(false) }
+    var biometricAvailable by remember(context) {
+        mutableStateOf(hasBiometricEnrolled(context))
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        unlocked = false
+        pin = ""
+        confirmPin = ""
+        error = null
+        changingPin = false
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        biometricAvailable = hasBiometricEnrolled(context)
+    }
     val confirmDevice = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -101,11 +130,34 @@ fun PrivateScreen(
             changingPin = true
         }
     }
+    val legacyStoragePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val waiting = pendingUnhide
+        pendingUnhide = null
+        if (granted && waiting != null) viewModel.unhidePrivate(waiting)
+        else if (!granted) error = "Storage access is needed to restore this file"
+    }
 
-    val privateTracks = remember(privateIds, device, localTracks) {
-        (device.videos + device.audio + localTracks)
+    fun unhide(tracks: List<MediaTrack>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingUnhide = tracks
+            legacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            viewModel.unhidePrivate(tracks)
+        }
+    }
+
+    val privateTracks = remember(privateIds, device, localTracks, iptvTracks) {
+        (localTracks + iptvTracks + device.videos + device.audio)
             .filter { it.id in privateIds }
             .distinctBy { it.id }
+    }
+    val tracksToStore = remember(privateTracks) {
+        privateTracks.filter { it.needsPrivateStorageMove(context) }
     }
 
     Column(
@@ -114,7 +166,7 @@ fun PrivateScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp),
     ) {
-        SubScreenHeader("Private folder", onBack, subtitle = "PIN-protected items on this phone")
+        SubScreenHeader("Private folder", onBack, subtitle = "PIN or biometric-protected items")
         Spacer(Modifier.height(4.dp))
 
         Surface(
@@ -146,9 +198,9 @@ fun PrivateScreen(
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Hidden from your library", style = MaterialTheme.typography.titleMedium)
+                    Text("Stored in app-private storage", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Items here stay out of Videos, Music and search. The PIN never leaves this phone.",
+                        "Moved files stay inside Ahadu and leave shared storage after Android confirms. Streams stay inside this app.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -195,9 +247,33 @@ fun PrivateScreen(
 
             !unlocked -> PinCard(
                 title = "Enter your PIN",
-                subtitle = "Unlock to see and export your hidden items.",
+                subtitle = "Unlock to see your hidden items.",
                 icon = Icons.Rounded.VisibilityOff,
             ) {
+                if (biometricUnlockEnabled && biometricAvailable) {
+                    OutlinedButton(
+                        onClick = {
+                            val activity = context.findFragmentActivity()
+                            if (activity == null) {
+                                error = "Biometric unlock is unavailable here. Enter your PIN."
+                            } else {
+                                authenticateWithBiometrics(
+                                    activity = activity,
+                                    onSuccess = {
+                                        pin = ""
+                                        error = null
+                                        unlocked = true
+                                    },
+                                    onError = { error = it },
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    ) { Text("Unlock with biometrics") }
+                    Spacer(Modifier.height(8.dp))
+                }
                 PinField(pin, { pin = it }, "PIN")
                 error?.let { ErrorText(it) }
                 Spacer(Modifier.height(10.dp))
@@ -212,6 +288,7 @@ fun PrivateScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
+                    enabled = pin.isNotEmpty(),
                 ) { Text("Unlock") }
                 TextButton(
                     onClick = {
@@ -240,7 +317,7 @@ fun PrivateScreen(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            "Only you can see these. Export moves an item back to the library.",
+                            "Unhiding returns an item to your library. Stored files stay inside Ahadu.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -262,6 +339,37 @@ fun PrivateScreen(
                         }
                     }
                 }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Biometric unlock", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                when {
+                                    biometricAvailable -> "Use your phone’s fingerprint or face"
+                                    biometricUnlockEnabled -> "No enrolled biometric is available. Use your PIN."
+                                    else -> "Set up fingerprint or face unlock in phone settings first."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = biometricUnlockEnabled,
+                            onCheckedChange = viewModel::setBiometricUnlockEnabled,
+                            enabled = biometricAvailable || biometricUnlockEnabled,
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -275,11 +383,22 @@ fun PrivateScreen(
                         Text("Add")
                     }
                     if (privateTracks.isNotEmpty()) {
-                        OutlinedButton(onClick = { viewModel.removePrivateAll(privateTracks.map { it.id }) }) {
-                            Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        OutlinedButton(onClick = { unhide(privateTracks) }) {
+                            Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Export all")
+                            Text("Unhide all")
                         }
+                    }
+                }
+                if (tracksToStore.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = { viewModel.securePrivateFiles(tracksToStore) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                            Text("Move ${tracksToStore.size} file${if (tracksToStore.size == 1) "" else "s"} into Private")
                     }
                 }
                 if (privateTracks.isEmpty()) {
@@ -322,13 +441,56 @@ fun PrivateScreen(
                     PrivateRow(
                         track = track,
                         onPlay = { viewModel.playNow(track) },
-                        onUnhide = { viewModel.removePrivate(track.id) },
+                        needsStorageMove = track.needsPrivateStorageMove(context),
+                        onSecure = { viewModel.addPrivate(track) },
+                        onUnhide = { unhide(listOf(track)) },
                     )
                 }
             }
         }
         Spacer(Modifier.height(28.dp))
     }
+}
+
+private fun hasBiometricEnrolled(context: Context): Boolean =
+    BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+        BiometricManager.BIOMETRIC_SUCCESS
+
+private fun Context.findFragmentActivity(): FragmentActivity? {
+    var current = this
+    while (true) {
+        if (current is FragmentActivity) return current
+        current = (current as? ContextWrapper)?.baseContext ?: return null
+    }
+}
+
+private fun authenticateWithBiometrics(
+    activity: FragmentActivity,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+) {
+    val prompt = BiometricPrompt(
+        activity,
+        ContextCompat.getMainExecutor(activity),
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                onSuccess()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                    errorCode != BiometricPrompt.ERROR_USER_CANCELED
+                ) onError(errString.toString())
+            }
+        },
+    )
+    val promptInfo = BiometricPrompt.PromptInfo.Builder()
+        .setTitle("Unlock Private folder")
+        .setSubtitle("Use your fingerprint or face")
+        .setNegativeButtonText("Use PIN")
+        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        .build()
+    prompt.authenticate(promptInfo)
 }
 
 @Composable
@@ -382,7 +544,13 @@ private fun ErrorText(message: String) {
 }
 
 @Composable
-private fun PrivateRow(track: MediaTrack, onPlay: () -> Unit, onUnhide: () -> Unit) {
+private fun PrivateRow(
+    track: MediaTrack,
+    needsStorageMove: Boolean,
+    onPlay: () -> Unit,
+    onSecure: () -> Unit,
+    onUnhide: () -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -419,23 +587,53 @@ private fun PrivateRow(track: MediaTrack, onPlay: () -> Unit, onUnhide: () -> Un
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Surface(
-                onClick = onUnhide,
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                contentColor = MaterialTheme.colorScheme.primary,
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            Column(horizontalAlignment = Alignment.End) {
+                if (needsStorageMove) {
+                    Surface(
+                        onClick = onSecure,
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Store", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                Surface(
+                    onClick = onUnhide,
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    contentColor = MaterialTheme.colorScheme.primary,
                 ) {
-                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Export", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Unhide", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
     }
+}
+
+private fun MediaTrack.needsPrivateStorageMove(context: android.content.Context): Boolean {
+    val source = Uri.parse(uri)
+    if (source.scheme != "content" && source.scheme != "file") return false
+    val path = source.path ?: return false
+    val privateDirectory = File(context.filesDir, "private_media")
+    return runCatching {
+        !File(path).canonicalPath.startsWith(privateDirectory.canonicalPath + File.separator)
+    }.getOrDefault(true)
 }
 
 @Composable

@@ -31,6 +31,8 @@ class FixesTest {
         val first = PinHasher.hash("1234")
         assertTrue(PinHasher.verify("1234", first))
         assertFalse(PinHasher.verify("4321", first))
+        assertFalse(PinHasher.verify("", first))
+        assertFalse(PinHasher.verify("1234", "v2:not-hex:not-hex"))
         assertFalse(first == PinHasher.hash("1234"))
     }
 

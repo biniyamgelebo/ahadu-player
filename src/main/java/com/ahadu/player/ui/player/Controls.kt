@@ -215,6 +215,8 @@ fun VideoControls(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Add padding between controls to prevent overlapping
+            val controlPadding = 8.dp
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
@@ -803,9 +805,6 @@ fun AudioTopBar(
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = tint)
         }
         Spacer(Modifier.weight(1f))
-        if (castAvailable) {
-            CastButton(available = true, tint = tint)
-        }
         if (onLyrics != null) {
             IconButton(onClick = { tick(); onLyrics() }) {
                 Icon(Icons.Rounded.Lyrics, contentDescription = "Lyrics", tint = tint)

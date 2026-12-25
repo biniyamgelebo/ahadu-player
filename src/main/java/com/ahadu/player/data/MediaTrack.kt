@@ -58,6 +58,9 @@ data class MediaTrack(
     val subtitles: List<SubtitleSpec> = emptyList(),
     val drm: DrmSpec? = null,
     val chapters: List<Chapter> = emptyList(),
+    /** Shared-storage destination metadata retained while this item is in Private. */
+    val restoreDisplayName: String? = null,
+    val restoreRelativePath: String? = null,
 )
 
 /** MediaStore reports missing tags as "<unknown>"; treat those as absent. */

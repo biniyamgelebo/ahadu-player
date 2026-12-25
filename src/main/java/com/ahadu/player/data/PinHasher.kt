@@ -11,6 +11,7 @@ object PinHasher {
     private const val ITERATIONS = 120_000
 
     fun hash(pin: String): String {
+        require(pin.isNotEmpty()) { "PIN must not be empty" }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         return "$PREFIX:${salt.hex()}:${derive(pin, salt).hex()}"
     }
@@ -18,14 +19,23 @@ object PinHasher {
     fun isLegacy(stored: String): Boolean = !stored.startsWith("$PREFIX:")
 
     fun verify(pin: String, stored: String): Boolean {
-        if (isLegacy(stored)) {
-            val old = MessageDigest.getInstance("SHA-256").digest("ahadu-player::$pin".toByteArray()).hex()
-            return old == stored
+        if (pin.isEmpty() || stored.isEmpty()) return false
+        return try {
+            if (isLegacy(stored)) {
+                val old = MessageDigest.getInstance("SHA-256")
+                    .digest("ahadu-player::$pin".toByteArray())
+                MessageDigest.isEqual(old, stored.hexBytes() ?: return false)
+            } else {
+                val parts = stored.split(':')
+                if (parts.size != 3 || parts[0] != PREFIX) return false
+                val salt = parts[1].hexBytes() ?: return false
+                val expected = parts[2].hexBytes() ?: return false
+                if (salt.size != 16 || expected.size != 32) return false
+                MessageDigest.isEqual(derive(pin, salt), expected)
+            }
+        } catch (_: Exception) {
+            false
         }
-        val parts = stored.split(':')
-        if (parts.size != 3) return false
-        val salt = parts[1].chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        return MessageDigest.isEqual(derive(pin, salt).hex().toByteArray(), parts[2].toByteArray())
     }
 
     private fun derive(pin: String, salt: ByteArray): ByteArray =
@@ -34,4 +44,9 @@ object PinHasher {
             .encoded
 
     private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
+
+    private fun String.hexBytes(): ByteArray? {
+        if (length == 0 || length % 2 != 0 || any { it.digitToIntOrNull(16) == null }) return null
+        return chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    }
 }

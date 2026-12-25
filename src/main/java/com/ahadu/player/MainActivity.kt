@@ -35,7 +35,8 @@ class MainActivity : FragmentActivity() {
 
     private val localNetworkPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val message = if (granted) "Local network allowed. Try again."
+            viewModel.onLocalNetworkPermissionResult(granted)
+            val message = if (granted) "Local network access allowed."
             else "Local network access is off, so sources on your network won't load."
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
@@ -45,10 +46,12 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
+            // Use System theme by default during initial composition, then switch to saved preference
             val dark = when (settings.themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
+                else -> isSystemInDarkTheme()
             }
             val customColors = settings.customAccent?.let { custom ->
                 val primary = parseHexColor(custom.primary) ?: return@let null

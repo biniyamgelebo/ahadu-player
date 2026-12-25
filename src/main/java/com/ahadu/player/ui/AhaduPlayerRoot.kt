@@ -2,11 +2,14 @@ package com.ahadu.player.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.provider.MediaStore
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -71,6 +74,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.ahadu.player.PlayerViewModel
+import com.ahadu.player.PrivateMoveRequest
 import com.ahadu.player.data.MediaKind
 import com.ahadu.player.ui.components.AppBackground
 import com.ahadu.player.ui.components.MiniPlayer
@@ -97,6 +101,7 @@ private enum class Overlay { Settings, Appearance, Equalizer, Private, ThemeStor
 
 @Composable
 fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
 
@@ -104,6 +109,64 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var overlay by rememberSaveable { mutableStateOf<Overlay?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    var privateMoveToken by remember { mutableStateOf<String?>(null) }
+    var pendingPrivateMove by remember { mutableStateOf<PrivateMoveRequest?>(null) }
+    val privateMoveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        privateMoveToken?.let { token ->
+            viewModel.completePrivateMove(token, result.resultCode == Activity.RESULT_OK)
+        }
+        privateMoveToken = null
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.privateMoveRequests.collect { request ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                viewModel.completePrivateMove(request.token, false)
+                return@collect
+            }
+            pendingPrivateMove = request
+        }
+    }
+
+    pendingPrivateMove?.let { request ->
+        AlertDialog(
+            onDismissRequest = {
+                pendingPrivateMove = null
+                viewModel.completePrivateMove(request.token, false)
+            },
+            title = { Text("Move file into Private?") },
+            text = {
+                Text(
+                    "Ahadu has prepared a copy in its private storage. Android will next ask to remove the original from shared storage. " +
+                        "Approve that system prompt to finish hiding the file; cancel it to leave the original in place. You can use Unhide to restore it later."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    pendingPrivateMove = null
+                    privateMoveToken = request.token
+                    runCatching {
+                        val intentSender = MediaStore.createDeleteRequest(
+                            context.contentResolver,
+                            request.sourceUris,
+                        ).intentSender
+                        privateMoveLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+                    }.onFailure {
+                        viewModel.completePrivateMove(request.token, false)
+                        privateMoveToken = null
+                    }
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingPrivateMove = null
+                    viewModel.completePrivateMove(request.token, false)
+                }) { Text("Cancel") }
+            },
+        )
+    }
 
     LaunchedEffect(Unit) {
         viewModel.openPlayer.collect { playerOpen = true }
@@ -115,7 +178,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
             snackbar.currentSnackbarData?.dismiss()
             launch { snackbar.showSnackbar(message, duration = SnackbarDuration.Indefinite) }
             launch {
-                kotlinx.coroutines.delay(1100)
+                kotlinx.coroutines.delay(3000)
                 snackbar.currentSnackbarData?.dismiss()
             }
         }

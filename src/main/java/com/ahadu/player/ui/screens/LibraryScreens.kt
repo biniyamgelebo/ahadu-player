@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
@@ -82,10 +83,12 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -112,6 +115,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -151,6 +156,7 @@ private class MusicAlbum(
 private fun rememberMediaAccess(viewModel: PlayerViewModel): MediaAccess {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasMediaPermission(context)) }
+    var previousGranted by remember { mutableStateOf(granted) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -161,6 +167,8 @@ private fun rememberMediaAccess(viewModel: PlayerViewModel): MediaAccess {
     }
     LaunchedEffect(granted) {
         if (granted) viewModel.loadDeviceMedia()
+        else if (previousGranted) viewModel.onMediaAccessRevoked()
+        previousGranted = granted
     }
     // Picks up access granted from the system settings screen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = hasMediaPermission(context) }
@@ -177,8 +185,10 @@ fun VideoLibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
+    val deviceLoading by viewModel.deviceMediaLoading.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
+    val pinHash by viewModel.pinHash.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
@@ -187,6 +197,15 @@ fun VideoLibraryScreen(
     val context = LocalContext.current
     var linkDialog by remember { mutableStateOf(false) }
     var iptvDialog by remember { mutableStateOf(false) }
+    var observedIptvImport by remember { mutableStateOf(false) }
+    LaunchedEffect(iptvImporting) {
+        if (iptvImporting) {
+            observedIptvImport = true
+        } else if (observedIptvImport) {
+            iptvDialog = false
+            observedIptvImport = false
+        }
+    }
     val importIptvFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importIptvPlaylistFile)
     }
@@ -210,6 +229,7 @@ fun VideoLibraryScreen(
     var pendingRename by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingPlaylistTrack by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingPrivateTrack by remember { mutableStateOf<MediaTrack?>(null) }
     val videos = remember(device.videos, localTracks, iptvTracks) {
         (device.videos + localTracks.filter { it.kind != MediaKind.Audio } + iptvTracks)
             .distinctBy { it.id }
@@ -281,16 +301,17 @@ fun VideoLibraryScreen(
             onDismiss = { if (!iptvImporting) iptvDialog = false },
             onImportUrl = { url ->
                 viewModel.importIptvPlaylistUrl(url)
-                iptvDialog = false
             },
             onChooseFile = {
                 iptvDialog = false
                 importIptvFile.launch(
                     arrayOf(
+                        "*/*",
                         "application/x-mpegURL",
                         "application/vnd.apple.mpegurl",
                         "audio/x-mpegurl",
                         "text/plain",
+                        "application/octet-stream",
                     )
                 )
             },
@@ -300,6 +321,16 @@ fun VideoLibraryScreen(
     TrackInfoDialog(pendingInfo) { pendingInfo = null }
     pendingPlaylistTrack?.let { target ->
         AddToPlaylistDialog(track = target, viewModel = viewModel) { pendingPlaylistTrack = null }
+    }
+    pendingPrivateTrack?.let { target ->
+        SetPinBeforeMoveDialog(
+            track = target,
+            onDismiss = { pendingPrivateTrack = null },
+            onSave = { pin ->
+                pendingPrivateTrack = null
+                viewModel.setPinAndAddPrivate(pin, target)
+            },
+        )
     }
 
     LazyVerticalGrid(
@@ -375,7 +406,7 @@ fun VideoLibraryScreen(
             }
         }
 
-        if (folders.size > 1) {
+        if (folders.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(
                     modifier = Modifier
@@ -422,6 +453,10 @@ fun VideoLibraryScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 PermissionCard(onGrant = access.onRequest)
             }
+        } else if (visible.isEmpty() && deviceLoading) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                LibraryLoadingHint("Scanning your videos…")
+            }
         } else if (visible.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val filtered = query.isNotBlank() || folder != null || favoritesOnly
@@ -451,7 +486,7 @@ fun VideoLibraryScreen(
                         title = "No videos yet",
                         subtitle = "Videos saved on this phone appear here automatically.",
                         actionLabel = "Refresh library",
-                        onAction = viewModel::loadDeviceMedia,
+                        onAction = viewModel::refreshDeviceMedia,
                     )
                 }
             }
@@ -476,6 +511,10 @@ fun VideoLibraryScreen(
                         },
                         selected = featured.id in selection,
                         selectionMode = selection.isNotEmpty(),
+                        onMakePrivate = {
+                            if (pinHash == null) pendingPrivateTrack = featured
+                            else viewModel.addPrivate(featured)
+                        },
                         onLongPress = {
                             selection = if (featured.id in selection) {
                                 selection - featured.id
@@ -496,7 +535,10 @@ fun VideoLibraryScreen(
                     onEnqueue = { viewModel.enqueue(track) },
                     onAddToPlaylist = { pendingPlaylistTrack = track },
                     onPlayNext = { viewModel.playNext(track) },
-                    onMakePrivate = { viewModel.addPrivate(track) },
+                    onMakePrivate = {
+                        if (pinHash == null) pendingPrivateTrack = track
+                        else viewModel.addPrivate(track)
+                    },
                     isFavorite = track.id in favoriteIds,
                     onToggleFavorite = {
                         viewModel.toggleFavorite(track)
@@ -532,6 +574,7 @@ private fun HeroCard(
     onToggleFavorite: () -> Unit,
     selected: Boolean,
     selectionMode: Boolean,
+    onMakePrivate: () -> Unit,
     onLongPress: () -> Unit,
     onPlay: () -> Unit,
 ) {
@@ -631,6 +674,11 @@ private fun HeroCard(
                     },
                     onClick = { menuOpen = false; onToggleFavorite() },
                 )
+                DropdownMenuItem(
+                    text = { Text("Move to private") },
+                    leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
+                    onClick = { menuOpen = false; onMakePrivate() },
+                )
             }
         }
         Row(
@@ -701,7 +749,13 @@ private fun VideoCard(
     val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = androidx.compose.ui.graphics.Color.Transparent,
+        color = if (isCurrent) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -866,7 +920,7 @@ private fun VideoCard(
                     }
                 }
             }
-            Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                 Text(
                     track.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -941,8 +995,10 @@ fun MusicLibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
+    val deviceLoading by viewModel.deviceMediaLoading.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
+    val pinHash by viewModel.pinHash.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
@@ -968,6 +1024,7 @@ fun MusicLibraryScreen(
     var pendingRename by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingPlaylistTrack by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingPrivateTrack by remember { mutableStateOf<MediaTrack?>(null) }
     val songs = remember(device.audio, localTracks) {
         (device.audio + localTracks.filter { it.kind != MediaKind.Video }).distinctBy { it.id }
     }
@@ -1041,6 +1098,16 @@ fun MusicLibraryScreen(
     pendingPlaylistTrack?.let { target ->
         AddToPlaylistDialog(track = target, viewModel = viewModel) { pendingPlaylistTrack = null }
     }
+    pendingPrivateTrack?.let { target ->
+        SetPinBeforeMoveDialog(
+            track = target,
+            onDismiss = { pendingPrivateTrack = null },
+            onSave = { pin ->
+                pendingPrivateTrack = null
+                viewModel.setPinAndAddPrivate(pin, target)
+            },
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -1112,7 +1179,7 @@ fun MusicLibraryScreen(
             }
         }
 
-        if (folders.size > 1) {
+        if (folders.isNotEmpty()) {
             item {
                 Row(
                     modifier = Modifier
@@ -1155,6 +1222,8 @@ fun MusicLibraryScreen(
 
         if (!access.granted) {
             item { PermissionCard(onGrant = access.onRequest) }
+        } else if (visible.isEmpty() && deviceLoading) {
+            item { LibraryLoadingHint("Scanning your music…") }
         } else if (visible.isEmpty()) {
             item {
                 val filtered = query.isNotBlank() || folder != null || favoritesOnly
@@ -1184,7 +1253,7 @@ fun MusicLibraryScreen(
                         title = "No music yet",
                         subtitle = "Songs stored on this phone appear here automatically.",
                         actionLabel = "Refresh library",
-                        onAction = viewModel::loadDeviceMedia,
+                        onAction = viewModel::refreshDeviceMedia,
                     )
                 }
             }
@@ -1241,7 +1310,10 @@ fun MusicLibraryScreen(
                     onEnqueue = { viewModel.enqueue(track) },
                     onAddToPlaylist = { pendingPlaylistTrack = track },
                     onPlayNext = { viewModel.playNext(track) },
-                    onMakePrivate = { viewModel.addPrivate(track) },
+                    onMakePrivate = {
+                        if (pinHash == null) pendingPrivateTrack = track
+                        else viewModel.addPrivate(track)
+                    },
                     isFavorite = track.id in favoriteIds,
                     onToggleFavorite = {
                         viewModel.toggleFavorite(track)
@@ -1445,7 +1517,13 @@ private fun AddMediaButton(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
+        IconButton(
+            onClick = { open = true },
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        ) {
             Icon(Icons.Rounded.Add, contentDescription = "Add media")
         }
         ModernDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -1549,7 +1627,7 @@ private fun OpenLinkDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Streams audio or video over the internet. Use an https link.",
+                    "Paste a direct HTTP or HTTPS link to an audio or video stream.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1560,6 +1638,72 @@ private fun OpenLinkDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
                 onClick = { if (url.isNotBlank()) onOpen(url.trim()) },
                 enabled = url.isNotBlank(),
             ) { Text("Play") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun SetPinBeforeMoveDialog(
+    track: MediaTrack,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var pin by remember(track.id) { mutableStateOf("") }
+    var confirmPin by remember(track.id) { mutableStateOf("") }
+    var error by remember(track.id) { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Set a PIN to move this file") },
+        text = {
+            Column {
+                Text(
+                    "Create a 4–8 digit PIN for Private before moving ${track.title}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) pin = it },
+                    label = { Text("New PIN") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) confirmPin = it },
+                    label = { Text("Confirm PIN") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    error = when {
+                        pin.length !in 4..8 -> "Use 4–8 digits"
+                        pin != confirmPin -> "The PINs don't match"
+                        else -> null
+                    }
+                    if (error == null) onSave(pin)
+                },
+            ) { Text("Save PIN and move") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
@@ -1955,6 +2099,27 @@ private fun ListHeader(label: String, onPlayAll: () -> Unit, onShuffle: () -> Un
             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("Play all")
+        }
+    }
+}
+
+@Composable
+private fun LibraryLoadingHint(label: String) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

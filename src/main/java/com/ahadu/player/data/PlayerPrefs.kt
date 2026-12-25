@@ -133,6 +133,9 @@ class PlayerPrefs(context: Context) {
     }
 
     val pinHash: Flow<String?> = dataStore.data.map { prefs -> prefs[Keys.pinHash] }
+    val biometricUnlockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[Keys.biometricUnlockEnabled] ?: false
+    }
 
     suspend fun setThemeMode(mode: ThemeMode) = dataStore.edit { it[Keys.theme] = mode.name }
     suspend fun setAccent(accent: Accent) = dataStore.edit {
@@ -166,6 +169,10 @@ class PlayerPrefs(context: Context) {
         it[Keys.pinHash] = hash
         it.remove(Keys.pinFailures)
         it.remove(Keys.pinLockedUntil)
+    }
+
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean) = dataStore.edit {
+        it[Keys.biometricUnlockEnabled] = enabled
     }
 
     suspend fun pinLockedUntil(): Long = dataStore.data.first()[Keys.pinLockedUntil] ?: 0L
@@ -363,6 +370,55 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.localTracks] = encodeTracks((listOf(track) + existing).take(MAX_LOCAL_TRACKS))
     }
 
+    /** Saves an app-private copy and updates references that share its stable id. */
+    suspend fun storePrivateTrack(track: MediaTrack) = dataStore.edit { prefs ->
+        fun replaceReference(items: List<MediaTrack>) = items.map { current ->
+            if (current.id == track.id) track else current
+        }
+
+        val local = decodeTracks(prefs[Keys.localTracks]).filterNot { it.id == track.id }
+        prefs[Keys.localTracks] = encodeTracks((listOf(track) + local).take(MAX_LOCAL_TRACKS))
+        prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) + track.id).joinToString("\n")
+        prefs[Keys.history] = encodeTracks(replaceReference(decodeTracks(prefs[Keys.history])))
+
+        val playlists = decodePlaylists(prefs[Keys.playlists])
+        if (playlists.isNotEmpty()) {
+            prefs[Keys.playlists] = encodePlaylists(playlists.mapValues { (_, items) -> replaceReference(items) })
+        }
+        prefs[Keys.queue]?.let { raw ->
+            TrackCodec.decodeQueue(raw)?.let { queue ->
+                prefs[Keys.queue] = TrackCodec.encodeQueue(queue.copy(items = replaceReference(queue.items)))
+            }
+        }
+    }
+
+    /** Replaces the private copy with its newly restored shared-storage item. */
+    suspend fun restorePrivateTrack(originalId: String, track: MediaTrack) = dataStore.edit { prefs ->
+        fun replaceReference(items: List<MediaTrack>) = items.map { current ->
+            if (current.id == originalId) track else current
+        }
+
+        val local = decodeTracks(prefs[Keys.localTracks])
+            .filterNot { it.id == originalId || it.id == track.id }
+        prefs[Keys.localTracks] = encodeTracks((listOf(track) + local).take(MAX_LOCAL_TRACKS))
+        prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) - originalId).joinToString("\n")
+        prefs[Keys.history] = encodeTracks(replaceReference(decodeTracks(prefs[Keys.history])))
+
+        val favorites = decodeIdSet(prefs[Keys.favoriteIds])
+        if (originalId in favorites) {
+            prefs[Keys.favoriteIds] = (favorites - originalId + track.id).joinToString("\n")
+        }
+        val playlists = decodePlaylists(prefs[Keys.playlists])
+        if (playlists.isNotEmpty()) {
+            prefs[Keys.playlists] = encodePlaylists(playlists.mapValues { (_, items) -> replaceReference(items) })
+        }
+        prefs[Keys.queue]?.let { raw ->
+            TrackCodec.decodeQueue(raw)?.let { queue ->
+                prefs[Keys.queue] = TrackCodec.encodeQueue(queue.copy(items = replaceReference(queue.items)))
+            }
+        }
+    }
+
     suspend fun replaceIptvPlaylist(tracks: List<MediaTrack>) = dataStore.edit { prefs ->
         require(tracks.isNotEmpty()) { "The playlist has no channels." }
         val sourcePrefix = tracks.first().id.substringBeforeLast('-') + "-"
@@ -479,6 +535,7 @@ class PlayerPrefs(context: Context) {
         val privateIds = stringPreferencesKey("private_ids")
         val favoriteIds = stringPreferencesKey("favorite_ids")
         val pinHash = stringPreferencesKey("pin_hash")
+        val biometricUnlockEnabled = booleanPreferencesKey("biometric_unlock_enabled")
         val playlists = stringPreferencesKey("playlists")
         val lyricUris = stringPreferencesKey("lyric_uris")
         val subtitled = stringPreferencesKey("subtitled_tracks")

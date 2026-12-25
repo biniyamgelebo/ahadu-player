@@ -33,11 +33,15 @@ fun CastButton(
                 com.ahadu.player.R.style.Theme_AhaduPlayer_CastDark
             }
             val themedContext = ContextThemeWrapper(context, themeRes)
-            runCatching {
-                MediaRouteButton(themedContext).apply {
+            try {
+                val button = MediaRouteButton(themedContext).apply {
                     CastButtonFactory.setUpMediaRouteButton(themedContext, this)
                 }
-            }.getOrElse {
+                android.view.View(context).apply { visibility = android.view.View.GONE } // Fallback if needed
+                button
+            } catch (e: Exception) {
+                // Log and hide gracefully instead of crashing
+                android.util.Log.w("CastButton", "Failed to create MediaRouteButton: ${e.message}")
                 android.view.View(context).apply { visibility = android.view.View.GONE }
             }
         },

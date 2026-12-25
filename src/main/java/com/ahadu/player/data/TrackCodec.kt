@@ -58,6 +58,8 @@ object TrackCodec {
         track.durationMs?.let { put("durationMs", it) }
         track.folder?.let { put("folder", it) }
         track.dateAddedMs?.let { put("dateAddedMs", it) }
+        track.restoreDisplayName?.let { put("restoreDisplayName", it) }
+        track.restoreRelativePath?.let { put("restoreRelativePath", it) }
         if (track.subtitles.isNotEmpty()) {
             put("subtitles", buildJsonArray { track.subtitles.forEach { add(subtitleToJson(it)) } })
         }
@@ -87,6 +89,8 @@ object TrackCodec {
         durationMs = obj["durationMs"]?.jsonPrimitive?.long,
         folder = obj.string("folder"),
         dateAddedMs = obj["dateAddedMs"]?.jsonPrimitive?.long,
+        restoreDisplayName = obj.string("restoreDisplayName"),
+        restoreRelativePath = obj.string("restoreRelativePath"),
         subtitles = obj.array("subtitles").map { subtitleFromJson(it.jsonObject) },
         drm = obj["drm"]?.takeIf { it !is JsonNull }?.jsonObject?.let(::drmFromJson),
         chapters = obj.array("chapters").map { element ->

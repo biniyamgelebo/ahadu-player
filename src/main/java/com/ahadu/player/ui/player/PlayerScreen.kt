@@ -118,6 +118,7 @@ fun PlayerScreen(
     LaunchedEffect(configuration.orientation, state.hasVideo) {
         if (state.hasVideo) {
             fullscreen = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            chrome.interact()
         }
     }
     val focusRequester = remember { FocusRequester() }

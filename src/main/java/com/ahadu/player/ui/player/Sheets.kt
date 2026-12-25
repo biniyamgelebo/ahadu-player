@@ -121,7 +121,7 @@ fun PlayerSettingsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
-    val hasAudioChoices = state.trackChoices.audio.size > 1
+    val hasAudioChoices = state.trackChoices.audio.isNotEmpty()
     val hasTextChoices = state.trackChoices.text.isNotEmpty()
     val hasVideoChoices = state.trackChoices.video.isNotEmpty()
 
