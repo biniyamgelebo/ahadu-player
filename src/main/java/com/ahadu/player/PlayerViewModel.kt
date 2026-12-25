@@ -404,7 +404,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     init {
-        castManager.initialize()
+        // Defer cast initialization to avoid blocking app launch
+        viewModelScope.launch(Dispatchers.Main) {
+            castManager.initialize()
+        }
         controllerFuture.addListener({
             val mediaController = runCatching { controllerFuture.get() }.getOrNull()
             if (mediaController == null) {
