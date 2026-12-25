@@ -859,25 +859,28 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 copyIntoPrivateStorage(track)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                // Log exception and don't add this track to private
+                _messages.tryEmit("Error: Could not copy file to private storage - ${e.message}")
                 null
             }
             if (staged == null) {
                 failed++
+                // Show which file failed
+                _messages.tryEmit("Failed to copy: ${tracks.firstOrNull()?.title ?: "unknown file"}")
                 continue
             }
             val (privateTrack, privateFile) = staged
+            // Always keep the original in shared storage; private copy is additional
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 source.scheme == "content" && source.authority == "media"
             ) {
                 mediaStoreTracks += privateTrack
                 mediaStoreFiles += privateFile
                 mediaStoreUris += source
-            } else if (deleteSource(source)) {
-                stagedTracks += privateTrack
             } else {
-                // Keep the private file as a fallback; original deletion failed
-                // but the private copy is preserved so the file isn't lost
+                // DONT delete the original - keep it in shared storage
+                // Just add the private copy
                 stagedTracks += privateTrack
             }
         }
@@ -885,10 +888,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (stagedTracks.isNotEmpty()) savePrivateTracks(stagedTracks)
         if (streamTracks.isNotEmpty()) {
             streamTracks.forEach { prefs.addPrivateId(it.id) }
-            removeFromQueues(streamTracks.map { it.id }.toSet())
+            // Keep original in shared storage, just add to private section
             _messages.tryEmit(
-                if (streamTracks.size == 1) "Moved to the private section"
-                else "Moved ${streamTracks.size} streams to the private section"
+                if (streamTracks.size == 1) "Added to private section"
+                else "Added ${streamTracks.size} items to private section"
             )
         }
         if (mediaStoreTracks.isNotEmpty()) {
@@ -925,17 +928,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val pending = pendingPrivateMoves.remove(token) ?: return
         viewModelScope.launch {
             try {
-                if (deleted) savePrivateTracks(pending.tracks)
-                else {
-                    withContext(Dispatchers.IO) { pending.files.forEach { it.delete() } }
-                    _messages.tryEmit("Move cancelled. The original file is unchanged.")
-                }
+                // Always keep originals; private copy is additional
+                savePrivateTracks(pending.tracks)
+                _messages.tryEmit("Private copy added. Original file unchanged.")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 _messages.tryEmit("Couldn't update the private library")
             } finally {
-                pending.completion.complete(deleted)
+                pending.completion.complete(false)
             }
         }
     }
@@ -1142,30 +1143,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun unhidePrivate(tracks: Collection<MediaTrack>) = viewModelScope.launch {
         var restored = 0
         var failed = 0
+        val total = tracks.distinctBy { it.id }.size
+        var processed = 0
+        val failedFiles = mutableListOf<String>()
         for (track in tracks.distinctBy { it.id }) {
             val uri = Uri.parse(track.uri)
-            if (!isInPrivateStorage(uri)) {
-                // Streams and legacy hidden library entries have no app-private file to copy back.
-                prefs.removePrivateId(track.id)
-                restored++
-                continue
-            }
+            processed++
             try {
+                if (!isInPrivateStorage(uri)) {
+                    // This item has no private copy - remove from private list
+                    prefs.removePrivateId(track.id)
+                    restored++
+                    _messages.tryEmit("Progress: ${processed}/$total items processed")
+                    continue
+                }
                 val restoredTrack = restoreFromPrivateStorage(track)
                 prefs.restorePrivateTrack(track.id, restoredTrack)
                 restored++
+                _messages.tryEmit("Progress: ${processed}/$total items processed")
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
+            } catch (e: Exception) {
                 failed++
+                failedFiles.add("${track.title ?: "unknown file"}: ${e.message ?: "unknown error"}")
+                _messages.tryEmit("Error on ${track.title ?: "file"}: ${e.message ?: "cannot restore"}")
             }
         }
         if (restored > 0 && failed == 0) {
             _messages.tryEmit(if (restored == 1) "Restored to shared storage" else "Restored $restored items to shared storage")
         } else if (restored > 0) {
-            _messages.tryEmit("Restored $restored items; $failed could not be restored and remain in Private")
+            _messages.tryEmit("Restored $restored items; ${failed} could not be restored: ${failedFiles.joinToString(", ")}")
         } else if (failed > 0) {
-            _messages.tryEmit("Could not restore the file. It remains in Private")
+            _messages.tryEmit("Could not restore any files: ${failedFiles.joinToString(", ")}. Please try again.")
         }
         if (restored > 0) refreshDeviceMedia()
     }
@@ -1700,6 +1709,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun notifyDeleteFailed() {
         _messages.tryEmit("Couldn't delete this file")
+    }
+
+    fun notifyDeleteSucceeded() {
+        _messages.tryEmit("File deleted successfully")
     }
 
     fun onTrackRenamed() {

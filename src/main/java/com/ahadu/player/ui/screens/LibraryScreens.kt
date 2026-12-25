@@ -751,7 +751,7 @@ private fun VideoCard(
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
         color = if (isCurrent) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
         } else {
@@ -817,7 +817,7 @@ private fun VideoCard(
                             .matchParentSize()
                             .background(
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-                                RoundedCornerShape(20.dp),
+                                RoundedCornerShape(12.dp),
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1368,7 +1368,7 @@ private fun MusicRow(
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (isCurrent) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
         } else {
@@ -2136,7 +2136,7 @@ private fun ListHeader(label: String, onPlayAll: () -> Unit, onShuffle: () -> Un
 @Composable
 private fun LibraryLoadingHint(label: String) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth(),
     ) {
