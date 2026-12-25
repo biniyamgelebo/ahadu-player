@@ -139,7 +139,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
             title = { Text("Move file into Private?") },
             text = {
                 Text(
-                    "Ahadu has prepared a copy in its private storage. Android will next ask to remove the original from shared storage. " +
+                    "Ahadu has prepared a copy in its private storage. Uninstalling Ahadu deletes that copy forever. Android will next ask to remove the original from shared storage. " +
                         "Approve that system prompt to finish hiding the file; cancel it to leave the original in place. You can use Unhide to restore it later."
                 )
             },

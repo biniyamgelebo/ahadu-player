@@ -59,7 +59,6 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private var session: MediaLibrarySession? = null
 
-    private var autoplayNext = true
     private var resumeEnabled = true
     private var latestSettings = PlayerSettings()
     private var equalizer: Equalizer? = null
@@ -80,7 +79,7 @@ class PlaybackService : MediaLibraryService() {
 
         serviceScope.launch {
             prefs.settings.collect { settings ->
-                autoplayNext = settings.autoplayNext
+                player.pauseAtEndOfMediaItems = !settings.autoplayNext
                 resumeEnabled = settings.resumeEnabled
                 latestSettings = settings
                 applyEqualizer()
@@ -119,7 +118,14 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        saveSnapshot()
+        // Wait for this last write, because the scope is cancelled just below.
+        val last = snapshotQueue()
+        val lastId = player.currentMediaItem?.mediaId
+        val live = player.isCurrentMediaItemLive
+        if (last != null) kotlinx.coroutines.runBlocking {
+            prefs.saveQueue(last)
+            if (resumeEnabled && lastId != null && !live) prefs.savePosition(lastId, last.positionMs)
+        }
         pushWidgetState(isPlaying = false)
         serviceScope.cancel()
         PlaybackTimers.sleep.value = null
@@ -183,6 +189,13 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
 
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                // Only a playlist edit counts, so an idle new player never erases the saved queue.
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && timeline.isEmpty) {
+                    serviceScope.launch { prefs.clearQueue() }
+                }
+            }
+
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                 pushWidgetState(player.isPlaying)
             }
@@ -194,9 +207,6 @@ class PlaybackService : MediaLibraryService() {
                 saveSnapshot()
                 mediaItem?.toTrackOrNull()?.let { track ->
                     serviceScope.launch { prefs.addToHistory(track) }
-                }
-                if (!autoplayNext && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                    player.pause()
                 }
             }
 
@@ -319,9 +329,10 @@ class PlaybackService : MediaLibraryService() {
     private fun saveSnapshot() {
         val queue = snapshotQueue() ?: return
         val mediaId = player.currentMediaItem?.mediaId
+        val live = player.isCurrentMediaItemLive
         serviceScope.launch {
             prefs.saveQueue(queue)
-            if (resumeEnabled && mediaId != null) prefs.savePosition(mediaId, queue.positionMs)
+            if (resumeEnabled && mediaId != null && !live) prefs.savePosition(mediaId, queue.positionMs)
         }
     }
 
@@ -337,7 +348,7 @@ class PlaybackService : MediaLibraryService() {
         return SavedQueue(
             items = items,
             index = index,
-            positionMs = if (player.playbackState == Player.STATE_ENDED) 0L else position,
+            positionMs = if (player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive) 0L else position,
         )
     }
 
@@ -397,6 +408,19 @@ class PlaybackService : MediaLibraryService() {
             .build()
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        /** Only this app, the system, trusted controllers and Android Auto may connect. */
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val allowed = controller.packageName == packageName ||
+                controller.isTrusted ||
+                session.isAutoCompanionController(controller) ||
+                session.isAutomotiveController(controller)
+            return if (allowed) super.onConnect(session, controller)
+            else MediaSession.ConnectionResult.reject()
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,

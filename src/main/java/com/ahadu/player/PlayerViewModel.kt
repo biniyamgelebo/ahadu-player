@@ -50,6 +50,8 @@ import com.ahadu.player.cast.CastUiState
 import com.ahadu.player.data.ThemeRepository
 import com.ahadu.player.data.SubtitleSpec
 import com.ahadu.player.data.without
+import com.ahadu.player.data.relinkBackup
+import com.ahadu.player.data.VersionCompare
 import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
 import com.ahadu.player.data.PinHasher
@@ -247,23 +249,70 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         context = application,
         onSessionConnected = { handleCastSessionConnected() },
         onSessionEnded = {
+            resumeLocallyAfterCast()
             _messages.tryEmit("Disconnected from Chromecast")
         },
         onMessage = { _messages.tryEmit(it) },
+        onFinished = { onCastItemFinished() },
     )
+
+    private fun onCastItemFinished() {
+        val player = connectedController ?: return
+        if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+            castMediaId = null
+            player.seekTo(0)
+        } else if (settings.value.autoplayNext && player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
+        }
+    }
 
     private fun handleCastSessionConnected() {
         val current = _queue.value.current ?: return
         val position = _uiState.value.positionMs
         val wasPlaying = _uiState.value.isPlaying
+        castMediaId = current.id
         connectedController?.pause()
         castManager.castTrack(current, position, wasPlaying)
     }
 
     val castState: StateFlow<CastUiState> = castManager.state
 
+    private var castMediaId: String? = null
+
+    private val casting: Boolean get() = castState.value.connected
+
+    /** Keeps the phone silent and sends new items or play requests to the TV. */
+    private fun forwardToCast(player: Player) {
+        val controller = connectedController ?: return
+        val track = player.currentMediaItem?.toTrackOrNull() ?: return
+        if (track.id != castMediaId) {
+            val position = player.currentPosition
+            castMediaId = track.id
+            controller.pause()
+            castManager.castTrack(track, position, true)
+        } else if (player.playWhenReady) {
+            controller.pause()
+            castManager.play()
+        }
+    }
+
+    private fun resumeLocallyAfterCast() {
+        val position = _uiState.value.positionMs
+        val player = connectedController ?: return
+        if (player.currentMediaItem?.mediaId == castMediaId) player.seekTo(position)
+        castMediaId = null
+    }
+
+    /** Shows the TV's position and play state while casting. */
+    private fun syncFromCast() {
+        if (!casting) return
+        val position = castManager.positionMs() ?: return
+        _uiState.update { it.copy(positionMs = position, isPlaying = castManager.isPlaying()) }
+    }
+
     fun castCurrentTrack() {
         val current = _queue.value.current ?: return
+        castMediaId = current.id
         connectedController?.pause()
         castManager.castTrack(current, _uiState.value.positionMs, true)
     }
@@ -404,7 +453,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     init {
-        castManager.initialize()
+        // Defer cast initialization to avoid blocking app launch
+        viewModelScope.launch(Dispatchers.Main) {
+            castManager.initialize()
+        }
         controllerFuture.addListener({
             val mediaController = runCatching { controllerFuture.get() }.getOrNull()
             if (mediaController == null) {
@@ -424,6 +476,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val player = connectedController?.takeIf { it.isConnected }
                 if (player != null) {
                     syncPosition(player)
+                    syncFromCast()
                 }
                 delay(500)
             }
@@ -460,6 +513,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val queueChanged = events.contains(Player.EVENT_TIMELINE_CHANGED) ||
                 events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
             syncFrom(player, forceQueue = queueChanged)
+            if (casting) forwardToCast(player)
+            syncFromCast()
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -605,6 +660,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // ---- transport ----
 
     fun playPause() = withController { player ->
+        if (casting) {
+            castManager.togglePlayback()
+            return@withController
+        }
         player.currentMediaItem?.toTrackOrNull()?.let { requireLocalNetwork(listOf(it.uri)) }
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         if (player.playWhenReady) player.pause() else player.play()
@@ -613,15 +672,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun next() = withController { it.seekToNextMediaItem() }
 
     fun previous() = withController { player ->
-        if (player.currentPosition > 3_000) player.seekTo(0) else player.seekToPreviousMediaItem()
+        val position = if (casting) _uiState.value.positionMs else player.currentPosition
+        if (position > 3_000) seekTo(0) else player.seekToPreviousMediaItem()
     }
 
     fun seekTo(positionMs: Long) = withController { player ->
         val duration = player.duration
-        player.seekTo(if (duration > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0))
+        val target = if (duration > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0)
+        if (casting) castManager.seekTo(target) else player.seekTo(target)
     }
 
-    fun seekBy(deltaMs: Long) = withController { seekTo(it.currentPosition + deltaMs) }
+    fun seekBy(deltaMs: Long) = withController {
+        seekTo((if (casting) _uiState.value.positionMs else it.currentPosition) + deltaMs)
+    }
 
     fun seekToPercent(percent: Float) = withController { player ->
         if (player.duration > 0) seekTo((player.duration * percent.coerceIn(0f, 1f)).toLong())
@@ -785,7 +848,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             val stored = pinHash.value ?: return@launch
-            val waitMs = prefs.pinLockedUntil() - System.currentTimeMillis()
+            val waitMs = prefs.pinLockRemainingMs()
             if (waitMs > 0) {
                 onResult("Too many tries. Wait ${waitMs / 1000 + 1} seconds.")
                 return@launch
@@ -872,9 +935,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             } else if (deleteSource(source)) {
                 stagedTracks += privateTrack
             } else {
-                // Keep the private file as a fallback; original deletion failed
-                // but the private copy is preserved so the file isn't lost
-                stagedTracks += privateTrack
+                // The original is still public, so don't claim it was hidden.
+                withContext(Dispatchers.IO) { privateFile.delete() }
+                failed++
             }
         }
 
@@ -1270,8 +1333,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun savePlaylist(name: String) = viewModelScope.launch {
         val items = _queue.value.items
         if (name.isBlank() || items.isEmpty()) return@launch
-        prefs.savePlaylist(name.trim(), items)
-        _messages.tryEmit("Playlist saved")
+        val base = name.trim()
+        val taken = prefs.playlists.first().keys
+        val unique = if (base !in taken) base
+        else generateSequence(2) { it + 1 }.map { "$base ($it)" }.first { it !in taken }
+        prefs.savePlaylist(unique, items)
+        _messages.tryEmit("Playlist saved as \"$unique\"")
     }
 
     fun createPlaylist(name: String, initialTracks: List<MediaTrack> = emptyList()) = viewModelScope.launch {
@@ -1341,9 +1408,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun exportBackup(uri: Uri) = viewModelScope.launch {
         val result = runCatching {
+            val hidden = prefs.privateIds.first()
+            val favorites = prefs.favoriteIds.first() - hidden
+            val known = runCatching { deviceMediaRepository.load() }.getOrNull()
+                ?.let { it.videos + it.audio }.orEmpty() +
+                prefs.localTracks.first() + prefs.iptvTracks.first()
             val payload = BackupPayload(
-                playlists = prefs.playlists.first(),
-                favoriteIds = prefs.favoriteIds.first(),
+                playlists = prefs.playlists.first().mapValues { (_, tracks) -> tracks.filterNot { it.id in hidden } },
+                favoriteIds = favorites,
+                favoriteTracks = known.filter { it.id in favorites }.distinctBy { it.id },
             )
             val json = BackupCodec.encode(payload)
             withContext(Dispatchers.IO) {
@@ -1386,7 +1459,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun applyBackup(payload: BackupPayload, replace: Boolean) = viewModelScope.launch {
-        prefs.restoreBackup(payload, replace)
+        val library = runCatching { deviceMediaRepository.load() }.getOrNull()
+            ?.let { it.videos + it.audio }.orEmpty()
+        prefs.restoreBackup(relinkBackup(payload, library), replace)
         _messages.tryEmit(
             if (replace) {
                 "Restored ${payload.playlists.size} playlists and ${payload.favoriteIds.size} favorites"
@@ -1520,7 +1595,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun addLocalFile(uri: Uri) {
         viewModelScope.launch {
             val track = trackForUri(uri)
-            prefs.addLocalTrack(track)
+            // Temporary access from another app would leave a broken library entry.
+            val lasting = uri.scheme == "file" || uri.authority == "media" ||
+                app.contentResolver.persistedUriPermissions.any { it.uri == uri }
+            if (lasting) prefs.addLocalTrack(track)
             // The intent can arrive before the media service has connected.
             _controller.filterNotNull().first()
             playNow(track)
@@ -1644,7 +1722,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     ?.substringBefore('?')
                     ?.ifBlank { "IPTV playlist" }
                     ?: "IPTV playlist"
-                val tracks = IptvPlaylistParser.parse(contents, source, name)
+                val tracks = withContext(Dispatchers.Default) { IptvPlaylistParser.parse(contents, source, name) }
                 prefs.replaceIptvPlaylist(tracks)
                 _messages.tryEmit(
                     if (tracks.size == IptvPlaylistParser.MAX_CHANNELS) "Added the first ${tracks.size} IPTV channels"
@@ -1707,6 +1785,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Renames a file that isn't in MediaStore (imported/SAF or plain file). */
     fun renameLocalTrack(track: MediaTrack, newName: String) = viewModelScope.launch {
+        var newUri: String? = null
         val renamedFile = runCatching {
             val uri = Uri.parse(track.uri)
             when (uri.scheme) {
@@ -1719,12 +1798,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         file.parentFile,
                         if (extension.isEmpty()) newName else "$newName.$extension",
                     )
-                    file.renameTo(target)
+                    file.renameTo(target).also { if (it) newUri = Uri.fromFile(target).toString() }
                 } == true
                 else -> false
             }
         }.getOrDefault(false)
-        prefs.renameLocalTrack(track.id, newName)
+        prefs.renameLocalTrack(track.id, newName, newUri)
         _messages.tryEmit(if (renamedFile) "Renamed" else "Renamed inside Ahadu only")
     }
 
@@ -1785,6 +1864,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setAccent(accent: Accent) = viewModelScope.launch {
         prefs.setAccent(accent)
         _messages.tryEmit("Accent: ${accent.name}")
+    }
+
+    fun checkForUpdate() = viewModelScope.launch {
+        _messages.tryEmit("Checking for updates…")
+        themeRepository.fetchLatestRelease()
+            .onSuccess { release ->
+                val newer = release.buildId > BuildConfig.BUILD_ID && BuildConfig.BUILD_ID > 0 ||
+                    VersionCompare.isNewer(release.versionName, BuildConfig.VERSION_NAME)
+                if (!newer) {
+                    _messages.tryEmit("You have the latest version")
+                    return@onSuccess
+                }
+                _messages.tryEmit("Version ${release.versionName} is available")
+                val page = release.url.takeIf { it.startsWith("https://github.com/biniyamgelebo/") }
+                    ?: "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
+                runCatching {
+                    app.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(page))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+            .onFailure { _messages.tryEmit("Couldn't check for updates") }
     }
 
     fun loadOnlineThemes(force: Boolean = false) {

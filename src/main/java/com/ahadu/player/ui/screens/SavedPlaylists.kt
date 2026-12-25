@@ -93,6 +93,19 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
     var editingPlaylist by remember { mutableStateOf<String?>(null) }
     var renamingPlaylist by remember { mutableStateOf<String?>(null) }
     var pickingForPlaylist by remember { mutableStateOf<String?>(null) }
+    var deletingPlaylist by remember { mutableStateOf<String?>(null) }
+
+    deletingPlaylist?.let { title ->
+        AlertDialog(
+            onDismissRequest = { deletingPlaylist = null },
+            title = { Text("Delete playlist?") },
+            text = { Text("\"$title\" will be deleted. Your media files stay on the phone.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.deletePlaylist(title); deletingPlaylist = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deletingPlaylist = null }) { Text("Cancel") } },
+        )
+    }
     var name by remember { mutableStateOf("") }
 
     Row(
@@ -320,7 +333,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }
-                                        IconButton(onClick = { viewModel.deletePlaylist(title) }) {
+                                        IconButton(onClick = { deletingPlaylist = title }) {
                                             Icon(
                                                 Icons.Rounded.DeleteOutline,
                                                 contentDescription = "Delete $title",

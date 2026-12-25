@@ -44,6 +44,12 @@ jobs:
           UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: ./gradlew testDebugUnitTest lintRelease assembleRelease bundleRelease --no-daemon -PahaduBuildId=${{ github.run_number }}
 
+      - name: Write version.json
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' build.gradle.kts)
+          printf '{"versionName":"%s","buildId":%s,"url":"https://github.com/%s/releases/latest"}\n' \
+            "$VERSION" "${{ github.run_number }}" "${{ github.repository }}" > version.json
+
       - name: Publish to the "latest" release
         uses: softprops/action-gh-release@v2
         with:
@@ -53,3 +59,4 @@ jobs:
           files: |
             build/outputs/apk/release/*.apk
             build/outputs/bundle/release/*.aab
+            version.json

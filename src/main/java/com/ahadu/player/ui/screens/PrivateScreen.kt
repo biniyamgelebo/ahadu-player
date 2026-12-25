@@ -110,6 +110,13 @@ fun PrivateScreen(
     var biometricAvailable by remember(context) {
         mutableStateOf(hasBiometricEnrolled(context))
     }
+    // Keep unlocked private items out of screenshots and the recent apps preview.
+    androidx.compose.runtime.DisposableEffect(unlocked) {
+        val window = context.findFragmentActivity()?.window
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if (unlocked) window?.addFlags(flag)
+        onDispose { window?.clearFlags(flag) }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         unlocked = false
         pin = ""
@@ -200,7 +207,7 @@ fun PrivateScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Stored in app-private storage", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Moved files stay inside Ahadu and leave shared storage after Android confirms. Streams stay inside this app.",
+                        "Moved files exist only inside Ahadu. Uninstalling the app or clearing its data deletes them forever, so unhide them first.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

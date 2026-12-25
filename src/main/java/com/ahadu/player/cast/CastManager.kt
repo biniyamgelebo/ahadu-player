@@ -32,12 +32,34 @@ class CastManager(
     private val onSessionConnected: () -> Unit,
     private val onSessionEnded: () -> Unit,
     private val onMessage: (String) -> Unit,
+    private val onFinished: () -> Unit,
 ) {
     private val localServer = LocalCastServer(context.applicationContext)
     private var castContext: CastContext? = null
 
     private val _state = MutableStateFlow(CastUiState())
     val state: StateFlow<CastUiState> = _state.asStateFlow()
+
+    private var finishHandled = true
+
+    private val mediaCallback = object : com.google.android.gms.cast.framework.media.RemoteMediaClient.Callback() {
+        override fun onStatusUpdated() {
+            val client = remote ?: return
+            val finished = client.playerState == com.google.android.gms.cast.MediaStatus.PLAYER_STATE_IDLE &&
+                client.idleReason == com.google.android.gms.cast.MediaStatus.IDLE_REASON_FINISHED
+            if (!finished) {
+                if (client.isPlaying) finishHandled = false
+            } else if (!finishHandled) {
+                finishHandled = true
+                onFinished()
+            }
+        }
+    }
+
+    private fun watch(session: CastSession) {
+        session.remoteMediaClient?.unregisterCallback(mediaCallback)
+        session.remoteMediaClient?.registerCallback(mediaCallback)
+    }
 
     private val sessionListener = object : SessionManagerListener<CastSession> {
         override fun onSessionStarting(session: CastSession) = Unit
@@ -48,6 +70,7 @@ class CastManager(
                 connected = true,
                 deviceName = session.castDevice?.friendlyName,
             )
+            watch(session)
             onSessionConnected()
         }
 
@@ -68,6 +91,7 @@ class CastManager(
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
 
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
+            watch(session)
             _state.value = CastUiState(
                 available = true,
                 connected = true,
@@ -166,6 +190,28 @@ class CastManager(
         val device = session.castDevice?.friendlyName ?: "TV"
         onMessage("Casting to $device")
         return true
+    }
+
+    private val remote
+        get() = castContext?.sessionManager?.currentCastSession
+            ?.takeIf { it.isConnected }?.remoteMediaClient
+
+    fun isPlaying(): Boolean = remote?.isPlaying == true
+
+    fun positionMs(): Long? = remote?.takeIf { it.hasMediaSession() }?.approximateStreamPosition
+
+    fun play() {
+        remote?.play()
+    }
+
+    fun togglePlayback() {
+        remote?.togglePlayback()
+    }
+
+    fun seekTo(positionMs: Long) {
+        remote?.seek(
+            com.google.android.gms.cast.MediaSeekOptions.Builder().setPosition(positionMs).build()
+        )
     }
 
     fun endSession() {

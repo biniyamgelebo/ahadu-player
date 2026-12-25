@@ -87,6 +87,26 @@ data class PlayerSettings(
 /** Local persistence: settings, resume positions, the queue and recently opened files. */
 class PlayerPrefs(context: Context) {
 
+    @Volatile
+    private var damageChecked = false
+
+    /** Before the first write, keeps a copy of any saved JSON that can no longer be read. */
+    private suspend fun safeEdit(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) =
+        dataStore.edit { prefs ->
+            if (!damageChecked) {
+                listOf(Keys.localTracks, Keys.iptvTracks, Keys.history, Keys.playlists, Keys.queue, Keys.subtitled)
+                    .forEach { key ->
+                        val raw = prefs[key] ?: return@forEach
+                        val readable = runCatching {
+                            kotlinx.serialization.json.Json.parseToJsonElement(raw)
+                        }.isSuccess
+                        if (!readable) prefs[stringPreferencesKey("damaged_" + key.name)] = raw
+                    }
+                damageChecked = true
+            }
+            transform(prefs)
+        }
+
     private val dataStore = context.applicationContext.playerDataStore
 
     val settings: Flow<PlayerSettings> = dataStore.data.map { prefs ->
@@ -137,58 +157,65 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.biometricUnlockEnabled] ?: false
     }
 
-    suspend fun setThemeMode(mode: ThemeMode) = dataStore.edit { it[Keys.theme] = mode.name }
-    suspend fun setAccent(accent: Accent) = dataStore.edit {
+    suspend fun setThemeMode(mode: ThemeMode) = safeEdit { it[Keys.theme] = mode.name }
+    suspend fun setAccent(accent: Accent) = safeEdit {
         it[Keys.accent] = accent.name
         it.remove(Keys.customAccent)
     }
-    suspend fun setCustomAccent(accent: CustomAccent) = dataStore.edit {
+    suspend fun setCustomAccent(accent: CustomAccent) = safeEdit {
         it[Keys.customAccent] = accent.encode()
     }
-    suspend fun clearCustomAccent() = dataStore.edit { it.remove(Keys.customAccent) }
-    suspend fun setResumeEnabled(enabled: Boolean) = dataStore.edit { it[Keys.resume] = enabled }
-    suspend fun setAutoplayNext(enabled: Boolean) = dataStore.edit { it[Keys.autoplay] = enabled }
+    suspend fun clearCustomAccent() = safeEdit { it.remove(Keys.customAccent) }
+    suspend fun setResumeEnabled(enabled: Boolean) = safeEdit { it[Keys.resume] = enabled }
+    suspend fun setAutoplayNext(enabled: Boolean) = safeEdit { it[Keys.autoplay] = enabled }
 
-    suspend fun setDynamicColor(enabled: Boolean) = dataStore.edit { it[Keys.dynamicColor] = enabled }
+    suspend fun setDynamicColor(enabled: Boolean) = safeEdit { it[Keys.dynamicColor] = enabled }
 
-    suspend fun setVideoSort(sort: String) = dataStore.edit { it[Keys.videoSort] = sort }
+    suspend fun setVideoSort(sort: String) = safeEdit { it[Keys.videoSort] = sort }
 
-    suspend fun setAudioSort(sort: String) = dataStore.edit { it[Keys.audioSort] = sort }
-    suspend fun setDefaultSpeed(speed: Float) = dataStore.edit { it[Keys.speed] = speed }
-    suspend fun setCaptionScale(scale: Float) = dataStore.edit { it[Keys.captionScale] = scale }
-    suspend fun setCaptionTextColor(color: CaptionTextColor) = dataStore.edit { it[Keys.captionTextColor] = color.name }
-    suspend fun setCaptionBackground(background: CaptionBackground) = dataStore.edit { it[Keys.captionBackground] = background.name }
-    suspend fun setEqEnabled(enabled: Boolean) = dataStore.edit { it[Keys.eqEnabled] = enabled }
-    suspend fun setEqLevels(levels: List<Float>) = dataStore.edit {
+    suspend fun setAudioSort(sort: String) = safeEdit { it[Keys.audioSort] = sort }
+    suspend fun setDefaultSpeed(speed: Float) = safeEdit { it[Keys.speed] = speed }
+    suspend fun setCaptionScale(scale: Float) = safeEdit { it[Keys.captionScale] = scale }
+    suspend fun setCaptionTextColor(color: CaptionTextColor) = safeEdit { it[Keys.captionTextColor] = color.name }
+    suspend fun setCaptionBackground(background: CaptionBackground) = safeEdit { it[Keys.captionBackground] = background.name }
+    suspend fun setEqEnabled(enabled: Boolean) = safeEdit { it[Keys.eqEnabled] = enabled }
+    suspend fun setEqLevels(levels: List<Float>) = safeEdit {
         it[Keys.eqLevels] = levels.joinToString(",")
     }
 
     // ---- Private folder ----
 
-    suspend fun setPinHash(hash: String) = dataStore.edit {
+    suspend fun setPinHash(hash: String) = safeEdit {
         it[Keys.pinHash] = hash
         it.remove(Keys.pinFailures)
         it.remove(Keys.pinLockedUntil)
     }
 
-    suspend fun setBiometricUnlockEnabled(enabled: Boolean) = dataStore.edit {
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean) = safeEdit {
         it[Keys.biometricUnlockEnabled] = enabled
     }
 
-    suspend fun pinLockedUntil(): Long = dataStore.data.first()[Keys.pinLockedUntil] ?: 0L
-
-    /** Every fifth wrong PIN locks the folder for a minute. */
-    suspend fun recordPinAttempt(correct: Boolean) = dataStore.edit {
-        val failures = if (correct) 0 else (it[Keys.pinFailures] ?: 0) + 1
-        it[Keys.pinFailures] = failures
-        if (failures > 0 && failures % 5 == 0) it[Keys.pinLockedUntil] = System.currentTimeMillis() + 60_000
+    /** Milliseconds left on the lockout, measured with a clock the user cannot change. */
+    suspend fun pinLockRemainingMs(): Long {
+        val until = dataStore.data.first()[Keys.pinLockedUntil] ?: return 0L
+        val now = android.os.SystemClock.elapsedRealtime()
+        // A larger gap than one lockout means the phone restarted: start the minute again.
+        if (until - now > 60_000) safeEdit { it[Keys.pinLockedUntil] = now + 60_000 }
+        return (until - now).coerceIn(0L, 60_000L)
     }
 
-    suspend fun addPrivateId(id: String) = dataStore.edit { prefs ->
+    /** Every fifth wrong PIN locks the folder for a minute. */
+    suspend fun recordPinAttempt(correct: Boolean) = safeEdit {
+        val failures = if (correct) 0 else (it[Keys.pinFailures] ?: 0) + 1
+        it[Keys.pinFailures] = failures
+        if (failures > 0 && failures % 5 == 0) it[Keys.pinLockedUntil] = android.os.SystemClock.elapsedRealtime() + 60_000
+    }
+
+    suspend fun addPrivateId(id: String) = safeEdit { prefs ->
         prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) + id).joinToString("\n")
     }
 
-    suspend fun removePrivateId(id: String) = dataStore.edit { prefs ->
+    suspend fun removePrivateId(id: String) = safeEdit { prefs ->
         prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) - id).joinToString("\n")
     }
 
@@ -198,9 +225,9 @@ class PlayerPrefs(context: Context) {
 
     val lyricUris: Flow<Map<String, String>> = dataStore.data.map { decodeStringMap(it[Keys.lyricUris]) }
 
-    suspend fun savePlaylist(name: String, tracks: List<MediaTrack>) = dataStore.edit {
+    suspend fun savePlaylist(name: String, tracks: List<MediaTrack>) = safeEdit {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return@edit
+        if (trimmed.isEmpty()) return@safeEdit
         val updated = LinkedHashMap(decodePlaylists(it[Keys.playlists]))
         updated[trimmed] = tracks
         it[Keys.playlists] = encodePlaylists(updated)
@@ -210,10 +237,10 @@ class PlayerPrefs(context: Context) {
         val target = newName.trim()
         if (target.isEmpty() || target == oldName) return false
         var renamed = false
-        dataStore.edit {
+        safeEdit {
             val current = decodePlaylists(it[Keys.playlists])
-            val tracks = current[oldName] ?: return@edit
-            if (target in current) return@edit
+            val tracks = current[oldName] ?: return@safeEdit
+            if (target in current) return@safeEdit
             val updated = linkedMapOf<String, List<MediaTrack>>()
             current.forEach { (key, value) ->
                 if (key == oldName) updated[target] = tracks else updated[key] = value
@@ -229,7 +256,7 @@ class PlayerPrefs(context: Context) {
         val trimmed = name.trim()
         if (trimmed.isEmpty() || tracks.isEmpty()) return 0
         var addedCount = 0
-        dataStore.edit {
+        safeEdit {
             val updated = LinkedHashMap(decodePlaylists(it[Keys.playlists]))
             val existing = updated[trimmed].orEmpty()
             val existingIds = existing.map { t -> t.id }.toSet()
@@ -241,30 +268,36 @@ class PlayerPrefs(context: Context) {
         return addedCount
     }
 
-    suspend fun removeTrackFromPlaylist(name: String, index: Int) = dataStore.edit {
+    suspend fun removeTrackFromPlaylist(name: String, index: Int) = safeEdit {
         val updated = LinkedHashMap(decodePlaylists(it[Keys.playlists]))
-        val existing = updated[name]?.toMutableList() ?: return@edit
-        if (index !in existing.indices) return@edit
-        existing.removeAt(index)
+        val existing = updated[name]?.toMutableList() ?: return@safeEdit
+        val hidden = decodeIdSet(it[Keys.privateIds])
+        val target = fullPlaylistIndex(existing.map { t -> t.id }, hidden, index)
+        if (target < 0) return@safeEdit
+        existing.removeAt(target)
         updated[name] = existing
         it[Keys.playlists] = encodePlaylists(updated)
     }
 
-    suspend fun moveTrackInPlaylist(name: String, from: Int, to: Int) = dataStore.edit {
+    suspend fun moveTrackInPlaylist(name: String, from: Int, to: Int) = safeEdit {
         val updated = LinkedHashMap(decodePlaylists(it[Keys.playlists]))
-        val existing = updated[name]?.toMutableList() ?: return@edit
-        if (from !in existing.indices || to !in existing.indices || from == to) return@edit
-        val item = existing.removeAt(from)
-        existing.add(to, item)
+        val existing = updated[name]?.toMutableList() ?: return@safeEdit
+        val hidden = decodeIdSet(it[Keys.privateIds])
+        val ids = existing.map { t -> t.id }
+        val source = fullPlaylistIndex(ids, hidden, from)
+        val target = fullPlaylistIndex(ids, hidden, to)
+        if (source < 0 || target < 0 || source == target) return@safeEdit
+        val item = existing.removeAt(source)
+        existing.add(target, item)
         updated[name] = existing
         it[Keys.playlists] = encodePlaylists(updated)
     }
 
-    suspend fun deletePlaylist(name: String) = dataStore.edit {
+    suspend fun deletePlaylist(name: String) = safeEdit {
         it[Keys.playlists] = encodePlaylists(decodePlaylists(it[Keys.playlists]) - name)
     }
 
-    suspend fun restoreBackup(payload: BackupPayload, replace: Boolean) = dataStore.edit { prefs ->
+    suspend fun restoreBackup(payload: BackupPayload, replace: Boolean) = safeEdit { prefs ->
         val newPlaylists = if (replace) {
             payload.playlists
         } else {
@@ -287,7 +320,7 @@ class PlayerPrefs(context: Context) {
         else prefs[Keys.favoriteIds] = newFavorites.joinToString("\n")
     }
 
-    suspend fun setLyricUri(trackId: String, uri: String?) = dataStore.edit { prefs ->
+    suspend fun setLyricUri(trackId: String, uri: String?) = safeEdit { prefs ->
         val updated = LinkedHashMap(decodeStringMap(prefs[Keys.lyricUris]))
         if (uri.isNullOrBlank()) updated.remove(trackId) else updated[trackId] = uri
         if (updated.isEmpty()) prefs.remove(Keys.lyricUris)
@@ -297,7 +330,7 @@ class PlayerPrefs(context: Context) {
     suspend fun getLyricUri(trackId: String): String? =
         decodeStringMap(dataStore.data.first()[Keys.lyricUris])[trackId]
 
-    suspend fun rememberSubtitles(track: MediaTrack) = dataStore.edit {
+    suspend fun rememberSubtitles(track: MediaTrack) = safeEdit {
         val others = decodeTracks(it[Keys.subtitled]).filterNot { old -> old.id == track.id }
         it[Keys.subtitled] = encodeTracks((listOf(track) + others).take(100))
     }
@@ -335,7 +368,7 @@ class PlayerPrefs(context: Context) {
 
     suspend fun savePosition(mediaId: String, positionMs: Long) {
         if (mediaId.isEmpty() || positionMs < MIN_RESUME_MS) return
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             val positions = decodePositions(prefs[Keys.positions]) + (mediaId to positionMs)
             prefs[Keys.positions] = encodePositions(positions)
         }
@@ -344,17 +377,19 @@ class PlayerPrefs(context: Context) {
     suspend fun getPosition(mediaId: String): Long =
         decodePositions(dataStore.data.first()[Keys.positions])[mediaId] ?: 0L
 
-    suspend fun removePosition(mediaId: String) = dataStore.edit { prefs ->
+    suspend fun removePosition(mediaId: String) = safeEdit { prefs ->
         prefs[Keys.positions] = encodePositions(decodePositions(prefs[Keys.positions]) - mediaId)
     }
 
-    suspend fun clearPositions() = dataStore.edit { it.remove(Keys.positions) }
+    suspend fun clearPositions() = safeEdit { it.remove(Keys.positions) }
 
     // ---- Queue ----
 
-    suspend fun saveQueue(queue: SavedQueue) = dataStore.edit { prefs ->
+    suspend fun saveQueue(queue: SavedQueue) = safeEdit { prefs ->
         prefs[Keys.queue] = TrackCodec.encodeQueue(queue)
     }
+
+    suspend fun clearQueue() = safeEdit { it.remove(Keys.queue) }
 
     suspend fun loadQueue(): SavedQueue? {
         val raw = dataStore.data.first()[Keys.queue] ?: return null
@@ -365,13 +400,13 @@ class PlayerPrefs(context: Context) {
 
     // ---- Recently opened local files ----
 
-    suspend fun addLocalTrack(track: MediaTrack) = dataStore.edit { prefs ->
+    suspend fun addLocalTrack(track: MediaTrack) = safeEdit { prefs ->
         val existing = decodeTracks(prefs[Keys.localTracks]).filterNot { it.id == track.id }
         prefs[Keys.localTracks] = encodeTracks((listOf(track) + existing).take(MAX_LOCAL_TRACKS))
     }
 
     /** Saves an app-private copy and updates references that share its stable id. */
-    suspend fun storePrivateTrack(track: MediaTrack) = dataStore.edit { prefs ->
+    suspend fun storePrivateTrack(track: MediaTrack) = safeEdit { prefs ->
         fun replaceReference(items: List<MediaTrack>) = items.map { current ->
             if (current.id == track.id) track else current
         }
@@ -393,7 +428,7 @@ class PlayerPrefs(context: Context) {
     }
 
     /** Replaces the private copy with its newly restored shared-storage item. */
-    suspend fun restorePrivateTrack(originalId: String, track: MediaTrack) = dataStore.edit { prefs ->
+    suspend fun restorePrivateTrack(originalId: String, track: MediaTrack) = safeEdit { prefs ->
         fun replaceReference(items: List<MediaTrack>) = items.map { current ->
             if (current.id == originalId) track else current
         }
@@ -419,7 +454,7 @@ class PlayerPrefs(context: Context) {
         }
     }
 
-    suspend fun replaceIptvPlaylist(tracks: List<MediaTrack>) = dataStore.edit { prefs ->
+    suspend fun replaceIptvPlaylist(tracks: List<MediaTrack>) = safeEdit { prefs ->
         require(tracks.isNotEmpty()) { "The playlist has no channels." }
         val sourcePrefix = tracks.first().id.substringBeforeLast('-') + "-"
         val (replaced, existing) = decodeTracks(prefs[Keys.iptvTracks]).partition { it.id.startsWith(sourcePrefix) }
@@ -436,28 +471,28 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.iptvTracks] = encodeTracks(tracks + existing)
     }
 
-    suspend fun removeIptvTrack(id: String) = dataStore.edit { prefs ->
+    suspend fun removeIptvTrack(id: String) = safeEdit { prefs ->
         prefs[Keys.iptvTracks] = encodeTracks(decodeTracks(prefs[Keys.iptvTracks]).filterNot { it.id == id })
     }
 
-    suspend fun removeLocalTrack(id: String) = dataStore.edit { prefs ->
+    suspend fun removeLocalTrack(id: String) = safeEdit { prefs ->
         prefs[Keys.localTracks] = encodeTracks(decodeTracks(prefs[Keys.localTracks]).filterNot { it.id == id })
     }
 
-    suspend fun addToHistory(track: MediaTrack) = dataStore.edit { prefs ->
+    suspend fun addToHistory(track: MediaTrack) = safeEdit { prefs ->
         val updated = (listOf(track) + decodeTracks(prefs[Keys.history]).filterNot { it.id == track.id })
             .take(MAX_HISTORY)
         prefs[Keys.history] = encodeTracks(updated)
     }
 
-    suspend fun renameLocalTrack(id: String, title: String) = dataStore.edit { prefs ->
+    suspend fun renameLocalTrack(id: String, title: String, uri: String? = null) = safeEdit { prefs ->
         val tracks = decodeTracks(prefs[Keys.localTracks]).map {
-            if (it.id == id) it.copy(title = title) else it
+            if (it.id == id) it.copy(title = title, uri = uri ?: it.uri) else it
         }
         prefs[Keys.localTracks] = encodeTracks(tracks)
     }
 
-    suspend fun removeFromHistory(ids: Collection<String>) = dataStore.edit { prefs ->
+    suspend fun removeFromHistory(ids: Collection<String>) = safeEdit { prefs ->
         prefs[Keys.history] = encodeTracks(
             decodeTracks(prefs[Keys.history]).filterNot { it.id in ids }
         )
@@ -466,7 +501,7 @@ class PlayerPrefs(context: Context) {
     /** Adds or removes an item atomically and returns its new favorite state. */
     suspend fun toggleFavorite(id: String): Boolean {
         var nowFavorite = false
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             val favoriteIds = decodeIdSet(prefs[Keys.favoriteIds])
             nowFavorite = id !in favoriteIds
             val updated = if (nowFavorite) favoriteIds + id else favoriteIds - id
@@ -476,7 +511,7 @@ class PlayerPrefs(context: Context) {
         return nowFavorite
     }
 
-    suspend fun setFavorites(ids: Collection<String>, favorite: Boolean) = dataStore.edit { prefs ->
+    suspend fun setFavorites(ids: Collection<String>, favorite: Boolean) = safeEdit { prefs ->
         val current = decodeIdSet(prefs[Keys.favoriteIds])
         val updated = if (favorite) current + ids else current - ids.toSet()
         if (updated.isEmpty()) prefs.remove(Keys.favoriteIds)

@@ -46,10 +46,12 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
+            // Use System theme by default during initial composition, then switch to saved preference
             val dark = when (settings.themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
+                else -> isSystemInDarkTheme()
             }
             val customColors = settings.customAccent?.let { custom ->
                 val primary = parseHexColor(custom.primary) ?: return@let null
@@ -77,7 +79,8 @@ class MainActivity : FragmentActivity() {
             }
         }
         requestNotificationPermissionIfNeeded()
-        handleIntent(intent)
+        requestWritePermissionIfNeeded()
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -101,6 +104,14 @@ class MainActivity : FragmentActivity() {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         viewModel.addLocalFile(uri)
+    }
+
+    /** Android 10 and older need write access to delete or rename media files. */
+    private fun requestWritePermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) return
+        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) return
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 2)
     }
 
     private fun requestNotificationPermissionIfNeeded() {

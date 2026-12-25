@@ -122,6 +122,9 @@ fun PlayerScreen(
         }
     }
     val focusRequester = remember { FocusRequester() }
+    val isTv = remember(context) {
+        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+    }
 
     val subtitlePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
@@ -218,6 +221,20 @@ fun PlayerScreen(
             .focusable()
             .onKeyEvent { event ->
                 if (locked) return@onKeyEvent false
+                if (isTv) {
+                    val arrow = event.key == Key.DirectionLeft || event.key == Key.DirectionRight ||
+                        event.key == Key.DirectionUp || event.key == Key.DirectionDown
+                    // With controls on screen, the arrows move between buttons.
+                    if (arrow && (!state.hasVideo || chrome.controlsVisible)) {
+                        interact()
+                        return@onKeyEvent false
+                    }
+                    if (event.key == Key.DirectionCenter && !chrome.controlsVisible) {
+                        interact()
+                        chrome.toggle()
+                        return@onKeyEvent true
+                    }
+                }
                 val consumed = handlePlayerKey(
                     event = event,
                     viewModel = viewModel,
@@ -347,12 +364,22 @@ fun PlayerScreen(
                         },
                         onAddSubtitle = {
                             subtitlePicker.launch(
-                                arrayOf("text/*", "application/x-subrip", "application/ttml+xml")
+                                arrayOf("text/*", "application/x-subrip", "application/ttml+xml", "application/octet-stream")
                             )
                         },
                         castAvailable = castState.available,
                         onShare = {
-                            queue.current?.let { track ->
+                            queue.current?.let shareTrack@{ track ->
+                                val scheme = android.net.Uri.parse(track.uri).scheme
+                                if (scheme != "content") {
+                                    // Stream links may hold a password, and private files stay private.
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "This item can't be shared",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                    return@shareTrack
+                                }
                                 val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                     type = track.mimeType ?: "*/*"
                                     putExtra(
@@ -405,7 +432,7 @@ fun PlayerScreen(
                 videoScale = videoScale,
                 onVideoScale = { videoScale = it },
                 onAddSubtitle = {
-                    subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/ttml+xml"))
+                    subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/ttml+xml", "application/octet-stream"))
                 },
                 onDismiss = { settingsOpen = false },
                 chapters = chapters,

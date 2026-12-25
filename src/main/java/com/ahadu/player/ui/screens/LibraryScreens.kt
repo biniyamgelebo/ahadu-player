@@ -260,9 +260,11 @@ fun VideoLibraryScreen(
         selectedTracks.filter { it in iptvTracks }.forEach { viewModel.removeIptvTrack(it.id) }
         val deleteTracks = selectedTracks.filterNot { it in iptvTracks }
         val contentUris = deleteTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
-        deleteTracks
-            .filter { Uri.parse(it.uri).scheme != "content" }
-            .forEach { track -> runCatching { context.contentResolver.delete(Uri.parse(track.uri), null, null) } }
+        val filesFailed = deleteTracks
+            .map { Uri.parse(it.uri) }
+            .filter { it.scheme != "content" }
+            .count { !deleteMedia(context, it) }
+        if (filesFailed > 0) viewModel.notifyDeleteFailed()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty()) {
             runCatching {
                 bulkDeleteLauncher.launch(
@@ -272,8 +274,9 @@ fun VideoLibraryScreen(
                 )
             }.onFailure { viewModel.notifyDeleteFailed() }
         } else {
-            contentUris.forEach { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
-            viewModel.onTrackDeleted()
+            val failed = contentUris.count { !deleteMedia(context, it) }
+            if (failed < contentUris.size) viewModel.onTrackDeleted()
+            if (failed > 0) viewModel.notifyDeleteFailed()
         }
         selection = emptySet()
     }
@@ -1052,9 +1055,11 @@ fun MusicLibraryScreen(
     val performBulkDelete = {
         confirmBulkDelete = false
         val contentUris = selectedTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
-        selectedTracks
-            .filter { Uri.parse(it.uri).scheme != "content" }
-            .forEach { track -> runCatching { context.contentResolver.delete(Uri.parse(track.uri), null, null) } }
+        val filesFailed = selectedTracks
+            .map { Uri.parse(it.uri) }
+            .filter { it.scheme != "content" }
+            .count { !deleteMedia(context, it) }
+        if (filesFailed > 0) viewModel.notifyDeleteFailed()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty()) {
             runCatching {
                 bulkDeleteLauncher.launch(
@@ -1064,8 +1069,9 @@ fun MusicLibraryScreen(
                 )
             }.onFailure { viewModel.notifyDeleteFailed() }
         } else {
-            contentUris.forEach { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
-            viewModel.onTrackDeleted()
+            val failed = contentUris.count { !deleteMedia(context, it) }
+            if (failed < contentUris.size) viewModel.onTrackDeleted()
+            if (failed > 0) viewModel.notifyDeleteFailed()
         }
         selection = emptySet()
     }
@@ -1802,7 +1808,7 @@ private fun TrackRenameDialog(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                     track.uri.startsWith("content://media/")
                 ) {
-                    pendingWrite = uri to newName
+                    pendingWrite = uri to withExtension(newName, track)
                     runCatching {
                         launcher.launch(
                             IntentSenderRequest.Builder(
@@ -1813,6 +1819,19 @@ private fun TrackRenameDialog(
                             ).build()
                         )
                     }.onFailure { viewModel.notifyRenameFailed() }
+                } else if (track.uri.startsWith("content://media/")) {
+                    val renamed = runCatching {
+                        context.contentResolver.update(
+                            uri,
+                            android.content.ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, withExtension(newName, track))
+                                put(MediaStore.MediaColumns.TITLE, newName)
+                            },
+                            null,
+                            null,
+                        ) > 0
+                    }.getOrDefault(false)
+                    if (renamed) viewModel.onTrackRenamed() else viewModel.notifyRenameFailed()
                 } else {
                     viewModel.renameLocalTrack(track, newName)
                 }
@@ -1822,6 +1841,18 @@ private fun TrackRenameDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+private fun withExtension(name: String, track: MediaTrack): String {
+    val extension = track.restoreDisplayName?.substringAfterLast('.', "").orEmpty()
+    return if (extension.isEmpty() || name.endsWith(".$extension", ignoreCase = true)) name
+    else "$name.$extension"
+}
+
+/** True only when something was really removed. */
+private fun deleteMedia(context: android.content.Context, uri: Uri): Boolean = runCatching {
+    if (uri.scheme == "file") java.io.File(uri.path!!).delete()
+    else context.contentResolver.delete(uri, null, null) > 0
+}.getOrDefault(false)
 
 private fun canDeleteFile(track: MediaTrack): Boolean =
     track.uri.startsWith("content://media/") || track.uri.startsWith("file://")
@@ -1862,9 +1893,8 @@ private fun TrackDeleteDialog(
                         )
                     }.onFailure { viewModel.notifyDeleteFailed() }
                 } else {
-                    runCatching { context.contentResolver.delete(uri, null, null) }
-                        .onSuccess { viewModel.onTrackDeleted() }
-                        .onFailure { viewModel.notifyDeleteFailed() }
+                    if (deleteMedia(context, uri)) viewModel.onTrackDeleted()
+                    else viewModel.notifyDeleteFailed()
                 }
             }) { Text("Delete") }
         },
@@ -2231,7 +2261,8 @@ private fun mediaPermissions(): Array<String> = when {
         Manifest.permission.READ_MEDIA_VIDEO,
         Manifest.permission.READ_MEDIA_AUDIO,
     )
-    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    Build.VERSION.SDK_INT > Build.VERSION_CODES.Q -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
 }
 
 private fun hasMediaPermission(context: Context): Boolean = when {

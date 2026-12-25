@@ -19,6 +19,7 @@ data class BackupPayload(
     val exportedAtMs: Long = System.currentTimeMillis(),
     val playlists: Map<String, List<MediaTrack>> = emptyMap(),
     val favoriteIds: Set<String> = emptySet(),
+    val favoriteTracks: List<MediaTrack> = emptyList(),
 ) {
     val playlistTrackCount: Int get() = playlists.values.sumOf { it.size }
 
@@ -39,6 +40,9 @@ object BackupCodec {
             put("exportedAtMs", payload.exportedAtMs)
             put("favoriteIds", buildJsonArray {
                 payload.favoriteIds.sorted().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+            })
+            put("favoriteTracks", buildJsonArray {
+                payload.favoriteTracks.forEach { add(TrackCodec.toJson(it)) }
             })
             put("playlists", buildJsonObject {
                 payload.playlists.forEach { (name, tracks) ->
@@ -83,6 +87,11 @@ object BackupCodec {
             exportedAtMs = exportedAt,
             playlists = playlists,
             favoriteIds = favorites,
+            favoriteTracks = (root["favoriteTracks"] as? JsonArray)
+                ?.mapNotNull { element ->
+                    (element as? JsonObject)?.let { runCatching { TrackCodec.fromJson(it) }.getOrNull() }
+                }
+                .orEmpty(),
         )
     }
 }

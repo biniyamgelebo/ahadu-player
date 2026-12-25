@@ -417,6 +417,13 @@ fun SettingsScreen(
             )
             RowDivider()
             SettingRow(
+                icon = Icons.Rounded.Info,
+                title = "Check for updates",
+                subtitle = "Look for a newer release",
+                onClick = { viewModel.checkForUpdate() },
+            )
+            RowDivider()
+            SettingRow(
                 icon = Icons.Rounded.BugReport,
                 title = "Report an issue",
                 subtitle = "Email the developer",
