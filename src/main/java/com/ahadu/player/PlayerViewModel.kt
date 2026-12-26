@@ -194,9 +194,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _undoStack = MutableStateFlow<List<SavedQueue>>(emptyList())
     private val _redoStack = MutableStateFlow<List<SavedQueue>>(emptyList())
     val undoDepth: StateFlow<Int> =
-        _undoStack.map { it.size }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+        _undoStack.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val redoDepth: StateFlow<Int> =
-        _redoStack.map { it.size }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+        _redoStack.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     fun setPlayerVisible(visible: Boolean) {
         _playerVisible.value = visible
@@ -284,15 +284,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     val settingsState: StateFlow<PlayerSettingsState> = prefs.settings
         .map { PlayerSettingsState(settings = it, loaded = true) }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.Eagerly,
-            PlayerSettingsState(settings = PlayerSettings(themeMode = prefs.cachedThemeMode)),
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            PlayerSettingsState(settings = PlayerSettings(themeMode = prefs.cachedThemeMode)))
 
     val settings: StateFlow<PlayerSettings> = settingsState
         .map { it.settings }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerSettings())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlayerSettings())
 
     private val deviceMediaRepository = DeviceMediaRepository(application)
     private val themeRepository = ThemeRepository()
@@ -494,7 +491,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     val privateIds: StateFlow<Set<String>> = prefs.privateIds
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     val favoriteIds: StateFlow<Set<String>> = prefs.favoriteIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
@@ -502,9 +499,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     data class PrivatePinState(val loaded: Boolean = false, val hash: String? = null)
 
     /** One atomic state prevents the Private screen from seeing "no PIN" before storage loads. */
+    // Changed from Eagerly to WhileSubscribed to defer PIN state until first subscriber
     val privatePinState: StateFlow<PrivatePinState> = prefs.pinHash
         .map { PrivatePinState(loaded = true, hash = it) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, PrivatePinState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrivatePinState())
 
     val biometricUnlockEnabled: StateFlow<Boolean> = prefs.biometricUnlockEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)

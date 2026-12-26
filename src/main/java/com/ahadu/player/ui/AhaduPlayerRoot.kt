@@ -168,25 +168,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     }
 
     LaunchedEffect(Unit) {
-        // Connect as soon as the first frame has started, without a fixed wait.
-        androidx.compose.runtime.withFrameNanos { }
-        viewModel.initializePlaybackController()
-    }
-    LaunchedEffect(Unit) {
         viewModel.openPlayer.collect { playerOpen = true }
-    }
-    LaunchedEffect(Unit) {
-        var snackbarJob: kotlinx.coroutines.Job? = null
-        viewModel.messages.collect { message ->
-            snackbarJob?.cancel()
-            snackbar.currentSnackbarData?.dismiss()
-            snackbarJob = launch {
-                val showJob = launch { snackbar.showSnackbar(message, duration = SnackbarDuration.Indefinite) }
-                kotlinx.coroutines.delay(3000)
-                showJob.cancel()
-                snackbar.currentSnackbarData?.dismiss()
-            }
-        }
     }
 
     if (inPip) {
