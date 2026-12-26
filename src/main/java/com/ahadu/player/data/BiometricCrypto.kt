@@ -81,10 +81,12 @@ object BiometricCrypto {
             .setInvalidatedByBiometricEnrollment(true)
             .apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    // Per-operation auth for weak (class 3) biometrics; the replacement
-                    // setUserAuthenticationParameters() only allows strong biometrics.
-                    @Suppress("DEPRECATION")
-                    setUserAuthenticationValidityDurationSeconds(-1)
+                    // Per-operation auth bound to Class 3 (Strong) biometrics, matching
+                    // BiometricPrompt's CryptoObject requirement.
+                    setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+                } else {
+                    setUserAuthenticationRequired(true)
+                    setInvalidatedByBiometricEnrollment(true)
                 }
             }
             .build()

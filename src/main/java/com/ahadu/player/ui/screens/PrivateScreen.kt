@@ -493,7 +493,7 @@ fun PrivateScreen(
                             Text("Biometric unlock", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 when {
-                                    biometricAvailable -> "Use your phone’s fingerprint or face"
+                                    biometricAvailable -> "Use your enrolled fingerprint to unlock securely"
                                     biometricUnlockEnabled -> "No enrolled biometric is available. Use your PIN."
                                     else -> "Set up fingerprint or face unlock in phone settings first."
                                 },
@@ -615,7 +615,7 @@ fun PrivateScreen(
 }
 
 private fun hasBiometricEnrolled(context: Context): Boolean =
-    BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+    BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
         BiometricManager.BIOMETRIC_SUCCESS
 
 private fun Context.findFragmentActivity(): FragmentActivity? {
@@ -655,11 +655,16 @@ private fun authenticateWithBiometrics(
     )
     val promptInfo = BiometricPrompt.PromptInfo.Builder()
         .setTitle("Unlock Private folder")
-        .setSubtitle("Use your fingerprint or face")
+        .setSubtitle("Use your enrolled fingerprint")
         .setNegativeButtonText("Use PIN")
-        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        // CryptoObject requires Class 3 (Strong) biometrics; weak face unlock cannot bind a key.
+        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         .build()
-    prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+    runCatching {
+        prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+    }.onFailure {
+        onError("Strong biometric unlock is unavailable. Use your PIN.")
+    }
 }
 
 @Composable
