@@ -1,12 +1,23 @@
 *.iml
 .gradle
-/local.properties
 /.idea
 .DS_Store
 /build
 /captures
 .externalNativeBuild
 .cxx
+# Signing keys, credentials, and local secrets
+/local.properties
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.gpg
 keystore.properties
+*.keystore.base64
+.env
+.env.*
+google-services.json
+GoogleService-Info.plist
