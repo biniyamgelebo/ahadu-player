@@ -183,6 +183,9 @@ class PlayerPrefs(context: Context) {
     val biometricUnlockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[Keys.biometricUnlockEnabled] ?: false
     }.distinctUntilChanged()
+    val biometricMarker: Flow<String?> = dataStore.data.map { prefs ->
+        prefs[Keys.biometricMarker]
+    }.distinctUntilChanged()
 
     suspend fun setThemeMode(mode: ThemeMode) {
         val selected = if (mode == ThemeMode.System) ThemeMode.Dark else mode
@@ -231,8 +234,14 @@ class PlayerPrefs(context: Context) {
         it.remove(Keys.pinLockedUntil)
     }
 
-    suspend fun setBiometricUnlockEnabled(enabled: Boolean) = safeEdit {
-        it[Keys.biometricUnlockEnabled] = enabled
+    suspend fun setBiometricAuth(enabled: Boolean, marker: String? = null) = safeEdit {
+        if (enabled && marker != null) {
+            it[Keys.biometricUnlockEnabled] = true
+            it[Keys.biometricMarker] = marker
+        } else {
+            it[Keys.biometricUnlockEnabled] = false
+            it.remove(Keys.biometricMarker)
+        }
     }
 
     /** Milliseconds left on the lockout, measured with a clock the user cannot change. */
@@ -747,6 +756,7 @@ class PlayerPrefs(context: Context) {
         val favoriteIds = stringPreferencesKey("favorite_ids")
         val pinHash = stringPreferencesKey("pin_hash")
         val biometricUnlockEnabled = booleanPreferencesKey("biometric_unlock_enabled")
+        val biometricMarker = stringPreferencesKey("biometric_marker")
         val playlists = stringPreferencesKey("playlists")
         val lyricUris = stringPreferencesKey("lyric_uris")
         val subtitled = stringPreferencesKey("subtitled_tracks")

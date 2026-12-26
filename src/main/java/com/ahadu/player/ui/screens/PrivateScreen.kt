@@ -31,6 +31,10 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
 import java.io.File
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import java.util.Base64
+import javax.crypto.Cipher
+import com.ahadu.player.data.BiometricCrypto
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -87,6 +91,7 @@ fun PrivateScreen(
     val pinHash = pinState.hash
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
     val biometricUnlockEnabled by viewModel.biometricUnlockEnabled.collectAsStateWithLifecycle()
+    val biometricMarker by viewModel.biometricMarker.collectAsStateWithLifecycle()
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
     val iptvTracks by viewModel.iptvTracks.collectAsStateWithLifecycle()
@@ -323,15 +328,33 @@ fun PrivateScreen(
                     OutlinedButton(
                         onClick = {
                             val activity = context.findFragmentActivity()
-                            if (activity == null) {
-                                error = "Biometric unlock is unavailable here. Enter your PIN."
+                            val blob = biometricMarker?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+                            if (activity == null || blob == null) {
+                                error = "Biometric unlock needs to be set up again. Use your PIN."
                             } else {
+                                val cipher = try {
+                                    BiometricCrypto.decryptCipher(blob)
+                                } catch (_: KeyPermanentlyInvalidatedException) {
+                                    viewModel.disableBiometricUnlock()
+                                    error = "Biometric details changed on this phone. Set it up again or use your PIN."
+                                    return@OutlinedButton
+                                } catch (_: Exception) {
+                                    error = "Biometric unlock is unavailable. Use your PIN."
+                                    return@OutlinedButton
+                                }
                                 authenticateWithBiometrics(
                                     activity = activity,
-                                    onSuccess = {
-                                        pin = ""
-                                        error = null
-                                        unlocked = true
+                                    cipher = cipher,
+                                    onSuccess = { authCipher ->
+                                        val stored = biometricMarker?.let { Base64.getDecoder().decode(it) }
+                                        val verified = stored != null && BiometricCrypto.decrypt(authCipher, stored)
+                                        if (verified) {
+                                            pin = ""
+                                            error = null
+                                            unlocked = true
+                                        } else {
+                                            error = "Biometric verification failed. Use your PIN."
+                                        }
                                     },
                                     onError = { error = it },
                                 )
@@ -481,7 +504,35 @@ fun PrivateScreen(
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = biometricUnlockEnabled,
-                            onCheckedChange = viewModel::setBiometricUnlockEnabled,
+                            onCheckedChange = { enable ->
+                                if (!enable) {
+                                    viewModel.disableBiometricUnlock()
+                                } else {
+                                    val activity = context.findFragmentActivity()
+                                    if (activity == null) {
+                                        error = "Biometric unlock is unavailable here."
+                                    } else {
+                                        val cipher = runCatching { BiometricCrypto.encryptCipher() }.getOrNull()
+                                        if (cipher == null) {
+                                            error = "Could not prepare biometric unlock. Try again."
+                                        } else {
+                                            authenticateWithBiometrics(
+                                                activity = activity,
+                                                cipher = cipher,
+                                                onSuccess = { authCipher ->
+                                                    val blob = BiometricCrypto.encrypt(authCipher)
+                                                    viewModel.enableBiometricUnlock(
+                                                        Base64.getEncoder().encodeToString(blob)
+                                                    ) { ok ->
+                                                        if (!ok) error = "Could not save biometric unlock."
+                                                    }
+                                                },
+                                                onError = { error = it },
+                                            )
+                                        }
+                                    }
+                                }
+                            },
                             enabled = biometricAvailable || biometricUnlockEnabled,
                         )
                     }
@@ -577,7 +628,8 @@ private fun Context.findFragmentActivity(): FragmentActivity? {
 
 private fun authenticateWithBiometrics(
     activity: FragmentActivity,
-    onSuccess: () -> Unit,
+    cipher: Cipher,
+    onSuccess: (Cipher) -> Unit,
     onError: (String) -> Unit,
 ) {
     val prompt = BiometricPrompt(
@@ -585,7 +637,13 @@ private fun authenticateWithBiometrics(
         ContextCompat.getMainExecutor(activity),
         object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                onSuccess()
+                val authCipher = result.cryptoObject?.cipher
+                if (authCipher == null) {
+                    onError("Biometric authentication was not verified. Use your PIN.")
+                    return
+                }
+                runCatching { onSuccess(authCipher) }
+                    .onFailure { onError("Biometric verification failed. Use your PIN.") }
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -601,7 +659,7 @@ private fun authenticateWithBiometrics(
         .setNegativeButtonText("Use PIN")
         .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
         .build()
-    prompt.authenticate(promptInfo)
+    prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
 }
 
 @Composable

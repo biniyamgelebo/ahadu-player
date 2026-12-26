@@ -39,6 +39,7 @@ import com.ahadu.player.data.Accent
 import com.ahadu.player.data.BackupCodec
 import com.ahadu.player.data.BackupPayload
 import com.ahadu.player.data.BackupCrypto
+import com.ahadu.player.data.BiometricCrypto
 import com.ahadu.player.data.CaptionBackground
 import com.ahadu.player.data.CaptionTextColor
 import com.ahadu.player.data.DeviceMedia
@@ -508,8 +509,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val biometricUnlockEnabled: StateFlow<Boolean> = prefs.biometricUnlockEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    fun setBiometricUnlockEnabled(enabled: Boolean) = viewModelScope.launch {
-        prefs.setBiometricUnlockEnabled(enabled)
+    val biometricMarker: StateFlow<String?> = prefs.biometricMarker
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun enableBiometricUnlock(encryptedMarker: String, onResult: (Boolean) -> Unit = {}) =
+        viewModelScope.launch {
+            val ok = runCatching { prefs.setBiometricAuth(true, encryptedMarker) }.isSuccess
+            onResult(ok)
+        }
+
+    fun disableBiometricUnlock() = viewModelScope.launch {
+        runCatching { BiometricCrypto.deleteKey() }
+        prefs.setBiometricAuth(false)
     }
 
     fun toggleFavorite(track: MediaTrack) = viewModelScope.launch {
