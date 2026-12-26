@@ -42,11 +42,15 @@ fun EqualizerBars(
         label = "phase",
     )
     val colors = MaterialTheme.colorScheme
+    val primary = colors.primary
+    val secondary = colors.secondary
+    val brush = androidx.compose.runtime.remember(primary, secondary) {
+        Brush.horizontalGradient(listOf(primary, secondary))
+    }
 
     Canvas(modifier) {
         val slot = size.width / (barCount * 1.7f)
         val barWidth = slot * 0.75f
-        val brush = Brush.horizontalGradient(listOf(colors.primary, colors.secondary))
         repeat(barCount) { index ->
             val wobble = if (animate) phase else 0f
             val level = 0.2f + 0.8f * abs(sin(wobble * (1f + index % 3) + index * 0.45f))

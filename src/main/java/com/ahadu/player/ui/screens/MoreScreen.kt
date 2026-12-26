@@ -62,7 +62,6 @@ import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.PlayArrow
 import com.ahadu.player.BuildConfig
 import com.ahadu.player.PlayerViewModel
-import com.ahadu.player.playback.AnalyticsEntry
 import com.ahadu.player.playback.PlaybackAnalytics
 import com.ahadu.player.playback.PlaybackCounters
 
@@ -76,7 +75,6 @@ fun MoreScreen(
     modifier: Modifier = Modifier,
 ) {
     val counters by PlaybackAnalytics.counters.collectAsStateWithLifecycle()
-    val events by PlaybackAnalytics.events.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
     var showFormats by remember { mutableStateOf(false) }
@@ -182,7 +180,6 @@ fun MoreScreen(
     if (showStats) {
         StatsDialog(
             counters = counters,
-            events = events,
             onReset = { PlaybackAnalytics.reset() },
             onDismiss = { showStats = false },
         )
@@ -358,34 +355,44 @@ private fun AboutDialog(onDismiss: () -> Unit) {
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun StatsDialog(
     counters: PlaybackCounters,
-    events: List<AnalyticsEntry>,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     var confirmReset by remember { mutableStateOf(false) }
-    val metrics = listOf(
-        "Plays" to counters.plays,
-        "Loading pauses" to counters.rebuffers,
-        "Errors" to counters.errors,
-        "Skipped frames" to counters.droppedFrames,
-        "Seeks" to counters.seeks,
-        "Quality changes" to counters.bitrateSwitches,
-    )
-    val hasData = counters != PlaybackCounters() || events.isNotEmpty()
+    val hasData = counters != PlaybackCounters()
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    val secondaryMetrics = listOf(
+        Triple("Loading pauses", counters.rebuffers, Color(0xFFF59E0B)),
+        Triple("Seeks", counters.seeks, colors.primary),
+        Triple("Skipped frames", counters.droppedFrames, Color(0xFF06B6D4)),
+        Triple("Quality switches", counters.bitrateSwitches, Color(0xFF8B5CF6)),
+        Triple("Errors", counters.errors, colors.error),
+    )
+
+    androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         containerColor = colors.surface,
-        shape = RoundedCornerShape(30.dp),
-        title = {
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .size(42.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF3B82F6)))
@@ -400,113 +407,100 @@ private fun StatsDialog(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("Playback stats", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Recorded on this device only",
+                        "Private · stored on this device only",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
                 }
+                if (hasData) {
+                    TextButton(onClick = { confirmReset = true }) {
+                        Text("Reset", color = colors.error)
+                    }
+                }
             }
-        },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+
+            // Hero total plays spotlight card
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colors.primary.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.24f)),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    metrics.chunked(2).forEach { rowItems ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rowItems.forEach { (label, value) ->
-                                StatTile(label, value, Modifier.weight(1f))
-                            }
-                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Recent activity",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (events.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = colors.primary.copy(alpha = 0.12f),
-                        ) {
-                            Text(
-                                "${events.size}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.primary,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
-                }
-
-                if (events.isEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                Row(
+                    Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            "Nothing recorded yet. Play a video or song and your activity will show up here.",
+                            "TOTAL PLAYS",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                            color = colors.primary,
+                        )
+                        Text(
+                            "${counters.plays}",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = colors.onSurface,
+                        )
+                        Text(
+                            if (counters.errors == 0 && counters.plays > 0) "Smooth playback with zero errors"
+                            else if (counters.plays == 0) "Start watching or listening to track insights"
+                            else "${counters.errors} playback error${if (counters.errors == 1) "" else "s"} recorded",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp),
                         )
                     }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        events.take(12).forEach { entry ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.surfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        entry.event.statLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.width(64.dp),
-                                    )
-                                    Text(
-                                        entry.detail.ifBlank { "—" },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp),
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        },
-        dismissButton = {
-            TextButton(onClick = { confirmReset = true }, enabled = hasData) { Text("Reset stats") }
-        },
-    )
+
+            // Metric tiles grid
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                secondaryMetrics.chunked(2).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { (label, value, accent) ->
+                            StatTile(label, value, accent, Modifier.weight(1f))
+                        }
+                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            androidx.compose.material3.Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Text("Done")
+            }
+        }
+    }
+
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
             shape = RoundedCornerShape(28.dp),
             title = { Text("Reset playback stats?") },
-            text = { Text("The counters and recent activity will be emptied.") },
+            text = { Text("The playback stat counters will be emptied.") },
             confirmButton = {
-                TextButton(onClick = { onReset(); confirmReset = false }) { Text("Reset") }
+                TextButton(onClick = { onReset(); confirmReset = false }) {
+                    Text("Reset", color = colors.error)
+                }
             },
             dismissButton = {
                 TextButton(onClick = { confirmReset = false }) { Text("Cancel") }
@@ -516,23 +510,38 @@ private fun StatsDialog(
 }
 
 @Composable
-private fun StatTile(label: String, value: Int, modifier: Modifier = Modifier) {
+private fun StatTile(label: String, value: Int, accent: Color, modifier: Modifier = Modifier) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
         modifier = modifier,
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-            Text(
-                "$value",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(28.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = if (value > 0) 1f else 0.35f))
             )
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    "$value",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (value > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

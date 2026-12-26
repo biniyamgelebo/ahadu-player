@@ -411,6 +411,16 @@ fun PlayerSettingsSheet(
                         onCheckedChange = viewModel::setEqEnabled,
                     )
                 }
+                if (settings.eqEnabled) {
+                    com.ahadu.player.ui.screens.EqCurve(
+                        values = settings.eqLevels,
+                        enabled = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .padding(vertical = 4.dp),
+                    )
+                }
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -429,7 +439,7 @@ fun PlayerSettingsSheet(
                 }
                 Text(
                     if (settings.eqEnabled) {
-                        "Need finer control? Open More → Equalizer for all five bands."
+                        "Need Bass Boost, Surround & 5-band faders? Open Equalizer."
                     } else {
                         "Presets unlock when the equalizer is switched on."
                     },

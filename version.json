@@ -1,6 +1,6 @@
 {
-  "versionName": "1.8.1",
-  "notes": "Restored the previous interface while keeping IPTV playlist support.",
+  "versionName": "1.9.3",
+  "notes": "Removed startup delays, smoother video and music lists, updated privacy policy and terms.",
   "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }

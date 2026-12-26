@@ -1,8 +1,10 @@
 package com.ahadu.player
 
 import android.app.Application
+import android.app.RecoverableSecurityException
 import android.content.ComponentName
 import android.content.Context
+import android.content.IntentSender
 import android.media.AudioManager
 import android.net.Uri
 import androidx.media3.common.PlaybackException
@@ -36,6 +38,7 @@ import androidx.media3.session.SessionToken
 import com.ahadu.player.data.Accent
 import com.ahadu.player.data.BackupCodec
 import com.ahadu.player.data.BackupPayload
+import com.ahadu.player.data.BackupCrypto
 import com.ahadu.player.data.CaptionBackground
 import com.ahadu.player.data.CaptionTextColor
 import com.ahadu.player.data.DeviceMedia
@@ -50,12 +53,15 @@ import com.ahadu.player.cast.CastUiState
 import com.ahadu.player.data.ThemeRepository
 import com.ahadu.player.data.SubtitleSpec
 import com.ahadu.player.data.without
+import com.ahadu.player.data.relinkBackup
+import com.ahadu.player.data.VersionCompare
 import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
 import com.ahadu.player.data.PinHasher
 import com.ahadu.player.data.PlayerPrefs
 import com.ahadu.player.data.PlayerSettings
 import com.ahadu.player.data.SavedQueue
+import com.ahadu.player.data.StorageAccess
 import com.ahadu.player.data.ThemeMode
 import com.ahadu.player.data.TrackCodec
 import com.ahadu.player.data.TrackCodec.toMediaItem
@@ -77,6 +83,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -99,7 +106,6 @@ import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -107,6 +113,23 @@ data class ThemeStoreState(
     val loading: Boolean = false,
     val themes: List<OnlineTheme> = emptyList(),
     val error: String? = null,
+)
+
+data class PlayerSettingsState(
+    val settings: PlayerSettings = PlayerSettings(),
+    val loaded: Boolean = false,
+)
+
+data class MediaTransferRequest(
+    val token: String,
+    val uris: List<Uri>,
+    val intentSender: IntentSender? = null,
+)
+
+data class DeviceFolderOption(
+    val name: String,
+    val relativePath: String,
+    val count: Int,
 )
 
 data class LyricsUiState(
@@ -119,12 +142,15 @@ data class LyricsUiState(
 data class PrivateMoveRequest(
     val token: String,
     val sourceUris: List<Uri>,
+    val intentSender: IntentSender? = null,
 )
 
 private data class StagedPrivateMove(
     val tracks: List<MediaTrack>,
     val files: List<File>,
     val completion: CompletableDeferred<Boolean>,
+    val sourceUris: List<Uri>,
+    val retryDeleteAfterApproval: Boolean,
 )
 
 /**
@@ -139,10 +165,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val prefs = PlayerPrefs(application)
 
-    private val controllerFuture = MediaController.Builder(
-        application,
-        SessionToken(application, ComponentName(application, PlaybackService::class.java)),
-    ).buildAsync()
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+    private var controllerConnectionStarted = false
 
     private var connectedController: MediaController? = null
     private var autoQuality = true
@@ -228,10 +252,45 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val privateMoveMutex = Mutex()
     private val pendingPrivateMoves = mutableMapOf<String, StagedPrivateMove>()
-    private val _privateMoveRequests = Channel<PrivateMoveRequest>(Channel.BUFFERED)
-    val privateMoveRequests = _privateMoveRequests.receiveAsFlow()
+    private val _privateMoveRequest = MutableStateFlow<PrivateMoveRequest?>(null)
+    val privateMoveRequest: StateFlow<PrivateMoveRequest?> = _privateMoveRequest.asStateFlow()
 
-    val settings: StateFlow<PlayerSettings> = prefs.settings
+    fun dismissPrivateMovePrompt(token: String) {
+        if (_privateMoveRequest.value?.token == token) _privateMoveRequest.value = null
+    }
+
+    private data class PendingMediaTransfer(
+        val tracks: List<MediaTrack>,
+        val targetRelativePath: String,
+        val displayFolder: String,
+        val copy: Boolean,
+        val completion: CompletableDeferred<Boolean>,
+    )
+
+    private val pendingMediaTransfers = mutableMapOf<String, PendingMediaTransfer>()
+    private val _mediaTransferRequest = MutableStateFlow<MediaTransferRequest?>(null)
+    val mediaTransferRequest: StateFlow<MediaTransferRequest?> = _mediaTransferRequest.asStateFlow()
+
+    fun dismissMediaTransferPrompt(token: String) {
+        if (_mediaTransferRequest.value?.token == token) _mediaTransferRequest.value = null
+    }
+
+    fun completeMediaTransfer(token: String, granted: Boolean) {
+        val transfer = pendingMediaTransfers.remove(token) ?: return
+        dismissMediaTransferPrompt(token)
+        transfer.completion.complete(granted)
+    }
+
+    val settingsState: StateFlow<PlayerSettingsState> = prefs.settings
+        .map { PlayerSettingsState(settings = it, loaded = true) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            PlayerSettingsState(settings = PlayerSettings(themeMode = prefs.cachedThemeMode)),
+        )
+
+    val settings: StateFlow<PlayerSettings> = settingsState
+        .map { it.settings }
         .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerSettings())
 
     private val deviceMediaRepository = DeviceMediaRepository(application)
@@ -247,23 +306,80 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         context = application,
         onSessionConnected = { handleCastSessionConnected() },
         onSessionEnded = {
+            resumeLocallyAfterCast()
             _messages.tryEmit("Disconnected from Chromecast")
         },
         onMessage = { _messages.tryEmit(it) },
+        onFinished = { onCastItemFinished() },
     )
+
+    private fun onCastItemFinished() {
+        val player = connectedController ?: return
+        if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+            castMediaId = null
+            player.seekTo(0)
+        } else if (settings.value.autoplayNext && player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
+        }
+    }
 
     private fun handleCastSessionConnected() {
         val current = _queue.value.current ?: return
         val position = _uiState.value.positionMs
         val wasPlaying = _uiState.value.isPlaying
+        castMediaId = current.id
         connectedController?.pause()
         castManager.castTrack(current, position, wasPlaying)
     }
 
     val castState: StateFlow<CastUiState> = castManager.state
 
+    private var castInitializationStarted = false
+
+    fun initializeCastIfNeeded() {
+        if (castInitializationStarted) return
+        castInitializationStarted = true
+        viewModelScope.launch(Dispatchers.Main) {
+            castManager.initialize()
+        }
+    }
+
+    private var castMediaId: String? = null
+
+    private val casting: Boolean get() = castState.value.connected
+
+    /** Keeps the phone silent and sends new items or play requests to the TV. */
+    private fun forwardToCast(player: Player) {
+        val controller = connectedController ?: return
+        val track = player.currentMediaItem?.toTrackOrNull() ?: return
+        if (track.id != castMediaId) {
+            val position = player.currentPosition
+            castMediaId = track.id
+            controller.pause()
+            castManager.castTrack(track, position, true)
+        } else if (player.playWhenReady) {
+            controller.pause()
+            castManager.play()
+        }
+    }
+
+    private fun resumeLocallyAfterCast() {
+        val position = _uiState.value.positionMs
+        val player = connectedController ?: return
+        if (player.currentMediaItem?.mediaId == castMediaId) player.seekTo(position)
+        castMediaId = null
+    }
+
+    /** Shows the TV's position and play state while casting. */
+    private fun syncFromCast() {
+        if (!casting) return
+        val position = castManager.positionMs() ?: return
+        _uiState.update { it.copy(positionMs = position, isPlaying = castManager.isPlaying()) }
+    }
+
     fun castCurrentTrack() {
         val current = _queue.value.current ?: return
+        castMediaId = current.id
         connectedController?.pause()
         castManager.castTrack(current, _uiState.value.positionMs, true)
     }
@@ -382,8 +498,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val favoriteIds: StateFlow<Set<String>> = prefs.favoriteIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    val pinHash: StateFlow<String?> = prefs.pinHash
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    data class PrivatePinState(val loaded: Boolean = false, val hash: String? = null)
+
+    /** One atomic state prevents the Private screen from seeing "no PIN" before storage loads. */
+    val privatePinState: StateFlow<PrivatePinState> = prefs.pinHash
+        .map { PrivatePinState(loaded = true, hash = it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PrivatePinState())
 
     val biometricUnlockEnabled: StateFlow<Boolean> = prefs.biometricUnlockEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -403,13 +523,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit(if (favorite) "Added to favorites" else "Removed from favorites")
     }
 
-    init {
-        // Defer cast initialization to avoid blocking app launch
-        viewModelScope.launch(Dispatchers.Main) {
-            castManager.initialize()
-        }
-        controllerFuture.addListener({
-            val mediaController = runCatching { controllerFuture.get() }.getOrNull()
+    fun initializePlaybackController() {
+        if (controllerConnectionStarted) return
+        controllerConnectionStarted = true
+        val future = MediaController.Builder(
+            app,
+            SessionToken(app, ComponentName(app, PlaybackService::class.java)),
+        ).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            val mediaController = runCatching { future.get() }.getOrNull()
             if (mediaController == null) {
                 _messages.tryEmit("Playback service is unavailable")
                 return@addListener
@@ -420,13 +543,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             syncFrom(mediaController, forceQueue = true)
             restoreQueueIfNeeded(mediaController)
             applyDefaultSpeed(mediaController)
-        }, ContextCompat.getMainExecutor(application))
+        }, ContextCompat.getMainExecutor(app))
+    }
 
+    init {
         viewModelScope.launch {
             while (isActive) {
                 val player = connectedController?.takeIf { it.isConnected }
                 if (player != null) {
                     syncPosition(player)
+                    syncFromCast()
                 }
                 delay(500)
             }
@@ -450,7 +576,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
-            _queue.map { it.current }.collect { track ->
+            _queue.map { it.current }.distinctUntilChanged().collect { track ->
                 loadLyricsFor(track)
             }
         }
@@ -463,6 +589,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val queueChanged = events.contains(Player.EVENT_TIMELINE_CHANGED) ||
                 events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
             syncFrom(player, forceQueue = queueChanged)
+            if (casting) forwardToCast(player)
+            syncFromCast()
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            if (casting) castManager.setSpeed(playbackParameters.speed)
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            // A real seek from the notification; small re-reads of the same spot are ignored.
+            if (casting && reason == Player.DISCONTINUITY_REASON_SEEK &&
+                newPosition.mediaItem?.mediaId == castMediaId &&
+                oldPosition.mediaItem?.mediaId == castMediaId &&
+                kotlin.math.abs(newPosition.positionMs - oldPosition.positionMs) > 1_000
+            ) castManager.seekTo(newPosition.positionMs)
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -608,6 +753,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // ---- transport ----
 
     fun playPause() = withController { player ->
+        if (casting) {
+            castManager.togglePlayback()
+            return@withController
+        }
         player.currentMediaItem?.toTrackOrNull()?.let { requireLocalNetwork(listOf(it.uri)) }
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         if (player.playWhenReady) player.pause() else player.play()
@@ -616,15 +765,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun next() = withController { it.seekToNextMediaItem() }
 
     fun previous() = withController { player ->
-        if (player.currentPosition > 3_000) player.seekTo(0) else player.seekToPreviousMediaItem()
+        val position = if (casting) _uiState.value.positionMs else player.currentPosition
+        if (position > 3_000) seekTo(0) else player.seekToPreviousMediaItem()
     }
 
     fun seekTo(positionMs: Long) = withController { player ->
         val duration = player.duration
-        player.seekTo(if (duration > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0))
+        val target = if (duration > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0)
+        if (casting) castManager.seekTo(target) else player.seekTo(target)
     }
 
-    fun seekBy(deltaMs: Long) = withController { seekTo(it.currentPosition + deltaMs) }
+    fun seekBy(deltaMs: Long) = withController {
+        seekTo((if (casting) _uiState.value.positionMs else it.currentPosition) + deltaMs)
+    }
 
     fun seekToPercent(percent: Float) = withController { player ->
         if (player.duration > 0) seekTo((player.duration * percent.coerceIn(0f, 1f)).toLong())
@@ -771,39 +924,72 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setEqLevels(levels: List<Float>) = viewModelScope.launch { prefs.setEqLevels(levels) }
 
-    fun setPin(pin: String) = viewModelScope.launch {
+    fun setBassBoost(strength: Float) = viewModelScope.launch { prefs.setBassBoost(strength) }
+
+    fun setVirtualizer(strength: Float) = viewModelScope.launch { prefs.setVirtualizer(strength) }
+
+    fun setLoudnessGain(gain: Float) = viewModelScope.launch { prefs.setLoudnessGain(gain) }
+
+    fun resetEqualizer() = viewModelScope.launch {
+        prefs.setEqLevels(PlayerSettings.DEFAULT_EQ_LEVELS)
+        prefs.setBassBoost(0f)
+        prefs.setVirtualizer(0f)
+        prefs.setLoudnessGain(0f)
+    }
+
+    fun setPin(pin: String, onSaved: (Boolean) -> Unit = {}) = viewModelScope.launch {
         if (pin.length !in 4..8 || pin.any { !it.isDigit() }) {
             _messages.tryEmit("Use a PIN with 4–8 digits")
+            onSaved(false)
             return@launch
         }
-        prefs.setPinHash(withContext(Dispatchers.Default) { PinHasher.hash(pin) })
-        _messages.tryEmit("PIN saved")
+        val saved = try {
+            val hash = withContext(Dispatchers.Default) { PinHasher.hash(pin) }
+            prefs.setPinHash(hash)
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (saved) _messages.tryEmit("PIN saved")
+        else _messages.tryEmit("Couldn't save the PIN")
+        onSaved(saved)
     }
 
     /** Calls [onResult] with null on success, or with the message to show. */
     fun verifyPin(pin: String, onResult: (String?) -> Unit) {
         viewModelScope.launch {
-            if (pin.isEmpty()) {
-                onResult("Enter your PIN")
-                return@launch
+            try {
+                if (pin.length !in 4..8 || pin.any { !it.isDigit() }) {
+                    onResult("Enter your 4–8 digit PIN")
+                    return@launch
+                }
+                val stored = prefs.pinHash.first() ?: run {
+                    onResult("Create a PIN before unlocking")
+                    return@launch
+                }
+                val waitMs = prefs.pinLockRemainingMs()
+                if (waitMs > 0) {
+                    onResult("Too many tries. Wait ${waitMs / 1000 + 1} seconds.")
+                    return@launch
+                }
+                val correct = withContext(Dispatchers.Default) { PinHasher.verify(pin, stored) }
+                prefs.recordPinAttempt(correct)
+                if (correct && PinHasher.isLegacy(stored)) {
+                    prefs.setPinHash(withContext(Dispatchers.Default) { PinHasher.hash(pin) })
+                }
+                onResult(if (correct) null else "Wrong PIN · try again")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                onResult("Couldn't verify the PIN. Please try again.")
             }
-            val stored = pinHash.value ?: return@launch
-            val waitMs = prefs.pinLockedUntil() - System.currentTimeMillis()
-            if (waitMs > 0) {
-                onResult("Too many tries. Wait ${waitMs / 1000 + 1} seconds.")
-                return@launch
-            }
-            val correct = withContext(Dispatchers.Default) { PinHasher.verify(pin, stored) }
-            prefs.recordPinAttempt(correct)
-            if (correct && PinHasher.isLegacy(stored)) {
-                prefs.setPinHash(withContext(Dispatchers.Default) { PinHasher.hash(pin) })
-            }
-            onResult(if (correct) null else "Wrong PIN · try again")
         }
     }
 
     fun addPrivate(track: MediaTrack) = viewModelScope.launch {
-        if (pinHash.value == null) {
+        if (prefs.pinHash.first() == null) {
             _messages.tryEmit("Set a PIN before moving items to private")
             return@launch
         }
@@ -811,7 +997,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun securePrivateFiles(tracks: List<MediaTrack>) = viewModelScope.launch {
-        if (pinHash.value == null) {
+        if (prefs.pinHash.first() == null) {
             _messages.tryEmit("Set a PIN before moving items to private")
             return@launch
         }
@@ -823,9 +1009,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _messages.tryEmit("Use a PIN with 4–8 digits")
             return@launch
         }
-        prefs.setPinHash(withContext(Dispatchers.Default) { PinHasher.hash(pin) })
-        _messages.tryEmit("PIN saved")
-        privateMoveMutex.withLock { moveTracksToPrivate(listOf(track)) }
+        try {
+            val hash = withContext(Dispatchers.Default) { PinHasher.hash(pin) }
+            prefs.setPinHash(hash)
+            _messages.tryEmit("PIN saved")
+            privateMoveMutex.withLock { moveTracksToPrivate(listOf(track)) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _messages.tryEmit("Couldn't finish setting up Private. Reopen Ahadu to recover any interrupted move.")
+        }
     }
 
     private suspend fun moveTracksToPrivate(tracks: List<MediaTrack>) {
@@ -866,22 +1059,70 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 continue
             }
             val (privateTrack, privateFile) = staged
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                source.scheme == "content" && source.authority == "media"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                source.scheme == "content" && source.authority == "media" &&
+                !StorageAccess.hasAllFilesAccess()
             ) {
                 mediaStoreTracks += privateTrack
                 mediaStoreFiles += privateFile
                 mediaStoreUris += source
-            } else if (deleteSource(source)) {
-                stagedTracks += privateTrack
             } else {
-                // Keep the private file as a fallback; original deletion failed
-                // but the private copy is preserved so the file isn't lost
-                stagedTracks += privateTrack
+                // Journal before deleting the user's original. If the process
+                // is killed after deletion but before DataStore commits, the
+                // next launch can recover the app-private copy.
+                try {
+                    writePrivateMoveJournal(source, privateTrack)
+                } catch (error: Throwable) {
+                    withContext(Dispatchers.IO) { privateFile.delete() }
+                    throw error
+                }
+                try {
+                    if (deleteSource(source)) {
+                        stagedTracks += privateTrack
+                    } else {
+                        // Some document providers can return false even after the
+                        // row has disappeared. Verify before deleting our only copy.
+                        when (sourceExists(source)) {
+                            false -> stagedTracks += privateTrack
+                            true -> {
+                                val removed = withContext(Dispatchers.IO) {
+                                    !privateFile.exists() || privateFile.delete()
+                                }
+                                if (removed) clearPrivateMoveJournal(privateTrack)
+                                // If cleanup fails, keep the journal so startup recovery can retry.
+                                failed++
+                            }
+                            null -> {
+                                // Keep both the staged copy and the journal until the
+                                // provider can answer reliably on a later launch.
+                                failed++
+                            }
+                        }
+                    }
+                } catch (recoverable: RecoverableSecurityException) {
+                    awaitPrivateMoveConfirmation(
+                        tracks = listOf(privateTrack),
+                        files = listOf(privateFile),
+                        sourceUris = listOf(source),
+                        retryDeleteAfterApproval = true,
+                        intentSender = recoverable.userAction.actionIntent.intentSender,
+                    )
+                }
             }
         }
 
-        if (stagedTracks.isNotEmpty()) savePrivateTracks(stagedTracks)
+        if (stagedTracks.isNotEmpty()) {
+            // Leave journal entries in place unless persistence succeeds.
+            try {
+                savePrivateTracks(stagedTracks)
+                stagedTracks.forEach { clearPrivateMoveJournal(it) }
+                loadDeviceMedia()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _messages.tryEmit("The original was removed; Ahadu kept a recovery copy and will retry saving it.")
+            }
+        }
         if (streamTracks.isNotEmpty()) {
             streamTracks.forEach { prefs.addPrivateId(it.id) }
             removeFromQueues(streamTracks.map { it.id }.toSet())
@@ -891,16 +1132,49 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         if (mediaStoreTracks.isNotEmpty()) {
-            val token = UUID.randomUUID().toString()
-            val completion = CompletableDeferred<Boolean>()
-            pendingPrivateMoves[token] = StagedPrivateMove(
-                tracks = mediaStoreTracks,
-                files = mediaStoreFiles,
-                completion = completion,
-            )
-            _messages.tryEmit("Confirm moving the selected file to private storage")
-            _privateMoveRequests.send(PrivateMoveRequest(token, mediaStoreUris))
-            completion.await()
+            try {
+                mediaStoreTracks.forEachIndexed { index, moved ->
+                    writePrivateMoveJournal(mediaStoreUris[index], moved)
+                }
+            } catch (error: Throwable) {
+                withContext(Dispatchers.IO) { mediaStoreFiles.forEach { it.delete() } }
+                throw error
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                awaitPrivateMoveConfirmation(
+                    tracks = mediaStoreTracks,
+                    files = mediaStoreFiles,
+                    sourceUris = mediaStoreUris,
+                    retryDeleteAfterApproval = false,
+                )
+            } else {
+                // Android 10 (API 29) uses RecoverableSecurityException instead
+                // of MediaStore.createDeleteRequest. Ask the system to grant
+                // deletion access, then retry the exact selected URI.
+                mediaStoreTracks.forEachIndexed { index, track ->
+                    val source = mediaStoreUris[index]
+                    val file = mediaStoreFiles[index]
+                    try {
+                        val removed = deleteSource(source) || sourceExists(source) == false
+                        if (removed) {
+                            savePrivateTracks(listOf(track))
+                            clearPrivateMoveJournal(track)
+                        } else {
+                            val cleaned = withContext(Dispatchers.IO) { !file.exists() || file.delete() }
+                            if (cleaned) clearPrivateMoveJournal(track)
+                            failed++
+                        }
+                    } catch (recoverable: RecoverableSecurityException) {
+                        awaitPrivateMoveConfirmation(
+                            tracks = listOf(track),
+                            files = listOf(file),
+                            sourceUris = listOf(source),
+                            retryDeleteAfterApproval = true,
+                            intentSender = recoverable.userAction.actionIntent.intentSender,
+                        )
+                    }
+                }
+            }
         }
         when {
             failed > 0 && stagedTracks.isEmpty() && mediaStoreTracks.isEmpty() ->
@@ -909,32 +1183,275 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private suspend fun savePrivateTracks(tracks: List<MediaTrack>) {
-        for (track in tracks) prefs.storePrivateTrack(track)
+    private suspend fun awaitPrivateMoveConfirmation(
+        tracks: List<MediaTrack>,
+        files: List<File>,
+        sourceUris: List<Uri>,
+        retryDeleteAfterApproval: Boolean,
+        intentSender: IntentSender? = null,
+    ) {
+        val token = UUID.randomUUID().toString()
+        val completion = CompletableDeferred<Boolean>()
+        pendingPrivateMoves[token] = StagedPrivateMove(
+            tracks = tracks,
+            files = files,
+            completion = completion,
+            sourceUris = sourceUris,
+            retryDeleteAfterApproval = retryDeleteAfterApproval,
+        )
+        _messages.tryEmit("Confirm moving the selected file to private storage")
+        _privateMoveRequest.value = PrivateMoveRequest(token, sourceUris, intentSender)
+        completion.await()
+    }
+
+    private val moveJournal by lazy { app.getSharedPreferences("private_moves", Context.MODE_PRIVATE) }
+    private val privateDeleteJournal by lazy { app.getSharedPreferences("private_deletes", Context.MODE_PRIVATE) }
+    private val privateCleanupJournal by lazy { app.getSharedPreferences("private_cleanup", Context.MODE_PRIVATE) }
+
+    private suspend fun writePrivateDeleteJournal(track: MediaTrack) = withContext(Dispatchers.IO) {
+        check(privateDeleteJournal.edit().putString(track.id, track.uri).commit()) {
+            "Could not save the private-delete recovery record"
+        }
+    }
+
+    private suspend fun clearPrivateDeleteJournal(id: String) = withContext(Dispatchers.IO) {
+        check(privateDeleteJournal.edit().remove(id).commit()) {
+            "Could not clear the private-delete recovery record"
+        }
+    }
+
+    private suspend fun writePrivateCleanupJournal(track: MediaTrack) = withContext(Dispatchers.IO) {
+        check(privateCleanupJournal.edit().putString(track.id, track.uri).commit()) {
+            "Could not save the private-cleanup recovery record"
+        }
+    }
+
+    private suspend fun clearPrivateCleanupJournal(id: String) = withContext(Dispatchers.IO) {
+        check(privateCleanupJournal.edit().remove(id).commit()) {
+            "Could not clear the private-cleanup recovery record"
+        }
+    }
+
+    /**
+     * Finishes cleanup after a restore committed. If the item is still marked
+     * private, the restore did not commit and its only copy must be retained.
+     */
+    private suspend fun recoverInterruptedPrivateCleanup() {
+        privateCleanupJournal.all.forEach { (rawId, rawUri) ->
+            try {
+                val id = rawId as? String ?: return@forEach
+                val uriText = rawUri as? String ?: return@forEach
+                val uri = runCatching { Uri.parse(uriText) }.getOrNull() ?: return@forEach
+                if (id in prefs.privateIds.first()) {
+                    // Restore never committed: keep the private item and discard
+                    // only this stale cleanup intent.
+                    clearPrivateCleanupJournal(id)
+                    return@forEach
+                }
+                if (!isInPrivateStorage(uri)) {
+                    clearPrivateCleanupJournal(id)
+                    return@forEach
+                }
+                val path = uri.path ?: return@forEach
+                val removed = withContext(Dispatchers.IO) {
+                    File(path).let { !it.exists() || it.delete() }
+                }
+                if (removed) clearPrivateCleanupJournal(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep this entry so the cleanup can be retried on a later launch.
+            }
+        }
+    }
+
+    /** Completes deletes interrupted after the user confirmed them. */
+    private suspend fun recoverInterruptedPrivateDeletes() {
+        privateDeleteJournal.all.forEach { (rawId, rawUri) ->
+            try {
+                val id = rawId as? String ?: return@forEach
+                val uriText = rawUri as? String ?: return@forEach
+                val uri = runCatching { Uri.parse(uriText) }.getOrNull() ?: return@forEach
+                if (isInPrivateStorage(uri)) {
+                    val path = uri.path ?: return@forEach
+                    val file = File(path)
+                    val removed = withContext(Dispatchers.IO) { !file.exists() || file.delete() }
+                    if (!removed) return@forEach
+                }
+                // This also removes stale references from playlists, history, favorites,
+                // subtitle metadata and the persisted queue.
+                prefs.forgetTracks(setOf(id))
+                clearPrivateDeleteJournal(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep this journal entry for the next application start.
+            }
+        }
+    }
+
+    private suspend fun writePrivateMoveJournal(
+        source: Uri,
+        track: MediaTrack,
+        copyOnly: Boolean = false,
+    ) {
+        withContext(Dispatchers.IO) {
+            val mode = if (copyOnly) "copy-only\n" else ""
+            check(moveJournal.edit()
+                .putString(track.uri, mode + source.toString() + "\n" + TrackCodec.encode(track))
+                .commit()) { "Could not save the private-file recovery record" }
+        }
+    }
+
+    private suspend fun clearPrivateMoveJournal(track: MediaTrack) {
+        withContext(Dispatchers.IO) {
+            check(moveJournal.edit().remove(track.uri).commit()) {
+                "Could not clear the private-file recovery record"
+            }
+        }
+    }
+
+    /** Finishes moves that were cut off between copying, deleting and saving metadata. */
+    private suspend fun recoverInterruptedMoves() {
+        moveJournal.all.forEach { (key, value) ->
+            try {
+                val raw = value as? String ?: return@forEach
+                val copyOnly = raw.startsWith("copy-only\n")
+                val record = if (copyOnly) raw.removePrefix("copy-only\n") else raw
+                val parts = record.split("\n", limit = 2)
+                val sourceUri = runCatching { Uri.parse(parts[0]) }.getOrNull() ?: return@forEach
+                val track = parts.getOrNull(1)?.let(TrackCodec::decode) ?: return@forEach
+                val privateUri = Uri.parse(track.uri)
+                if (!isInPrivateStorage(privateUri)) return@forEach
+                val copy = File(privateUri.path ?: return@forEach)
+                if (!copy.exists()) {
+                    withContext(Dispatchers.IO) { moveJournal.edit().remove(key).commit() }
+                    return@forEach
+                }
+                val isAlreadySaved = track.id in prefs.privateIds.first() &&
+                    prefs.localTracks.first().any { it.id == track.id && it.uri == track.uri }
+                if (isAlreadySaved) {
+                    withContext(Dispatchers.IO) { moveJournal.edit().remove(key).commit() }
+                    return@forEach
+                }
+                if (copyOnly) {
+                    // Imports never delete the selected source, so recovery can
+                    // safely commit the private copy even if the provider is offline.
+                    savePrivateTracks(listOf(track))
+                    withContext(Dispatchers.IO) { moveJournal.edit().remove(key).commit() }
+                    return@forEach
+                }
+
+                // null means the provider denied or could not answer the check; do
+                // not delete either copy or make assumptions in that case.
+                val originalExists = sourceExists(sourceUri) ?: return@forEach
+                if (!originalExists) {
+                    // The original is gone. Keep the recovery record until this
+                    // metadata write succeeds; retrying is idempotent by stable id.
+                    savePrivateTracks(listOf(track))
+                    withContext(Dispatchers.IO) { moveJournal.edit().remove(key).commit() }
+                } else if (System.currentTimeMillis() - copy.lastModified() > PRIVATE_MOVE_RECOVERY_TTL_MS) {
+                    // Original is still safe in shared storage; discard stale staged data.
+                    withContext(Dispatchers.IO) {
+                        copy.delete()
+                        moveJournal.edit().remove(key).commit()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Retain the recovery journal so an I/O or DataStore failure is retried later.
+            }
+        }
+    }
+
+    private suspend fun sourceExists(uri: Uri): Boolean? = withContext(Dispatchers.IO) {
+        runCatching {
+            when (uri.scheme) {
+                "file" -> File(uri.path ?: return@withContext null).exists()
+                "content" -> app.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { it.count > 0 } ?: return@withContext null
+                else -> return@withContext null
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun savePrivateTracks(tracks: List<MediaTrack>, successMessage: String? = null) {
+        prefs.storePrivateTracks(tracks)
         removeFromQueues(tracks.map { it.id }.toSet())
         refreshDeviceMedia()
-        _messages.tryEmit(
-            if (tracks.size == 1) "Moved to private storage"
-            else "Moved ${tracks.size} items to private storage"
-        )
+        _messages.tryEmit(successMessage ?: if (tracks.size == 1) "Moved to private storage"
+        else "Moved ${tracks.size} items to private storage")
     }
 
     /** Called after Android's MediaStore delete confirmation has completed. */
     fun completePrivateMove(token: String, deleted: Boolean) {
         val pending = pendingPrivateMoves.remove(token) ?: return
+        dismissPrivateMovePrompt(token)
         viewModelScope.launch {
+            var persisted = false
+            var cleanupComplete = false
             try {
-                if (deleted) savePrivateTracks(pending.tracks)
-                else {
-                    withContext(Dispatchers.IO) { pending.files.forEach { it.delete() } }
+                if (deleted) {
+                    val sourcesRemoved = if (pending.retryDeleteAfterApproval) {
+                        pending.sourceUris.all { source ->
+                            deleteSource(source) || sourceExists(source) == false
+                        }
+                    } else true
+                    if (sourcesRemoved) {
+                        savePrivateTracks(pending.tracks)
+                        persisted = true
+                    } else {
+                        val originalsStillExist = pending.sourceUris.all { source -> sourceExists(source) == true }
+                        if (originalsStillExist) {
+                            val allCopiesRemoved = withContext(Dispatchers.IO) {
+                                pending.files.all { file -> !file.exists() || file.delete() }
+                            }
+                            if (allCopiesRemoved) {
+                                pending.tracks.forEach { clearPrivateMoveJournal(it) }
+                                cleanupComplete = true
+                            }
+                            _messages.tryEmit("The original file was not removed. It remains in your library.")
+                        } else {
+                            _messages.tryEmit("The original could not be verified; Ahadu kept a recovery copy.")
+                        }
+                    }
+                } else {
+                    val allCopiesRemoved = withContext(Dispatchers.IO) {
+                        pending.files.all { file -> !file.exists() || file.delete() }
+                    }
+                    if (allCopiesRemoved) {
+                        pending.tracks.forEach { clearPrivateMoveJournal(it) }
+                        cleanupComplete = true
+                    }
+                    // If a staged copy could not be removed, retain its journal;
+                    // recovery will remove it later after confirming the source exists.
                     _messages.tryEmit("Move cancelled. The original file is unchanged.")
                 }
             } catch (cancelled: CancellationException) {
+                // Keep journal + staged file: recovery will finish the move if
+                // Android already deleted the original.
                 throw cancelled
             } catch (_: Exception) {
-                _messages.tryEmit("Couldn't update the private library")
+                _messages.tryEmit(
+                    if (deleted) "The original was removed; Ahadu kept a recovery copy and will retry saving it."
+                    else "Couldn't finish cancelling the move. Please reopen Private to check the file."
+                )
             } finally {
-                pending.completion.complete(deleted)
+                try {
+                    if (persisted || cleanupComplete) {
+                        pending.tracks.forEach { track ->
+                            runCatching { clearPrivateMoveJournal(track) }
+                        }
+                    }
+                } finally {
+                    pending.completion.complete(persisted || cleanupComplete || !deleted)
+                }
             }
         }
     }
@@ -980,11 +1497,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             ) to destination
         }
 
-    /** Copies an app-private vault file back to shared storage before removing its private marker. */
+    /**
+     * Copies an app-private vault file back to shared storage before removing its private marker.
+     *
+     * Some OEM MediaStore implementations expose custom folder names (for example "snaptube/")
+     * in RELATIVE_PATH but reject them when an app inserts a new media row. Restore therefore
+     * validates the original top-level directory and falls back to a standard public media folder.
+     * The private source is never removed here; the caller only removes it after metadata commits.
+     */
     private suspend fun restoreFromPrivateStorage(track: MediaTrack): MediaTrack = withContext(Dispatchers.IO) {
         val source = Uri.parse(track.uri)
         check(isInPrivateStorage(source)) { "This item is not stored in Ahadu's private files" }
         val privateFile = File(source.path ?: error("Private file path is unavailable"))
+        check(privateFile.isFile && privateFile.exists()) { "The private file is missing" }
         val mimeType = track.mimeType
             ?: android.webkit.MimeTypeMap.getSingleton()
                 .getMimeTypeFromExtension(privateFile.extension.lowercase())
@@ -998,10 +1523,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val displayName = if (candidateName.contains('.') || extension == null) candidateName
         else "$candidateName.$extension"
         val defaultFolder = if (kind == MediaKind.Audio) "Music/Ahadu" else "Movies/Ahadu"
-        val relativePath = track.restoreRelativePath
-            ?.takeIf { it.isNotBlank() && !it.startsWith('/') && !it.contains("..") }
-            ?.let { if (it.endsWith('/')) it else "$it/" }
-            ?: "$defaultFolder/"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val collection = if (kind == MediaKind.Audio) {
@@ -1009,37 +1530,96 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             }
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-                if (kind == MediaKind.Audio) put(MediaStore.Audio.Media.IS_MUSIC, 1)
+
+            // RELATIVE_PATH must start with a directory allowed for the media collection.
+            // Vendor folders such as "snaptube/" are not valid top-level destinations.
+            val allowedRoots = if (kind == MediaKind.Audio) {
+                setOf("Music", "Podcasts", "Ringtones", "Alarms", "Notifications", "Audiobooks", "Recordings")
+            } else {
+                setOf("DCIM", "Movies", "Pictures")
             }
-            val destination = app.contentResolver.insert(collection, values)
-                ?: error("Could not create a shared-storage file")
+            fun validatedRelativePath(raw: String?): String? {
+                if (raw.isNullOrBlank()) return null
+                val pieces = raw.replace('\\', '/').trim('/').split('/')
+                    .filter { it.isNotBlank() }
+                if (pieces.isEmpty() || pieces.any { it == "." || it == ".." || it.contains(':') }) return null
+                if (pieces.first() !in allowedRoots) return null
+                return pieces.joinToString("/", postfix = "/")
+            }
+
+            val rootFolder = if (kind == MediaKind.Audio) "Music/" else "Movies/"
+            val relativePathCandidates = listOfNotNull(
+                validatedRelativePath(track.restoreRelativePath),
+                "$defaultFolder/",
+                rootFolder,
+            ).distinct()
+
+            var destination: Uri? = null
+            var actualRelativePath: String? = null
+            var lastInsertError: Exception? = null
+            for (relativePath in relativePathCandidates) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    if (kind == MediaKind.Audio) put(MediaStore.Audio.Media.IS_MUSIC, 1)
+                }
+                try {
+                    val inserted = app.contentResolver.insert(collection, values)
+                    if (inserted != null) {
+                        destination = inserted
+                        actualRelativePath = relativePath
+                        break
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Try the next standard location. Keep the last failure for a useful message.
+                    lastInsertError = error
+                }
+            }
+            val destinationUri = destination ?: throw IllegalStateException(
+                "Android would not allow restoring this file to Music or Movies. Check storage space and permissions.",
+                lastInsertError,
+            )
+            val publishedPath = actualRelativePath ?: rootFolder
             try {
                 privateFile.inputStream().use { input ->
-                    app.contentResolver.openOutputStream(destination, "w")
+                    app.contentResolver.openOutputStream(destinationUri, "w")
                         ?.use { output -> input.copyTo(output) }
                         ?: error("Could not write the restored file")
                 }
                 val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                check(app.contentResolver.update(destination, published, null, null) > 0) {
+                check(app.contentResolver.update(destinationUri, published, null, null) > 0) {
                     "Could not finish restoring the file"
                 }
-            } catch (error: Throwable) {
-                runCatching { app.contentResolver.delete(destination, null, null) }
+            } catch (cancelled: CancellationException) {
+                runCatching { app.contentResolver.delete(destinationUri, null, null) }
+                throw cancelled
+            } catch (error: Exception) {
+                runCatching { app.contentResolver.delete(destinationUri, null, null) }
                 throw error
             }
+            // Normalize VOLUME_EXTERNAL_PRIMARY -> VOLUME_EXTERNAL so the restored
+            // URI matches DeviceMediaRepository exactly and never creates duplicates.
+            val canonicalUri = runCatching {
+                val id = android.content.ContentUris.parseId(destinationUri)
+                val externalCollection = if (kind == MediaKind.Audio) {
+                    MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                } else {
+                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                }
+                android.content.ContentUris.withAppendedId(externalCollection, id)
+            }.getOrDefault(destinationUri)
             return@withContext track.copy(
-                id = destination.toString(),
-                uri = destination.toString(),
+                id = canonicalUri.toString(),
+                uri = canonicalUri.toString(),
                 mimeType = mimeType,
                 kind = kind,
-                folder = relativePath.trimEnd('/').substringAfterLast('/'),
+                folder = publishedPath.trimEnd('/').substringAfterLast('/'),
                 restoreDisplayName = displayName,
-                restoreRelativePath = relativePath,
+                restoreRelativePath = publishedPath,
             )
         }
 
@@ -1084,11 +1664,262 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 kind = kind,
                 folder = "Ahadu",
                 restoreDisplayName = destinationFile.name,
-                restoreRelativePath = relativePath,
+                restoreRelativePath = "$defaultFolder/",
             )
         } catch (error: Throwable) {
             destinationFile.delete()
             throw error
+        }
+    }
+
+    // ---- private file manager ----
+
+    fun privateFileSize(track: MediaTrack): Long {
+        val uri = Uri.parse(track.uri)
+        val path = uri.path ?: return 0L
+        return if (isInPrivateStorage(uri)) File(path).length().coerceAtLeast(0L) else 0L
+    }
+
+    /** Folders are labels on the items; a blank name means the top level. */
+    fun movePrivateToFolder(tracks: Collection<MediaTrack>, folder: String) = viewModelScope.launch {
+        val target = folder.trim().ifEmpty { null }
+        prefs.updateTracks(tracks.map { it.id }.toSet()) { it.copy(folder = target) }
+        val count = tracks.size
+        _messages.tryEmit(
+            when {
+                target == null && count == 1 -> "Moved to Private root"
+                target == null -> "Moved $count items to Private root"
+                count == 1 -> "Moved to $target"
+                else -> "Moved $count items to $target"
+            }
+        )
+    }
+
+    /** Moves or copies device MediaStore files to a real folder on shared storage. */
+    fun transferMediaToFolder(
+        tracks: Collection<MediaTrack>,
+        targetRelativePath: String,
+        displayFolder: String,
+        copy: Boolean,
+    ) = viewModelScope.launch {
+        val normalizedPath = normalizeRelativePath(targetRelativePath)
+        val candidates = tracks.distinctBy { it.id }.filter { track ->
+            val uri = Uri.parse(track.uri)
+            uri.scheme == "content" && uri.authority == "media"
+        }
+        if (candidates.isEmpty()) {
+            _messages.tryEmit("Only device media files can be moved or copied between folders")
+            return@launch
+        }
+        val effective = if (copy) {
+            candidates
+        } else {
+            candidates.filter { normalizeRelativePath(it.restoreRelativePath.orEmpty()) != normalizedPath }
+        }
+        if (effective.isEmpty()) {
+            _messages.tryEmit("Already in $displayFolder")
+            return@launch
+        }
+        if (copy) {
+            val copied = copyMediaItemsToRelativePath(effective, normalizedPath)
+            loadDeviceMedia()
+            _messages.tryEmit(
+                when {
+                    copied == 0 -> "Couldn't copy to $displayFolder"
+                    copied == effective.size && copied == 1 -> "Copied to $displayFolder"
+                    copied == effective.size -> "Copied $copied items to $displayFolder"
+                    else -> "Copied $copied of ${effective.size} items to $displayFolder"
+                }
+            )
+            return@launch
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            _messages.tryEmit("Folder move requires Android 10 or newer")
+            return@launch
+        }
+        val movedDirect = mutableListOf<MediaTrack>()
+        val needsPermission = mutableListOf<MediaTrack>()
+        var lastRecoverableSender: IntentSender? = null
+        var failed = 0
+        for (track in effective) {
+            val uri = Uri.parse(track.uri)
+            try {
+                val moved = if (StorageAccess.hasAllFilesAccess()) {
+                    withContext(Dispatchers.IO) { StorageAccess.moveDirect(app, uri, normalizedPath) } ||
+                        updateRelativePath(uri, normalizedPath)
+                } else {
+                    updateRelativePath(uri, normalizedPath)
+                }
+                if (moved) movedDirect += track
+                else needsPermission += track
+            } catch (recoverable: RecoverableSecurityException) {
+                needsPermission += track
+                lastRecoverableSender = recoverable.userAction.actionIntent.intentSender
+            } catch (_: SecurityException) {
+                needsPermission += track
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        var movedAfterApproval = 0
+        if (needsPermission.isNotEmpty()) {
+            val uris = needsPermission.map { Uri.parse(it.uri) }
+            val sender = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> runCatching {
+                    MediaStore.createWriteRequest(app.contentResolver, uris).intentSender
+                }.getOrNull()
+                else -> lastRecoverableSender
+            }
+            if (sender != null) {
+                val token = UUID.randomUUID().toString()
+                val completion = CompletableDeferred<Boolean>()
+                pendingMediaTransfers[token] = PendingMediaTransfer(
+                    tracks = needsPermission,
+                    targetRelativePath = normalizedPath,
+                    displayFolder = displayFolder,
+                    copy = false,
+                    completion = completion,
+                )
+                _mediaTransferRequest.value = MediaTransferRequest(
+                    token = token,
+                    uris = uris,
+                    intentSender = sender,
+                )
+                val granted = withTimeoutOrNull(120_000L) { completion.await() } ?: false
+                pendingMediaTransfers.remove(token)
+                dismissMediaTransferPrompt(token)
+                if (granted) {
+                    for (track in needsPermission) {
+                        val uri = Uri.parse(track.uri)
+                        val ok = runCatching { updateRelativePath(uri, normalizedPath) }.getOrDefault(false)
+                        if (ok) movedAfterApproval++ else failed++
+                    }
+                } else {
+                    _messages.tryEmit("Move cancelled")
+                    if (movedDirect.isEmpty()) return@launch
+                }
+            } else {
+                failed += needsPermission.size
+            }
+        }
+        val totalMoved = movedDirect.size + movedAfterApproval
+        if (totalMoved > 0) loadDeviceMedia()
+        _messages.tryEmit(
+            when {
+                totalMoved == 0 -> "Couldn't move to $displayFolder"
+                failed == 0 && totalMoved == 1 -> "Moved to $displayFolder"
+                failed == 0 -> "Moved $totalMoved items to $displayFolder"
+                else -> "Moved $totalMoved items to $displayFolder ($failed failed)"
+            }
+        )
+    }
+
+    private fun normalizeRelativePath(raw: String): String {
+        val cleaned = raw.trim().replace('\\', '/').trim('/')
+        return if (cleaned.isEmpty()) "Movies/" else "$cleaned/"
+    }
+
+    private suspend fun updateRelativePath(uri: Uri, relativePath: String): Boolean = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext false
+        val values = android.content.ContentValues().apply {
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+        }
+        app.contentResolver.update(uri, values, null, null) > 0
+    }
+
+    private suspend fun copyMediaItemsToRelativePath(
+        tracks: List<MediaTrack>,
+        relativePath: String,
+    ): Int = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext 0
+        var copied = 0
+        for (track in tracks) {
+            val source = Uri.parse(track.uri)
+            val collection = if (track.kind == MediaKind.Video) {
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            } else {
+                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+            val displayName = track.restoreDisplayName
+                ?: queryDisplayName(source)
+                ?: track.title.ifBlank { if (track.kind == MediaKind.Video) "video.mp4" else "audio.mp3" }
+            val values = android.content.ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, track.mimeType ?: if (track.kind == MediaKind.Video) "video/*" else "audio/*")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val dest = runCatching { app.contentResolver.insert(collection, values) }.getOrNull() ?: continue
+            val ok = runCatching {
+                val input = app.contentResolver.openInputStream(source) ?: error("Unreadable source")
+                val output = app.contentResolver.openOutputStream(dest) ?: error("Unwritable destination")
+                input.use { src -> output.use { dst -> src.copyTo(dst, 64 * 1024) } }
+                val publish = android.content.ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                app.contentResolver.update(dest, publish, null, null)
+                true
+            }.getOrElse {
+                runCatching { app.contentResolver.delete(dest, null, null) }
+                false
+            }
+            if (ok) copied++
+        }
+        copied
+    }
+
+    /** Changes the shown name, which is also used when the file is unhidden. */
+    fun renamePrivate(track: MediaTrack, name: String) = viewModelScope.launch {
+        val title = name.trim().replace('/', '_').replace('\\', '_')
+        if (title.isEmpty()) return@launch
+        val extension = Uri.parse(track.uri).lastPathSegment.orEmpty().substringAfterLast('.', "")
+        val fileName = if (extension.isEmpty() || title.endsWith(".$extension", true)) title else "$title.$extension"
+        prefs.updateTracks(setOf(track.id)) { it.copy(title = title, restoreDisplayName = fileName) }
+    }
+
+    fun deletePrivateForever(tracks: Collection<MediaTrack>) = viewModelScope.launch {
+        privateMoveMutex.withLock {
+            val selected = tracks.distinctBy { it.id }
+            removeFromQueues(selected.map { it.id }.toSet())
+            var deleted = 0
+            var failed = 0
+            for (track in selected) {
+                try {
+                    // Commit intent before deleting the only copy. If DataStore
+                    // fails or Android kills the process afterward, startup can
+                    // finish the same confirmed deletion without losing track data.
+                    writePrivateDeleteJournal(track)
+                    val uri = Uri.parse(track.uri)
+                    val fileRemoved = if (!isInPrivateStorage(uri)) {
+                        // Streams and legacy hidden entries have no Ahadu-owned file.
+                        true
+                    } else {
+                        val path = uri.path ?: throw IllegalStateException("Private file path is unavailable")
+                        withContext(Dispatchers.IO) {
+                            File(path).let { !it.exists() || it.delete() }
+                        }
+                    }
+                    if (!fileRemoved) {
+                        failed++
+                        continue
+                    }
+                    prefs.forgetTracks(setOf(track.id))
+                    clearPrivateDeleteJournal(track.id)
+                    deleted++
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    failed++
+                }
+            }
+            _messages.tryEmit(
+                when {
+                    failed == 0 && deleted == 1 -> "Deleted"
+                    failed == 0 -> "Deleted $deleted items"
+                    deleted > 0 -> "Deleted $deleted items; $failed remain in Private"
+                    else -> "Couldn't delete the selected items. They remain in Private."
+                }
+            )
         }
     }
 
@@ -1101,20 +1932,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun deleteSource(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
+            if (StorageAccess.hasAllFilesAccess()) {
+                return@withContext StorageAccess.deleteDirect(app, uri)
+            }
             when (uri.scheme) {
                 "content" -> {
-                    val documentDeleted = runCatching {
-                        if (android.provider.DocumentsContract.isDocumentUri(app, uri)) {
-                            android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri)
-                        } else false
-                    }.getOrDefault(false)
+                    val documentDeleted = if (android.provider.DocumentsContract.isDocumentUri(app, uri)) {
+                        android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri)
+                    } else false
                     documentDeleted || app.contentResolver.delete(uri, null, null) > 0
                 }
                 "file" -> uri.path?.let(::File)?.delete() == true
                 else -> false
             }
-        }.getOrDefault(false)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (recoverable: RecoverableSecurityException) {
+            throw recoverable
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Called when the app leaves the screen, so private items don't stay loaded. */
@@ -1126,6 +1964,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun removeFromQueues(hidden: Set<String>) {
+        if (castMediaId != null && castMediaId in hidden) {
+            // A locked/hidden item must not continue playing on a TV after it
+            // disappears from the phone's queue.
+            connectedController?.pause()
+            castMediaId = null
+            castManager.endSession()
+        }
         _undoStack.update { stack -> stack.map { it.without(hidden) } }
         _redoStack.update { stack -> stack.map { it.without(hidden) } }
         _lastClearedQueue.update { it?.without(hidden) }
@@ -1139,42 +1984,90 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun unhidePrivate(tracks: Collection<MediaTrack>) = viewModelScope.launch {
-        var restored = 0
-        var failed = 0
-        val total = tracks.distinctBy { it.id }.size
-        var processed = 0
-        val failedFiles = mutableListOf<String>()
-        for (track in tracks.distinctBy { it.id }) {
-            val uri = Uri.parse(track.uri)
-            processed++
-            if (!isInPrivateStorage(uri)) {
-                // Streams and legacy hidden library entries have no app-private file to copy back.
-                prefs.removePrivateId(track.id)
-                restored++
-                _messages.tryEmit("Progress: ${processed}/$total items processed")
-                continue
+        privateMoveMutex.withLock {
+            // Do not keep a player or notification pointed at a file that is about
+            // to be copied back to shared storage and removed from the vault.
+            val selected = tracks.distinctBy { it.id }
+            removeFromQueues(selected.map { it.id }.toSet())
+            var restored = 0
+            var failed = 0
+            var cleanupPending = 0
+            for (track in selected) {
+                val uri = Uri.parse(track.uri)
+                if (!isInPrivateStorage(uri)) {
+                    // Streams and legacy hidden library entries have no app-private file to copy back.
+                    try {
+                        prefs.removePrivateId(track.id)
+                        restored++
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failed++
+                    }
+                    continue
+                }
+                var sharedCopy: MediaTrack? = null
+                try {
+                    sharedCopy = restoreFromPrivateStorage(track)
+                    // Write cleanup intent before replacing the Private metadata.
+                    // Recovery checks the private ID first, so a failed metadata
+                    // commit never deletes the only remaining private copy.
+                    writePrivateCleanupJournal(track)
+                    prefs.restorePrivateTrack(track.id, sharedCopy)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The private copy is kept intact unless the metadata restore
+                    // completes, so a failed restore can always be retried.
+                    sharedCopy?.let { restoredItem ->
+                        withContext(Dispatchers.IO) {
+                            val restoredUri = Uri.parse(restoredItem.uri)
+                            if (restoredUri.scheme == "content") {
+                                runCatching { app.contentResolver.delete(restoredUri, null, null) }
+                            } else if (restoredUri.scheme == "file") {
+                                runCatching { restoredUri.path?.let(::File)?.delete() }
+                            }
+                            Unit
+                        }
+                    }
+                    failed++
+                    continue
+                }
+
+                // At this point the shared copy and its metadata are committed.
+                // A failed vault-file cleanup must not roll back or hide the
+                // newly restored shared copy.
+                val privateCopyRemoved = runCatching {
+                    withContext(Dispatchers.IO) {
+                        uri.path?.let { path -> File(path).let { !it.exists() || it.delete() } } ?: false
+                    }
+                }.getOrDefault(false)
+                if (privateCopyRemoved) {
+                    // If clearing this record fails, startup recovery sees the
+                    // file is already gone and clears the stale record safely.
+                    // A stale journal is harmless: startup recovery will observe
+                    // that the file is gone and clear the record.
+                    runCatching { clearPrivateCleanupJournal(track.id) }
+                    restored++
+                } else {
+                    cleanupPending++
+                    restored++
+                }
             }
-            try {
-                val restoredTrack = restoreFromPrivateStorage(track)
-                prefs.restorePrivateTrack(track.id, restoredTrack)
-                restored++
-                _messages.tryEmit("Progress: ${processed}/$total items processed")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                failed++
-                failedFiles.add("${track.title ?: "unknown file"}: ${e.message ?: "unknown error"}")
-                _messages.tryEmit("Error on ${track.title ?: "file"}: ${e.message ?: "cannot restore"}")
+            if (restored > 0 && failed == 0 && cleanupPending == 0) {
+                _messages.tryEmit(if (restored == 1) "Restored to shared storage" else "Restored $restored items to shared storage")
+            } else if (restored > 0) {
+                val detail = buildString {
+                    append("Restored $restored items")
+                    if (failed > 0) append("; $failed remain in Private")
+                    if (cleanupPending > 0) append("; $cleanupPending old private copies could not be cleaned up")
+                }
+                _messages.tryEmit(detail)
+            } else if (failed > 0) {
+                _messages.tryEmit("Could not restore the selected items. They remain in Private")
             }
+            if (restored > 0) refreshDeviceMedia()
         }
-        if (restored > 0 && failed == 0) {
-            _messages.tryEmit(if (restored == 1) "Restored to shared storage" else "Restored $restored items to shared storage")
-        } else if (restored > 0) {
-            _messages.tryEmit("Restored $restored items; ${failed} could not be restored: ${failedFiles.joinToString(", ")}")
-        } else if (failed > 0) {
-            _messages.tryEmit("Could not restore any files: ${failedFiles.joinToString(", ")}. Please try again.")
-        }
-        if (restored > 0) refreshDeviceMedia()
     }
 
     // ---- subtitle timing adjustment ----
@@ -1281,8 +2174,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun savePlaylist(name: String) = viewModelScope.launch {
         val items = _queue.value.items
         if (name.isBlank() || items.isEmpty()) return@launch
-        prefs.savePlaylist(name.trim(), items)
-        _messages.tryEmit("Playlist saved")
+        val base = name.trim()
+        val taken = prefs.playlists.first().keys
+        val unique = if (base !in taken) base
+        else generateSequence(2) { it + 1 }.map { "$base ($it)" }.first { it !in taken }
+        prefs.savePlaylist(unique, items)
+        _messages.tryEmit("Playlist saved as \"$unique\"")
     }
 
     fun createPlaylist(name: String, initialTracks: List<MediaTrack> = emptyList()) = viewModelScope.launch {
@@ -1350,13 +2247,39 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---- backup & restore ----
 
-    fun exportBackup(uri: Uri) = viewModelScope.launch {
+    val damagedData: StateFlow<String?> = prefs.damagedData
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun exportDamagedData(uri: Uri) = viewModelScope.launch {
+        val text = prefs.damagedData.first() ?: return@launch
+        val saved = withContext(Dispatchers.IO) {
+            runCatching {
+                val output = app.contentResolver.openOutputStream(uri, "wt")
+                    ?: error("The selected destination could not be opened")
+                output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            }.isSuccess
+        }
+        _messages.tryEmit(if (saved) "Recovery file saved" else "Couldn't save the file")
+    }
+
+    fun exportBackup(uri: Uri, password: String) = viewModelScope.launch {
         val result = runCatching {
+            require(password.isEmpty() || password.length >= 8) {
+                "Use at least 8 characters for a protected backup password."
+            }
+            val hidden = prefs.privateIds.first()
+            val favorites = prefs.favoriteIds.first() - hidden
+            val known = runCatching { deviceMediaRepository.load() }.getOrNull()
+                ?.let { it.videos + it.audio }.orEmpty() +
+                prefs.localTracks.first() + prefs.iptvTracks.first()
             val payload = BackupPayload(
-                playlists = prefs.playlists.first(),
-                favoriteIds = prefs.favoriteIds.first(),
+                playlists = prefs.playlists.first().mapValues { (_, tracks) -> tracks.filterNot { it.id in hidden } },
+                favoriteIds = favorites,
+                favoriteTracks = known.filter { it.id in favorites }.distinctBy { it.id },
             )
-            val json = BackupCodec.encode(payload)
+            val plain = BackupCodec.encode(prefs.backupExtras(payload))
+            val json = if (password.isEmpty()) plain
+            else withContext(Dispatchers.Default) { BackupCrypto.encrypt(plain, password) }
             withContext(Dispatchers.IO) {
                 app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                     out.write(json.toByteArray(Charsets.UTF_8))
@@ -1373,7 +2296,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun readBackup(uri: Uri, onLoaded: (BackupPayload) -> Unit) = viewModelScope.launch {
+    fun readBackup(
+        uri: Uri,
+        password: String?,
+        onNeedPassword: () -> Unit,
+        onLoaded: (BackupPayload) -> Unit,
+    ) = viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val raw = app.contentResolver.openInputStream(uri)?.use { input ->
@@ -1383,21 +2311,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         val n = input.read(buf)
                         if (n < 0) break
                         if (out.size() + n > BackupPayload.MAX_BACKUP_BYTES) {
-                            error("Backup file is larger than 8 MB.")
+                            error("Backup file is larger than 12 MB.")
                         }
                         out.write(buf, 0, n)
                     }
                     out.toString(Charsets.UTF_8.name())
                 } ?: error("Could not open the selected file.")
-                BackupCodec.decode(raw).getOrThrow()
+                if (!BackupCrypto.isEncrypted(raw)) BackupCodec.decode(raw).getOrThrow()
+                else if (password == null) null
+                else BackupCodec.decode(
+                    BackupCrypto.decrypt(raw, password) ?: error("Wrong password or damaged file.")
+                ).getOrThrow()
             }
         }
-        result.onSuccess(onLoaded)
+        result.onSuccess { if (it == null) onNeedPassword() else onLoaded(it) }
             .onFailure { _messages.tryEmit(it.message ?: "Could not read backup file") }
     }
 
     fun applyBackup(payload: BackupPayload, replace: Boolean) = viewModelScope.launch {
-        prefs.restoreBackup(payload, replace)
+        val library = runCatching { deviceMediaRepository.load() }.getOrNull()
+            ?.let { it.videos + it.audio }.orEmpty()
+        prefs.restoreBackup(relinkBackup(payload, library), replace)
         _messages.tryEmit(
             if (replace) {
                 "Restored ${payload.playlists.size} playlists and ${payload.favoriteIds.size} favorites"
@@ -1531,7 +2465,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun addLocalFile(uri: Uri) {
         viewModelScope.launch {
             val track = trackForUri(uri)
-            prefs.addLocalTrack(track)
+            // Temporary access from another app would leave a broken library entry.
+            val lasting = uri.scheme == "file" || uri.authority == "media" ||
+                app.contentResolver.persistedUriPermissions.any { it.uri == uri }
+            if (lasting) prefs.addLocalTrack(track)
             // The intent can arrive before the media service has connected.
             _controller.filterNotNull().first()
             playNow(track)
@@ -1541,14 +2478,50 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun importPrivateFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            if (pinHash.value == null) {
+            if (prefs.pinHash.first() == null) {
                 _messages.tryEmit("Set a PIN before adding items to private")
                 return@launch
             }
-            // Keep the exact document URI chosen by the user. Matching by
-            // filename and size could select a different duplicate for deletion.
-            val tracks = uris.map(::trackForUri)
-            privateMoveMutex.withLock { moveTracksToPrivate(tracks) }
+            privateMoveMutex.withLock {
+                val staged = mutableListOf<Pair<MediaTrack, File>>()
+                var failed = 0
+                for (sourceTrack in uris.distinct().map(::trackForUri)) {
+                    try {
+                        // Add imports a private copy and does not delete the
+                        // original document; read-only cloud providers work too.
+                        val (privateTrack, privateFile) = copyIntoPrivateStorage(sourceTrack)
+                        try {
+                            writePrivateMoveJournal(Uri.parse(sourceTrack.uri), privateTrack, copyOnly = true)
+                            staged += privateTrack to privateFile
+                        } catch (error: Throwable) {
+                            withContext(Dispatchers.IO) { privateFile.delete() }
+                            throw error
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failed++
+                    }
+                }
+                if (staged.isNotEmpty()) {
+                    try {
+                        savePrivateTracks(
+                            staged.map { it.first },
+                            successMessage = if (staged.size == 1) "Added a copy to Private"
+                            else "Added ${staged.size} copies to Private",
+                        )
+                        staged.forEach { clearPrivateMoveJournal(it.first) }
+                    } catch (cancelled: CancellationException) {
+                        // Journaled copies are retained for startup recovery.
+                        throw cancelled
+                    } catch (_: Exception) {
+                        _messages.tryEmit("Couldn't finish saving imported files. The originals are unchanged; recovery will retry.")
+                    }
+                }
+                if (failed > 0) {
+                    _messages.tryEmit(if (staged.isEmpty()) "Couldn't import the selected files" else "$failed file(s) couldn't be imported")
+                }
+            }
         }
     }
 
@@ -1655,7 +2628,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     ?.substringBefore('?')
                     ?.ifBlank { "IPTV playlist" }
                     ?: "IPTV playlist"
-                val tracks = IptvPlaylistParser.parse(contents, source, name)
+                val tracks = withContext(Dispatchers.Default) { IptvPlaylistParser.parse(contents, source, name) }
                 prefs.replaceIptvPlaylist(tracks)
                 _messages.tryEmit(
                     if (tracks.size == IptvPlaylistParser.MAX_CHANNELS) "Added the first ${tracks.size} IPTV channels"
@@ -1678,7 +2651,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val count = input.read(buffer)
             if (count < 0) break
             if (output.size() + count > MAX_IPTV_PLAYLIST_BYTES) {
-                error("The IPTV playlist is larger than 8 MB.")
+                error("The IPTV playlist is larger than 12 MB.")
             }
             output.write(buffer, 0, count)
         }
@@ -1718,6 +2691,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Renames a file that isn't in MediaStore (imported/SAF or plain file). */
     fun renameLocalTrack(track: MediaTrack, newName: String) = viewModelScope.launch {
+        var newUri: String? = null
         val renamedFile = runCatching {
             val uri = Uri.parse(track.uri)
             when (uri.scheme) {
@@ -1730,12 +2704,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         file.parentFile,
                         if (extension.isEmpty()) newName else "$newName.$extension",
                     )
-                    file.renameTo(target)
+                    file.renameTo(target).also { if (it) newUri = Uri.fromFile(target).toString() }
                 } == true
                 else -> false
             }
         }.getOrDefault(false)
-        prefs.renameLocalTrack(track.id, newName)
+        prefs.renameLocalTrack(track.id, newName, newUri)
         _messages.tryEmit(if (renamedFile) "Renamed" else "Renamed inside Ahadu only")
     }
 
@@ -1796,6 +2770,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setAccent(accent: Accent) = viewModelScope.launch {
         prefs.setAccent(accent)
         _messages.tryEmit("Accent: ${accent.name}")
+    }
+
+    fun checkForUpdate() = viewModelScope.launch {
+        _messages.tryEmit("Checking for updates…")
+        themeRepository.fetchLatestRelease()
+            .onSuccess { release ->
+                val newer = release.buildId > BuildConfig.BUILD_ID && BuildConfig.BUILD_ID > 0 ||
+                    VersionCompare.isNewer(release.versionName, BuildConfig.VERSION_NAME)
+                if (!newer) {
+                    _messages.tryEmit("You have the latest version")
+                    return@onSuccess
+                }
+                _messages.tryEmit("Version ${release.versionName} is available")
+                val page = release.url.takeIf { it.startsWith("https://github.com/biniyamgelebo/") }
+                    ?: "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
+                runCatching {
+                    app.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(page))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+            .onFailure { _messages.tryEmit("Couldn't check for updates") }
     }
 
     fun loadOnlineThemes(force: Boolean = false) {
@@ -1862,14 +2859,32 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         connectedController?.removeListener(playerListener)
         connectedController = null
         _controller.value = null
-        MediaController.releaseFuture(controllerFuture)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onCleared()
     }
 
     companion object {
         private const val MAX_IPTV_PLAYLIST_BYTES = 8 * 1024 * 1024
         private const val MAX_QUEUE_HISTORY = 20
+        private const val PRIVATE_MOVE_RECOVERY_TTL_MS = 86_400_000L
         const val MAX_SUBTITLE_OFFSET_MS = 30_000L
         val SPEED_PRESETS = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+    }
+
+    // Kept last so every property above is set up before this runs.
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                privateMoveMutex.withLock {
+                    recoverInterruptedMoves()
+                    recoverInterruptedPrivateDeletes()
+                    recoverInterruptedPrivateCleanup()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _messages.tryEmit("Private storage recovery is incomplete. Reopen Ahadu to retry.")
+            }
+        }
     }
 }

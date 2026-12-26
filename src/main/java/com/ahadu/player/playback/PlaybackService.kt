@@ -2,7 +2,10 @@ package com.ahadu.player.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
 import android.net.Uri
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
@@ -53,16 +56,19 @@ import kotlinx.coroutines.launch
 class PlaybackService : MediaLibraryService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val shutdownScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var prefs: PlayerPrefs
     private lateinit var deviceMedia: DeviceMediaRepository
     private lateinit var player: ExoPlayer
     private var session: MediaLibrarySession? = null
 
-    private var autoplayNext = true
     private var resumeEnabled = true
     private var latestSettings = PlayerSettings()
     private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var virtualizer: Virtualizer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     private var equalizerSessionId = 0
 
     override fun onCreate() {
@@ -80,7 +86,7 @@ class PlaybackService : MediaLibraryService() {
 
         serviceScope.launch {
             prefs.settings.collect { settings ->
-                autoplayNext = settings.autoplayNext
+                player.pauseAtEndOfMediaItems = !settings.autoplayNext
                 resumeEnabled = settings.resumeEnabled
                 latestSettings = settings
                 applyEqualizer()
@@ -119,14 +125,31 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        saveSnapshot()
+        // Save the final snapshot off the main thread. Earlier periodic and
+        // pause/transition snapshots remain the fallback if Android kills the process.
+        val last = snapshotQueue()
+        val lastId = player.currentMediaItem?.mediaId
+        val live = player.isCurrentMediaItemLive
+        val shouldSavePosition = resumeEnabled && lastId != null && !live
+        if (last != null) shutdownScope.launch {
+            try {
+                // A persistence error during teardown must not crash the process.
+                runCatching {
+                    prefs.saveQueue(last)
+                    if (shouldSavePosition) lastId?.let { prefs.savePosition(it, last.positionMs) }
+                }
+            } finally {
+                shutdownScope.cancel()
+            }
+        } else {
+            shutdownScope.cancel()
+        }
         pushWidgetState(isPlaying = false)
         serviceScope.cancel()
         PlaybackTimers.sleep.value = null
         PlaybackTimers.loop.value = PlaybackTimers.Loop()
         PlaybackTimers.subtitleOffsetMs.value = 0L
-        equalizer?.release()
-        equalizer = null
+        releaseAudioEffects()
         session?.run {
             player.release()
             release()
@@ -174,12 +197,17 @@ class PlaybackService : MediaLibraryService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 pushWidgetState(isPlaying)
                 if (isPlaying) {
-                    PlaybackAnalytics.record("play")
                     PlaybackAnalytics.update { it.copy(plays = it.plays + 1) }
                 } else {
-                    PlaybackAnalytics.record("pause")
                     PlaybackAnalytics.update { it.copy(pauses = it.pauses + 1) }
                     saveSnapshot()
+                }
+            }
+
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                // Only a playlist edit counts, so an idle new player never erases the saved queue.
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && timeline.isEmpty) {
+                    serviceScope.launch { prefs.clearQueue() }
                 }
             }
 
@@ -195,19 +223,14 @@ class PlaybackService : MediaLibraryService() {
                 mediaItem?.toTrackOrNull()?.let { track ->
                     serviceScope.launch { prefs.addToHistory(track) }
                 }
-                if (!autoplayNext && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                    player.pause()
-                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
-                        PlaybackAnalytics.record("buffer")
                         PlaybackAnalytics.update { it.copy(rebuffers = it.rebuffers + 1) }
                     }
                     Player.STATE_ENDED -> {
-                        PlaybackAnalytics.record("completed")
                         PlaybackAnalytics.update { it.copy(completions = it.completions + 1) }
                         saveSnapshot()
                         pushWidgetState(isPlaying = false)
@@ -217,7 +240,6 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                PlaybackAnalytics.record("error", "${error.errorCodeName}: ${error.message}")
                 PlaybackAnalytics.update { it.copy(errors = it.errors + 1) }
             }
 
@@ -234,7 +256,6 @@ class PlaybackService : MediaLibraryService() {
                 if (finished || rewound) oldId?.let(::forgetPosition)
 
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                    PlaybackAnalytics.record("seek", "${newPosition.positionMs} ms")
                     PlaybackAnalytics.update { it.copy(seeks = it.seeks + 1) }
                 }
             }
@@ -291,21 +312,60 @@ class PlaybackService : MediaLibraryService() {
     private fun ensureEqualizer(sessionId: Int) {
         if (sessionId == 0) return
         if (equalizer != null && equalizerSessionId == sessionId) return
-        equalizer?.release()
+        releaseAudioEffects()
         equalizerSessionId = sessionId
         equalizer = runCatching { Equalizer(0, sessionId) }.getOrNull()
+        bassBoost = runCatching { BassBoost(0, sessionId) }.getOrNull()
+        @Suppress("DEPRECATION")
+        virtualizer = runCatching { Virtualizer(0, sessionId) }.getOrNull()
+        loudnessEnhancer = runCatching { LoudnessEnhancer(sessionId) }.getOrNull()
+    }
+
+    private fun releaseAudioEffects() {
+        runCatching { equalizer?.release() }
+        runCatching { bassBoost?.release() }
+        runCatching { virtualizer?.release() }
+        runCatching { loudnessEnhancer?.release() }
+        equalizer = null
+        bassBoost = null
+        virtualizer = null
+        loudnessEnhancer = null
     }
 
     private fun applyEqualizer() {
-        val eq = equalizer ?: return
-        runCatching {
-            eq.enabled = latestSettings.eqEnabled
-            val range = eq.bandLevelRange
-            val bands = minOf(eq.numberOfBands.toInt(), latestSettings.eqLevels.size)
-            for (band in 0 until bands) {
-                val fraction = latestSettings.eqLevels[band].coerceIn(0f, 1f)
-                val level = (range[0] + (range[1] - range[0]) * fraction).toInt()
-                eq.setBandLevel(band.toShort(), level.toShort())
+        val enabled = latestSettings.eqEnabled
+        equalizer?.let { eq ->
+            runCatching {
+                eq.enabled = enabled
+                val range = eq.bandLevelRange
+                val bands = minOf(eq.numberOfBands.toInt(), latestSettings.eqLevels.size)
+                for (band in 0 until bands) {
+                    val fraction = latestSettings.eqLevels[band].coerceIn(0f, 1f)
+                    val level = (range[0] + (range[1] - range[0]) * fraction).toInt()
+                    eq.setBandLevel(band.toShort(), level.toShort())
+                }
+            }
+        }
+        bassBoost?.let { fx ->
+            runCatching {
+                val strength = (latestSettings.bassBoost.coerceIn(0f, 1f) * 1000).toInt().toShort()
+                fx.enabled = enabled && strength > 0
+                if (fx.strengthSupported) fx.setStrength(strength)
+            }
+        }
+        @Suppress("DEPRECATION")
+        virtualizer?.let { fx ->
+            runCatching {
+                val strength = (latestSettings.virtualizer.coerceIn(0f, 1f) * 1000).toInt().toShort()
+                fx.enabled = enabled && strength > 0
+                if (fx.strengthSupported) fx.setStrength(strength)
+            }
+        }
+        loudnessEnhancer?.let { fx ->
+            runCatching {
+                val gainMb = (latestSettings.loudnessGain.coerceIn(0f, 1f) * 1000f).toInt()
+                fx.enabled = enabled && gainMb > 0
+                fx.setTargetGain(gainMb)
             }
         }
     }
@@ -319,9 +379,10 @@ class PlaybackService : MediaLibraryService() {
     private fun saveSnapshot() {
         val queue = snapshotQueue() ?: return
         val mediaId = player.currentMediaItem?.mediaId
+        val live = player.isCurrentMediaItemLive
         serviceScope.launch {
             prefs.saveQueue(queue)
-            if (resumeEnabled && mediaId != null) prefs.savePosition(mediaId, queue.positionMs)
+            if (resumeEnabled && mediaId != null && !live) prefs.savePosition(mediaId, queue.positionMs)
         }
     }
 
@@ -337,7 +398,7 @@ class PlaybackService : MediaLibraryService() {
         return SavedQueue(
             items = items,
             index = index,
-            positionMs = if (player.playbackState == Player.STATE_ENDED) 0L else position,
+            positionMs = if (player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive) 0L else position,
         )
     }
 
@@ -397,6 +458,19 @@ class PlaybackService : MediaLibraryService() {
             .build()
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        /** Only this app, the system, trusted controllers and Android Auto may connect. */
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val allowed = controller.packageName == packageName ||
+                controller.isTrusted ||
+                session.isAutoCompanionController(controller) ||
+                session.isAutomotiveController(controller)
+            return if (allowed) super.onConnect(session, controller)
+            else MediaSession.ConnectionResult.reject()
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,

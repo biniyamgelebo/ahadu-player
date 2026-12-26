@@ -38,11 +38,11 @@ android {
         applicationId = "com.ahadu.player"
         minSdk = 26
         targetSdk = 37
-        versionName = "1.9.0"
+        versionName = "1.9.3"
 
         // Android requires a higher version code to install an app update.
         val buildId = (findProperty("ahaduBuildId") as String?)?.toIntOrNull() ?: 0
-        versionCode = maxOf(12, buildId)
+        versionCode = maxOf(14, buildId)
         buildConfigField("int", "BUILD_ID", buildId.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

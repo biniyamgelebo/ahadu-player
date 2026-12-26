@@ -1,5 +1,7 @@
 package com.ahadu.player.ui.player
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -41,6 +43,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ahadu.player.data.Chapter
@@ -48,8 +51,8 @@ import com.ahadu.player.util.formatTime
 import kotlin.math.roundToInt
 
 /**
- * Seek bar with buffered range, played range, chapter ticks and a scrub
- * preview. Fully keyboard and screen-reader operable.
+ * Modern seek bar with animated scrub expansion, glowing thumb, buffered range,
+ * chapter ticks and a bounds-clamped floating preview pill.
  */
 @Composable
 fun PlayerSeekBar(
@@ -64,6 +67,18 @@ fun PlayerSeekBar(
 ) {
     var widthPx by remember { mutableIntStateOf(0) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
+    val scrubbing = scrubMs != null
+
+    val animatedTrackHeight by animateDpAsState(
+        targetValue = if (scrubbing) 7.dp else 4.5.dp,
+        animationSpec = tween(140),
+        label = "trackHeight",
+    )
+    val animatedThumbRadius by animateDpAsState(
+        targetValue = if (scrubbing) 9.5.dp else 6.5.dp,
+        animationSpec = tween(140),
+        label = "thumbRadius",
+    )
 
     val duration = durationMs.coerceAtLeast(0)
     val shownMs = scrubMs ?: positionMs
@@ -71,12 +86,22 @@ fun PlayerSeekBar(
     val bufferedFraction = if (duration > 0) (bufferedMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    // Over the video surface the bar sits on black, so light-theme dark
-    // tracks would vanish; use white-tinted tracks there instead.
-    val trackColor = if (onDarkSurface) Color.White.copy(alpha = 0.24f) else colors.outline.copy(alpha = 0.35f)
-    val bufferColor = if (onDarkSurface) Color.White.copy(alpha = 0.42f) else colors.onSurface.copy(alpha = 0.25f)
-    val chapterColor = if (onDarkSurface) Color.White.copy(alpha = 0.65f) else colors.onSurface.copy(alpha = 0.5f)
-    val thumbHalo = if (onDarkSurface) Color.Black.copy(alpha = 0.4f) else colors.onBackground
+
+    val trackColor = if (onDarkSurface) Color.White.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.30f)
+    val bufferColor = if (onDarkSurface) Color.White.copy(alpha = 0.42f) else colors.onSurface.copy(alpha = 0.22f)
+    val chapterColor = if (onDarkSurface) Color.White.copy(alpha = 0.72f) else colors.onSurface.copy(alpha = 0.55f)
+    val thumbGlow = colors.primary.copy(alpha = if (scrubbing) 0.42f else 0.26f)
+
+    val primaryColor = colors.primary
+    val secondaryColor = colors.secondary
+    val progressBrush = remember(primaryColor, secondaryColor) {
+        Brush.horizontalGradient(listOf(primaryColor, secondaryColor))
+    }
+    val chapterHeightPx = with(density) { 6.dp.toPx() }
+    val chapterStrokePx = with(density) { 1.4.dp.toPx() }
+    val thumbGlowRadiusAddPx = with(density) { 5.dp.toPx() }
+    val thumbBorderAddPx = with(density) { 1.2.dp.toPx() }
+    val thumbInnerSubPx = with(density) { 1.dp.toPx() }
 
     fun timeFor(x: Float): Long =
         if (widthPx <= 0 || duration <= 0) 0L else ((x / widthPx).coerceIn(0f, 1f) * duration).toLong()
@@ -130,9 +155,9 @@ fun PlayerSeekBar(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val centerY = size.height / 2
-            val trackHeight = 4.dp.toPx()
+            val trackHeight = animatedTrackHeight.toPx()
             val radius = trackHeight / 2
-            val thumbRadius = 7.dp.toPx()
+            val thumbRadius = animatedThumbRadius.toPx()
 
             drawRoundRect(
                 color = trackColor,
@@ -140,48 +165,55 @@ fun PlayerSeekBar(
                 size = Size(size.width, trackHeight),
                 cornerRadius = CornerRadius(radius),
             )
-            drawRoundRect(
-                color = bufferColor,
-                topLeft = Offset(0f, centerY - radius),
-                size = Size(size.width * bufferedFraction, trackHeight),
-                cornerRadius = CornerRadius(radius),
-            )
-            drawRoundRect(
-                brush = Brush.horizontalGradient(listOf(colors.primary, colors.secondary)),
-                topLeft = Offset(0f, centerY - radius),
-                size = Size(size.width * playedFraction, trackHeight),
-                cornerRadius = CornerRadius(radius),
-            )
+            if (bufferedFraction > 0f) {
+                drawRoundRect(
+                    color = bufferColor,
+                    topLeft = Offset(0f, centerY - radius),
+                    size = Size(size.width * bufferedFraction, trackHeight),
+                    cornerRadius = CornerRadius(radius),
+                )
+            }
+            if (playedFraction > 0f) {
+                drawRoundRect(
+                    brush = progressBrush,
+                    topLeft = Offset(0f, centerY - radius),
+                    size = Size(size.width * playedFraction, trackHeight),
+                    cornerRadius = CornerRadius(radius),
+                )
+            }
             chapters.forEach { chapter ->
                 if (duration > 0 && chapter.startMs in 1 until duration) {
                     val x = size.width * chapter.startMs / duration.toFloat()
                     drawLine(
                         color = chapterColor,
-                        start = Offset(x, centerY - 6.dp.toPx()),
-                        end = Offset(x, centerY + 6.dp.toPx()),
-                        strokeWidth = 1.dp.toPx(),
+                        start = Offset(x, centerY - chapterHeightPx),
+                        end = Offset(x, centerY + chapterHeightPx),
+                        strokeWidth = chapterStrokePx,
                     )
                 }
             }
             val thumbX = size.width * playedFraction
-            drawCircle(thumbHalo, thumbRadius + 2.dp.toPx(), Offset(thumbX, centerY))
-            drawCircle(colors.primary, thumbRadius, Offset(thumbX, centerY))
+            drawCircle(thumbGlow, thumbRadius + thumbGlowRadiusAddPx, Offset(thumbX, centerY))
+            drawCircle(Color.White, thumbRadius + thumbBorderAddPx, Offset(thumbX, centerY))
+            drawCircle(colors.primary, thumbRadius - thumbInnerSubPx, Offset(thumbX, centerY))
         }
 
         scrubMs?.let { preview ->
-            val xDp = with(density) { (widthPx * playedFraction).toDp() }
+            val maxOffset = (widthPx - with(density) { 104.dp.roundToPx() }).coerceAtLeast(0)
+            val desiredOffset = (widthPx * playedFraction).roundToInt() - with(density) { 42.dp.roundToPx() }
             Surface(
-                color = colors.inverseSurface,
-                shape = RoundedCornerShape(8.dp),
+                color = if (onDarkSurface) Color(0xE6181A24) else colors.inverseSurface,
+                shape = RoundedCornerShape(50),
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset { IntOffset((xDp - 36.dp).coerceAtLeast(0.dp).roundToPx(), 0) },
+                    .offset { IntOffset(desiredOffset.coerceIn(0, maxOffset), -with(density) { 12.dp.roundToPx() }) },
             ) {
                 Text(
                     text = formatTime(preview) + (chapterAtScrub?.let { " · ${it.title}" } ?: ""),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.inverseOnSurface,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = if (onDarkSurface) Color.White else colors.inverseOnSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }

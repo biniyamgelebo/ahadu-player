@@ -4,7 +4,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -24,7 +23,7 @@ import com.ahadu.player.data.Accent
 
 @Composable
 fun AhaduPlayerTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     accent: Accent = Accent.Violet,
     customColors: Pair<Color, Color>? = null,
     dynamicColor: Boolean = false,

@@ -1,7 +1,9 @@
 package com.ahadu.player.ui.player
 
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import android.graphics.Color as AndroidColor
+import android.view.LayoutInflater
 import android.util.TypedValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,6 +40,7 @@ fun VideoSurface(
     settings: PlayerSettings,
     scale: VideoScale = VideoScale.Fit,
     zoom: Float = 1f,
+    pan: Offset = Offset.Zero,
     modifier: Modifier = Modifier,
 ) {
     if (controller == null) {
@@ -46,7 +49,14 @@ fun VideoSurface(
     }
     AndroidView(
         factory = { context ->
-            PlayerView(context).apply {
+            // TextureView participates in the Android View render tree, so the
+            // parent Compose graphicsLayer reliably applies pinch zoom and pan.
+            // SurfaceView uses a separate surface and may ignore those transforms.
+            (LayoutInflater.from(context).inflate(
+                com.ahadu.player.R.layout.player_video_surface,
+                null,
+                false,
+            ) as PlayerView).apply {
                 useController = false
                 setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -56,7 +66,11 @@ fun VideoSurface(
         update = { view ->
             view.player = controller
             view.resizeMode = scale.toResizeMode()
-            view.findViewById<SubtitleView>(Media3UiR.id.exo_subtitles)?.apply {
+            val subtitleView = (view.getTag(Media3UiR.id.exo_subtitles) as? SubtitleView)
+                ?: view.findViewById<SubtitleView>(Media3UiR.id.exo_subtitles)?.also {
+                    view.setTag(Media3UiR.id.exo_subtitles, it)
+                }
+            subtitleView?.apply {
                 setApplyEmbeddedStyles(false)
                 setApplyEmbeddedFontSizes(false)
                 setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * settings.captionScale)
@@ -69,8 +83,13 @@ fun VideoSurface(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = zoom
-                scaleY = zoom
+                val safeZoom = zoom.coerceIn(1f, 3f)
+                scaleX = safeZoom
+                scaleY = safeZoom
+                val maxX = size.width * (safeZoom - 1f) / 2f
+                val maxY = size.height * (safeZoom - 1f) / 2f
+                translationX = pan.x.coerceIn(-maxX, maxX)
+                translationY = pan.y.coerceIn(-maxY, maxY)
             },
     )
 }

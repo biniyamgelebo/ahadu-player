@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.Inet4Address
@@ -11,7 +12,12 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -24,7 +30,9 @@ class LocalCastServer(private val context: Context) {
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private val running = AtomicBoolean(false)
-    private val clientPool = Executors.newCachedThreadPool()
+    @Volatile
+    private var clientPool: ExecutorService? = null
+    private val activeClients = ConcurrentHashMap.newKeySet<Socket>()
 
     @Volatile
     private var activeUri: Uri? = null
@@ -37,20 +45,40 @@ class LocalCastServer(private val context: Context) {
 
     /** Returns an HTTP URL reachable by Chromecast devices on the LAN, or null on failure. */
     fun serve(uri: Uri, mimeType: String?): String? {
-        val lanIp = findLanIpv4() ?: return null
         stop()
-        activeUri = uri
-        activeMimeType = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
-        activeToken = UUID.randomUUID().toString().replace("-", "")
-
+        val lanIp = findLanIpv4() ?: return null
         val socket = runCatching { ServerSocket(0) }.getOrNull() ?: return null
+        activeUri = uri
+        // Mime type is placed in an HTTP response header; reject line breaks
+        // and unreasonable values supplied by document providers.
+        activeMimeType = mimeType?.trim()?.takeIf {
+            it.matches(Regex("""[A-Za-z0-9!#$&^_.+-]{1,64}/[A-Za-z0-9!#$&^_.+-]{1,64}"""))
+        } ?: "application/octet-stream"
+        activeToken = UUID.randomUUID().toString().replace("-", "")
         serverSocket = socket
+        clientPool = ThreadPoolExecutor(
+            MAX_CLIENTS,
+            MAX_CLIENTS,
+            0L,
+            TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue(MAX_QUEUED_CLIENTS),
+            ThreadPoolExecutor.AbortPolicy(),
+        )
         running.set(true)
 
         acceptThread = Thread({
             while (running.get() && !socket.isClosed) {
                 val client = runCatching { socket.accept() }.getOrNull() ?: break
-                clientPool.execute { handleClient(client) }
+                activeClients.add(client)
+                try {
+                    clientPool?.execute { handleClient(client) } ?: run {
+                        activeClients.remove(client)
+                        client.close()
+                    }
+                } catch (_: RejectedExecutionException) {
+                    activeClients.remove(client)
+                    runCatching { client.close() }
+                }
             }
         }, "AhaduLocalCastServer").apply {
             isDaemon = true
@@ -66,31 +94,40 @@ class LocalCastServer(private val context: Context) {
         activeToken = ""
         runCatching { serverSocket?.close() }
         serverSocket = null
+        // Close active sockets as well as the accept socket. This interrupts
+        // in-flight reads/writes immediately when casting ends or changes item.
+        activeClients.toList().forEach { client -> runCatching { client.close() } }
+        activeClients.clear()
+        clientPool?.shutdownNow()
+        clientPool = null
         acceptThread = null
     }
 
     private fun handleClient(socket: Socket) {
-        socket.use { sock ->
-            runCatching {
+        try {
+            socket.use { sock ->
                 sock.soTimeout = 15_000
                 val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.US_ASCII))
-                val requestLine = reader.readLine() ?: return
-                val parts = requestLine.split(' ')
+                val requestLine = readLimitedLine(reader, MAX_REQUEST_LINE_CHARS) ?: return
+                val parts = requestLine.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
                 if (parts.size < 2) return
                 val method = parts[0].uppercase()
                 val path = parts[1].substringBefore('?')
                 if (path != "/stream/$activeToken") {
-                    writeSimpleResponse(sock.getOutputStream(), "404 Not Found", "text/plain", "Not found")
+                    writeSimpleResponse(sock.getOutputStream(), "404 Not Found", "text/plain", "Not found", method != "HEAD")
                     return
                 }
                 if (method != "GET" && method != "HEAD") {
-                    writeSimpleResponse(sock.getOutputStream(), "405 Method Not Allowed", "text/plain", "")
+                    writeSimpleResponse(sock.getOutputStream(), "405 Method Not Allowed", "text/plain", "", method != "HEAD")
                     return
                 }
 
                 var rangeHeader: String? = null
+                var headerBytes = 0
                 while (true) {
-                    val line = reader.readLine() ?: break
+                    val line = readLimitedLine(reader, MAX_HEADER_LINE_CHARS) ?: break
+                    headerBytes += line.length
+                    if (headerBytes > MAX_TOTAL_HEADER_CHARS) return
                     if (line.isEmpty()) break
                     if (line.startsWith("Range:", ignoreCase = true)) {
                         rangeHeader = line.substringAfter(':').trim()
@@ -98,15 +135,26 @@ class LocalCastServer(private val context: Context) {
                 }
 
                 val uri = activeUri ?: run {
-                    writeSimpleResponse(sock.getOutputStream(), "404 Not Found", "text/plain", "No media")
+                    writeSimpleResponse(sock.getOutputStream(), "404 Not Found", "text/plain", "No media", method != "HEAD")
+                    return
+                }
+                val totalSize = querySize(uri)
+                val parsedRange = parseHttpByteRange(rangeHeader, totalSize)
+                val out = sock.getOutputStream()
+
+                if (parsedRange == HttpByteRange.Unsatisfiable) {
+                    val headers = "HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                        "Content-Range: bytes */$totalSize\r\n" +
+                        "Content-Length: 0\r\n" +
+                        "Connection: close\r\n\r\n"
+                    out.write(headers.toByteArray(Charsets.US_ASCII))
+                    out.flush()
                     return
                 }
 
-                val totalSize = querySize(uri)
-                val (start, end, isPartial) = parseRange(rangeHeader, totalSize)
-                val out = sock.getOutputStream()
-
-                if (totalSize > 0 && isPartial) {
+                if (parsedRange is HttpByteRange.Partial) {
+                    val start = parsedRange.start
+                    val end = parsedRange.end
                     val contentLength = end - start + 1
                     val headers = buildString {
                         append("HTTP/1.1 206 Partial Content\r\n")
@@ -131,6 +179,22 @@ class LocalCastServer(private val context: Context) {
                 }
                 out.flush()
             }
+        } catch (_: Exception) {
+            // A client may disconnect during a seek or while the app changes media.
+        } finally {
+            activeClients.remove(socket)
+        }
+    }
+
+    /** Reads one ASCII HTTP line without allowing an unbounded header allocation. */
+    private fun readLimitedLine(reader: BufferedReader, maxChars: Int): String? {
+        val line = StringBuilder(minOf(maxChars, 256))
+        while (true) {
+            val next = reader.read()
+            if (next == -1) return if (line.isEmpty()) null else line.toString().removeSuffix("\r")
+            if (next == '\n'.code) return line.toString().removeSuffix("\r")
+            if (line.length >= maxChars) throw IOException("HTTP line is too long")
+            line.append(next.toChar())
         }
     }
 
@@ -169,38 +233,27 @@ class LocalCastServer(private val context: Context) {
         } ?: -1L
     }.getOrDefault(-1L)
 
-    private fun writeSimpleResponse(out: OutputStream, status: String, type: String, body: String) {
+    private fun writeSimpleResponse(
+        out: OutputStream,
+        status: String,
+        type: String,
+        body: String,
+        includeBody: Boolean = true,
+    ) {
         val bytes = body.toByteArray(Charsets.UTF_8)
         val headers = "HTTP/1.1 $status\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
         out.write(headers.toByteArray(Charsets.US_ASCII))
-        out.write(bytes)
+        if (includeBody) out.write(bytes)
         out.flush()
     }
 
-    private fun parseRange(header: String?, totalSize: Long): Triple<Long, Long, Boolean> {
-        if (header.isNullOrBlank() || totalSize <= 0L) return Triple(0L, totalSize - 1, false)
-        val spec = header.substringAfter("bytes=", "").substringBefore(',').trim()
-        if (spec.isEmpty()) return Triple(0L, totalSize - 1, false)
-        val dash = spec.indexOf('-')
-        if (dash < 0) return Triple(0L, totalSize - 1, false)
-        val startStr = spec.substring(0, dash).trim()
-        val endStr = spec.substring(dash + 1).trim()
-        val start = if (startStr.isEmpty()) {
-            val suffix = endStr.toLongOrNull() ?: return Triple(0L, totalSize - 1, false)
-            (totalSize - suffix).coerceAtLeast(0L)
-        } else {
-            startStr.toLongOrNull() ?: return Triple(0L, totalSize - 1, false)
-        }
-        val end = if (endStr.isEmpty() || startStr.isEmpty()) {
-            totalSize - 1
-        } else {
-            (endStr.toLongOrNull() ?: (totalSize - 1)).coerceAtMost(totalSize - 1)
-        }
-        if (start < 0L || start >= totalSize || end < start) return Triple(0L, totalSize - 1, false)
-        return Triple(start, end, true)
-    }
-
     companion object {
+        private const val MAX_CLIENTS = 4
+        private const val MAX_QUEUED_CLIENTS = 8
+        private const val MAX_REQUEST_LINE_CHARS = 4_096
+        private const val MAX_HEADER_LINE_CHARS = 4_096
+        private const val MAX_TOTAL_HEADER_CHARS = 16_384
+
         fun findLanIpv4(): String? = runCatching {
             NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
                 .filter { it.isUp && !it.isLoopback && !it.isVirtual }

@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -89,6 +90,7 @@ fun PlayerScreen(
     queue: QueueUiState,
     inPip: Boolean,
     onBack: () -> Unit,
+    onOpenEqualizer: () -> Unit = {},
 ) {
     val controller by viewModel.controller.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -97,6 +99,7 @@ fun PlayerScreen(
     val currentIsFavorite = currentTrack?.id?.let { it in favoriteIds } == true
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val reducedMotion = rememberReducedMotion()
 
     val chrome = rememberSaveable(saver = PlayerChromeState.Saver) { PlayerChromeState() }
@@ -113,8 +116,11 @@ fun PlayerScreen(
     var queueOpen by remember { mutableStateOf(false) }
     var videoScale by rememberSaveable { mutableStateOf(VideoScale.Fit) }
     var zoom by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(state.mediaId) { zoom = 1f }
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    var videoPan by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(state.mediaId, configuration.orientation) {
+        zoom = 1f
+        videoPan = Offset.Zero
+    }
     LaunchedEffect(configuration.orientation, state.hasVideo) {
         if (state.hasVideo) {
             fullscreen = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -122,6 +128,9 @@ fun PlayerScreen(
         }
     }
     val focusRequester = remember { FocusRequester() }
+    val isTv = remember(context) {
+        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+    }
 
     val subtitlePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
@@ -145,14 +154,30 @@ fun PlayerScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.initializePlaybackController()
+        viewModel.initializeCastIfNeeded()
+    }
+
     val showControls = chrome.controlsVisible || !state.isPlaying
     val chapters = queue.current?.chapters.orEmpty()
 
     fun interact() = chrome.interact()
 
-    LaunchedEffect(chrome.controlsVisible, state.isPlaying, chrome.interaction, settingsOpen, queueOpen) {
-        if (chrome.controlsVisible && state.isPlaying && !settingsOpen && !queueOpen) {
-            delay(5000)
+    LaunchedEffect(
+        state.hasVideo,
+        chrome.controlsVisible,
+        state.isPlaying,
+        chrome.interaction,
+        settingsOpen,
+        queueOpen,
+        speedOpen,
+        lyricsOpen,
+    ) {
+        if (state.hasVideo && chrome.controlsVisible && state.isPlaying &&
+            !settingsOpen && !queueOpen && !speedOpen && !lyricsOpen
+        ) {
+            delay(5_000)
             chrome.hideControls()
         }
     }
@@ -172,10 +197,15 @@ fun PlayerScreen(
 
     DisposableEffect(state.isPlaying, state.hasVideo) {
         val window = activity?.window
-        if (state.isPlaying && state.hasVideo) {
-            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val keepScreenOnFlag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val wasAlreadyKeepingScreenOn = window?.let {
+            (it.attributes.flags and keepScreenOnFlag) != 0
+        } == true
+        val thisEffectAddedFlag = state.isPlaying && state.hasVideo && !wasAlreadyKeepingScreenOn
+        if (state.isPlaying && state.hasVideo) window?.addFlags(keepScreenOnFlag)
+        onDispose {
+            if (thisEffectAddedFlag) window?.clearFlags(keepScreenOnFlag)
         }
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
     DisposableEffect(fullscreen) {
@@ -200,13 +230,13 @@ fun PlayerScreen(
         }
     }
 
-    if (locked) {
+    if (state.hasVideo && locked) {
         // Only the on-screen key unlocks, as requested.
         BackHandler { }
-    } else if (chrome.controlsVisible && state.isPlaying && !inPip) {
-        // Back hides the controls first, like other players.
+    } else if (state.hasVideo && chrome.controlsVisible && state.isPlaying && !inPip) {
+        // Back hides the video controls first; a second Back leaves the player.
         BackHandler { chrome.hideControls() }
-    } else if (fullscreen) {
+    } else if (state.hasVideo && fullscreen) {
         BackHandler { fullscreen = false }
     }
 
@@ -218,6 +248,20 @@ fun PlayerScreen(
             .focusable()
             .onKeyEvent { event ->
                 if (locked) return@onKeyEvent false
+                if (isTv) {
+                    val arrow = event.key == Key.DirectionLeft || event.key == Key.DirectionRight ||
+                        event.key == Key.DirectionUp || event.key == Key.DirectionDown
+                    // With controls on screen, the arrows move between buttons.
+                    if (arrow && (!state.hasVideo || chrome.controlsVisible)) {
+                        interact()
+                        return@onKeyEvent false
+                    }
+                    if (event.key == Key.DirectionCenter && !chrome.controlsVisible) {
+                        interact()
+                        chrome.toggle()
+                        return@onKeyEvent true
+                    }
+                }
                 val consumed = handlePlayerKey(
                     event = event,
                     viewModel = viewModel,
@@ -228,14 +272,48 @@ fun PlayerScreen(
             },
     ) {
         if (state.hasVideo) {
-            VideoSurface(controller = controller, settings = settings, scale = videoScale, zoom = zoom)
+            VideoSurface(
+                controller = controller,
+                settings = settings,
+                scale = videoScale,
+                zoom = zoom,
+                pan = videoPan,
+            )
             VideoGestureLayer(
                 enabled = !inPip && !locked,
                 onToggleControls = { chrome.toggle() },
                 onDoubleTapSeek = viewModel::seekBy,
                 onVolumeStep = viewModel::adjustVolume,
-                onZoom = { factor -> zoom = (zoom * factor).coerceIn(1f, 3f) },
+                onZoom = { factor ->
+                    val next = (zoom * factor).coerceIn(1f, 3f)
+                    zoom = next
+                    if (next <= 1.001f) videoPan = Offset.Zero
+                },
+                onPan = { delta -> if (zoom > 1f) videoPan += delta },
+                onInteract = ::interact,
+                zoom = zoom,
             )
+            if (zoom > 1.001f && !chrome.controlsVisible && !inPip && !locked) {
+                Surface(
+                    onClick = {
+                        zoom = 1f
+                        videoPan = Offset.Zero
+                        interact()
+                    },
+                    color = Color.Black.copy(alpha = 0.68f),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 48.dp),
+                ) {
+                    Text(
+                        text = String.format(java.util.Locale.US, "Zoom %.1f× · tap to reset", zoom),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
         } else {
             AudioStage(
                 state = state,
@@ -323,6 +401,7 @@ fun PlayerScreen(
                         onFullscreen = { fullscreen = !fullscreen },
                         onPip = { (activity as? MainActivity)?.enterPip() },
                         onSettings = { settingsOpen = true },
+                        onEqualizer = onOpenEqualizer,
                         onQueue = { queueOpen = true },
                         onSpeed = { speedOpen = true },
                         onLock = {
@@ -334,6 +413,7 @@ fun PlayerScreen(
                             val entries = VideoScale.entries
                             videoScale = entries[(videoScale.ordinal + 1) % entries.size]
                             zoom = 1f
+                            videoPan = Offset.Zero
                         },
                         onRotate = {
                             val activity = context.findActivity() ?: return@VideoControls
@@ -347,12 +427,22 @@ fun PlayerScreen(
                         },
                         onAddSubtitle = {
                             subtitlePicker.launch(
-                                arrayOf("text/*", "application/x-subrip", "application/ttml+xml")
+                                arrayOf("text/*", "application/x-subrip", "application/ttml+xml", "application/octet-stream")
                             )
                         },
                         castAvailable = castState.available,
                         onShare = {
-                            queue.current?.let { track ->
+                            queue.current?.let shareTrack@{ track ->
+                                val scheme = android.net.Uri.parse(track.uri).scheme
+                                if (scheme != "content") {
+                                    // Stream links may hold a password, and private files stay private.
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "This item can't be shared",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                    return@shareTrack
+                                }
                                 val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                     type = track.mimeType ?: "*/*"
                                     putExtra(
@@ -403,9 +493,13 @@ fun PlayerScreen(
                 state = state,
                 viewModel = viewModel,
                 videoScale = videoScale,
-                onVideoScale = { videoScale = it },
+                onVideoScale = {
+                    videoScale = it
+                    zoom = 1f
+                    videoPan = Offset.Zero
+                },
                 onAddSubtitle = {
-                    subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/ttml+xml"))
+                    subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/ttml+xml", "application/octet-stream"))
                 },
                 onDismiss = { settingsOpen = false },
                 chapters = chapters,

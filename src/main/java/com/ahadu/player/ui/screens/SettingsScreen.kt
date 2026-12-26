@@ -126,42 +126,68 @@ fun SettingsScreen(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val counters by PlaybackAnalytics.counters.collectAsStateWithLifecycle()
-    val events by PlaybackAnalytics.events.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var confirm by remember { mutableStateOf<SettingsConfirm?>(null) }
     var pendingBackup by remember { mutableStateOf<BackupPayload?>(null) }
-    var showEvents by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
 
+    var exportPassword by remember { mutableStateOf("") }
+    var askExportPassword by remember { mutableStateOf(false) }
+    var lockedBackup by remember { mutableStateOf<Uri?>(null) }
+    var importPassword by remember { mutableStateOf("") }
+    val damaged by viewModel.damagedData.collectAsStateWithLifecycle()
+    val damagedLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri -> if (uri != null) viewModel.exportDamagedData(uri) }
     val exportBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        if (uri != null) viewModel.exportBackup(uri)
+        if (uri != null) viewModel.exportBackup(uri, exportPassword)
+        exportPassword = ""
     }
     val importBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) viewModel.readBackup(uri) { payload -> pendingBackup = payload }
+        if (uri != null) {
+            viewModel.readBackup(uri, null, { lockedBackup = uri }) { payload -> pendingBackup = payload }
+        }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
-    ) {
-        if (onBack != null) {
-            SubScreenHeader("Settings", onBack, subtitle = "Personalize your player")
-        } else {
-            Spacer(Modifier.height(1.dp).statusBarsPadding())
-            Text("Settings", style = MaterialTheme.typography.headlineMedium)
-            Text(
-                "Personalize your player",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
+    Column(modifier = modifier.fillMaxSize()) {
+        // Pinned header keeps status bar icons crisp while scrolling.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.background.copy(alpha = 0.96f))
+                .padding(horizontal = 20.dp),
+        ) {
+            if (onBack != null) {
+                SubScreenHeader(
+                    if (appearanceOnly) "Look & feel" else "Settings",
+                    onBack,
+                    subtitle = if (appearanceOnly) "Theme, colors & accents" else "Personalize your player",
+                )
+            } else {
+                Column(Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 12.dp)) {
+                    Text("Settings", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        "Personalize your player",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
         }
+        HorizontalDivider(color = colors.outline.copy(alpha = 0.10f))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+        ) {
 
         // ---------- Appearance ----------
         SettingsCard("Appearance", Icons.Rounded.Palette) {
@@ -192,42 +218,62 @@ fun SettingsScreen(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Accent.entries.forEach { accent ->
-                        val selected = accent == settings.accent
-                        val (primary, secondary) = accentColors(accent)
-                        val shape = RoundedCornerShape(16.dp)
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(shape)
-                                .background(Brush.linearGradient(listOf(primary, secondary)))
-                                .then(
-                                    if (selected) {
-                                        Modifier.border(2.dp, Color.White, shape)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .semantics { contentDescription = "${accent.label} accent" }
-                                .selectable(
-                                    selected = selected,
-                                    role = Role.RadioButton,
-                                    onClick = { viewModel.setAccent(accent) },
-                                ),
-                            contentAlignment = Alignment.Center,
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Accent.entries.chunked(4).forEach { rowAccents ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            if (selected) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp),
-                                )
+                            rowAccents.forEach { accent ->
+                                val selected = accent == settings.accent
+                                val (primary, secondary) = accentColors(accent)
+                                val shape = RoundedCornerShape(16.dp)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(shape)
+                                        .selectable(
+                                            selected = selected,
+                                            role = Role.RadioButton,
+                                            onClick = { viewModel.setAccent(accent) },
+                                        ),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(44.dp)
+                                            .clip(shape)
+                                            .background(Brush.linearGradient(listOf(primary, secondary)))
+                                            .then(
+                                                if (selected) {
+                                                    Modifier.border(2.5.dp, Color.White, shape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .semantics { contentDescription = "${accent.label} accent" },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        accent.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                        color = if (selected) colors.primary else colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -391,11 +437,17 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Backup,
                 title = "Back up playlists & favorites",
                 subtitle = "Save ${playlists.size} playlists and ${favoriteIds.size} favorites to a file",
-                onClick = {
-                    val date = java.time.LocalDate.now().toString()
-                    exportBackupLauncher.launch("ahadu-backup-$date.json")
-                },
+                onClick = { exportPassword = ""; askExportPassword = true },
             )
+            if (damaged != null) {
+                RowDivider()
+                SettingRow(
+                    icon = Icons.Rounded.Restore,
+                    title = "Save unreadable data",
+                    subtitle = "Export saved data the app could not read",
+                    onClick = { damagedLauncher.launch("ahadu-recovery.txt") },
+                )
+            }
             RowDivider()
             SettingRow(
                 icon = Icons.Rounded.Restore,
@@ -414,6 +466,13 @@ fun SettingsScreen(
                 title = "Ahadu Media Player",
                 subtitle = "Media player for Android",
                 value = BuildConfig.VERSION_NAME,
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Info,
+                title = "Check for updates",
+                subtitle = "Look for a newer release",
+                onClick = { viewModel.checkForUpdate() },
             )
             RowDivider()
             SettingRow(
@@ -503,12 +562,15 @@ fun SettingsScreen(
             )
         }
         Spacer(Modifier.height(28.dp))
+        }
     }
 
     when (dialog) {
         SettingsDialog.Theme -> ChoiceDialog(
             title = "Theme",
-            options = ThemeMode.entries.map { it to it.friendlyLabel },
+            options = ThemeMode.entries
+                .filterNot { it == ThemeMode.System }
+                .map { it to it.friendlyLabel },
             selected = settings.themeMode,
             onSelect = viewModel::setThemeMode,
             onDismiss = { dialog = null },
@@ -553,7 +615,7 @@ fun SettingsScreen(
                 Text(
                     when (action) {
                         SettingsConfirm.ClearPositions -> "Every file will start from the beginning again."
-                        SettingsConfirm.ResetStats -> "The counters and recent activity will be emptied."
+                        SettingsConfirm.ResetStats -> "Playback stat counters will be cleared."
                     }
                 )
             },
@@ -568,6 +630,61 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirm = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (askExportPassword) {
+        AlertDialog(
+            onDismissRequest = { askExportPassword = false },
+            title = { Text("Protect the backup?") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = exportPassword,
+                    onValueChange = { exportPassword = it },
+                    singleLine = true,
+                    label = { Text("Password (optional)") },
+                    supportingText = { Text("Leave blank for an unprotected file; use at least 8 characters to encrypt it.") },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = exportPassword.isEmpty() || exportPassword.length >= 8,
+                    onClick = {
+                        askExportPassword = false
+                        exportBackupLauncher.launch("ahadu-backup-${java.time.LocalDate.now()}.json")
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { askExportPassword = false }) { Text("Cancel") } },
+        )
+    }
+
+    lockedBackup?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { lockedBackup = null; importPassword = "" },
+            title = { Text("Backup password") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = importPassword,
+                    onValueChange = { importPassword = it },
+                    singleLine = true,
+                    label = { Text("Password") },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.readBackup(uri, importPassword, {}) { payload ->
+                        pendingBackup = payload
+                        lockedBackup = null
+                        importPassword = ""
+                    }
+                }) { Text("Open") }
+            },
+            dismissButton = {
+                TextButton(onClick = { lockedBackup = null; importPassword = "" }) { Text("Cancel") }
             },
         )
     }
@@ -871,7 +988,7 @@ private fun FormatRow(label: String, value: String) {
 
 private val ThemeMode.friendlyLabel: String
     get() = when (this) {
-        ThemeMode.System -> "Follow system"
+        ThemeMode.System -> "Dark"
         ThemeMode.Light -> "Light"
         ThemeMode.Dark -> "Dark"
     }

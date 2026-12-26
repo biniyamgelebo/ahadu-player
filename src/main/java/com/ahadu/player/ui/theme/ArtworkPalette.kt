@@ -35,9 +35,28 @@ fun rememberArtworkPalette(uri: String?): Pair<Color, Color> {
 private fun extractPalette(context: android.content.Context, uriString: String): Pair<Color, Color>? =
     runCatching {
         val uri = Uri.parse(uriString)
+        val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, boundsOptions)
+        }
+        val origWidth = boundsOptions.outWidth
+        val origHeight = boundsOptions.outHeight
+        if (origWidth <= 0 || origHeight <= 0) return null
+
+        var sampleSize = 1
+        val target = 64
+        while (origWidth / (sampleSize * 2) >= target && origHeight / (sampleSize * 2) >= target) {
+            sampleSize *= 2
+        }
+
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
-            BitmapFactory.decodeStream(input)
+            BitmapFactory.decodeStream(input, null, decodeOptions)
         } ?: return null
+
         val small = Bitmap.createScaledBitmap(bitmap, 32, 32, true)
         if (small !== bitmap) bitmap.recycle()
         val pixels = IntArray(32 * 32)

@@ -19,13 +19,17 @@ data class BackupPayload(
     val exportedAtMs: Long = System.currentTimeMillis(),
     val playlists: Map<String, List<MediaTrack>> = emptyMap(),
     val favoriteIds: Set<String> = emptySet(),
+    val favoriteTracks: List<MediaTrack> = emptyList(),
+    val history: List<MediaTrack> = emptyList(),
+    val positions: Map<String, Long> = emptyMap(),
+    val settings: Map<String, String> = emptyMap(),
 ) {
     val playlistTrackCount: Int get() = playlists.values.sumOf { it.size }
 
     companion object {
         const val CURRENT_VERSION = 1
         const val FORMAT_ID = "ahadu-backup"
-        const val MAX_BACKUP_BYTES = 8 * 1024 * 1024
+        const val MAX_BACKUP_BYTES = 12 * 1024 * 1024
     }
 }
 
@@ -40,6 +44,12 @@ object BackupCodec {
             put("favoriteIds", buildJsonArray {
                 payload.favoriteIds.sorted().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
             })
+            put("favoriteTracks", buildJsonArray {
+                payload.favoriteTracks.forEach { add(TrackCodec.toJson(it)) }
+            })
+            put("history", buildJsonArray { payload.history.forEach { add(TrackCodec.toJson(it)) } })
+            put("positions", buildJsonObject { payload.positions.forEach { (id, ms) -> put(id, ms) } })
+            put("settings", buildJsonObject { payload.settings.forEach { (name, value) -> put(name, value) } })
             put("playlists", buildJsonObject {
                 payload.playlists.forEach { (name, tracks) ->
                     put(name, buildJsonArray {
@@ -83,6 +93,22 @@ object BackupCodec {
             exportedAtMs = exportedAt,
             playlists = playlists,
             favoriteIds = favorites,
+            history = (root["history"] as? JsonArray)
+                ?.mapNotNull { element ->
+                    (element as? JsonObject)?.let { runCatching { TrackCodec.fromJson(it) }.getOrNull() }
+                }
+                .orEmpty(),
+            positions = (root["positions"] as? JsonObject)
+                ?.mapNotNull { (id, value) -> value.jsonPrimitive.longOrNull?.let { id to it } }
+                ?.toMap().orEmpty(),
+            settings = (root["settings"] as? JsonObject)
+                ?.mapNotNull { (name, value) -> value.jsonPrimitive.contentOrNull?.let { name to it } }
+                ?.toMap().orEmpty(),
+            favoriteTracks = (root["favoriteTracks"] as? JsonArray)
+                ?.mapNotNull { element ->
+                    (element as? JsonObject)?.let { runCatching { TrackCodec.fromJson(it) }.getOrNull() }
+                }
+                .orEmpty(),
         )
     }
 }

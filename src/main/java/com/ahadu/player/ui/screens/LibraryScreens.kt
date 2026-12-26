@@ -5,10 +5,14 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.activity.compose.BackHandler
+import com.ahadu.player.data.StorageAccess
+import com.ahadu.player.ui.components.FolderDestination
+import com.ahadu.player.ui.components.MoveToFolderSheet
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -46,7 +50,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -100,6 +106,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -120,6 +127,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.ahadu.player.PlayerViewModel
 import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
@@ -150,6 +159,16 @@ private class MusicAlbum(
     val name: String,
     val artworkUri: String?,
     val tracks: List<MediaTrack>,
+)
+
+private data class VideoLibraryContent(
+    val videos: List<MediaTrack> = emptyList(),
+    val folders: List<String> = emptyList(),
+    val visible: List<MediaTrack> = emptyList(),
+    val iptvIds: Set<String> = emptySet(),
+    val localIds: Set<String> = emptySet(),
+    val loading: Boolean = true,
+    val source: List<MediaTrack>? = null,
 )
 
 @Composable
@@ -188,7 +207,8 @@ fun VideoLibraryScreen(
     val deviceLoading by viewModel.deviceMediaLoading.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
-    val pinHash by viewModel.pinHash.collectAsStateWithLifecycle()
+    val pinHashState by viewModel.privatePinState.collectAsStateWithLifecycle()
+    val pinHash = pinHashState.hash
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
@@ -230,25 +250,57 @@ fun VideoLibraryScreen(
     var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingPlaylistTrack by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingPrivateTrack by remember { mutableStateOf<MediaTrack?>(null) }
-    val videos = remember(device.videos, localTracks, iptvTracks) {
-        (device.videos + localTracks.filter { it.kind != MediaKind.Audio } + iptvTracks)
-            .distinctBy { it.id }
+    var pendingMoveTracks by remember { mutableStateOf<List<MediaTrack>?>(null) }
+    var pendingFilePermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun runWithOptionalAllFilesAccess(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !StorageAccess.hasAllFilesAccess()) {
+            pendingFilePermissionAction = action
+        } else {
+            action()
+        }
     }
-    val folders = remember(videos, privateIds) {
-        videos.filterNot { it.id in privateIds }.mapNotNull { it.folder }.distinct().sorted()
+    val libraryContent by produceState(
+        initialValue = VideoLibraryContent(),
+        device.videos,
+        localTracks,
+        iptvTracks,
+        privateIds,
+        favoriteIds,
+        query,
+        folder,
+        favoritesOnly,
+        sort,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val videos = (device.videos + localTracks.filter { it.kind != MediaKind.Audio } + iptvTracks)
+                .distinctBy { canonicalMediaId(it.id) }
+            val visible = videos
+                .filterNot { it.id in privateIds }
+                .filter { !favoritesOnly || it.id in favoriteIds }
+                .filter { folder == null || it.folder == folder }
+                .filter { it.matches(query) }
+                .sortedWith(sort.comparator)
+            VideoLibraryContent(
+                videos = videos,
+                folders = videos.filterNot { it.id in privateIds }
+                    .mapNotNull { it.folder }.distinct().sorted(),
+                visible = visible,
+                iptvIds = iptvTracks.mapTo(HashSet()) { it.id },
+                localIds = localTracks.mapTo(HashSet()) { it.id },
+                loading = false,
+                source = device.videos,
+            )
+        }
     }
-    val visible = remember(videos, privateIds, favoriteIds, query, folder, favoritesOnly, sort) {
-        videos
-            .filterNot { it.id in privateIds }
-            .filter { !favoritesOnly || it.id in favoriteIds }
-            .filter { folder == null || it.folder == folder }
-            .filter { it.matches(query) }
-            .sortedWith(sort.comparator)
-    }
+    val videos = libraryContent.videos
+    val folders = libraryContent.folders
+    val visible = libraryContent.visible
+    val iptvIds = libraryContent.iptvIds
+    val localIds = libraryContent.localIds
 
     var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
-    val selectedTracks = visible.filter { it.id in selection }
+    val selectedTracks = remember(visible, selection) { if (selection.isEmpty()) emptyList() else visible.filter { it.id in selection } }
     val bulkDeleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -260,10 +312,12 @@ fun VideoLibraryScreen(
         selectedTracks.filter { it in iptvTracks }.forEach { viewModel.removeIptvTrack(it.id) }
         val deleteTracks = selectedTracks.filterNot { it in iptvTracks }
         val contentUris = deleteTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
-        deleteTracks
-            .filter { Uri.parse(it.uri).scheme != "content" }
-            .forEach { track -> runCatching { context.contentResolver.delete(Uri.parse(track.uri), null, null) } }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty()) {
+        val filesFailed = deleteTracks
+            .map { Uri.parse(it.uri) }
+            .filter { it.scheme != "content" }
+            .count { !deleteMedia(context, it) }
+        if (filesFailed > 0) viewModel.notifyDeleteFailed()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty() && !StorageAccess.hasAllFilesAccess()) {
             runCatching {
                 bulkDeleteLauncher.launch(
                     IntentSenderRequest.Builder(
@@ -272,8 +326,9 @@ fun VideoLibraryScreen(
                 )
             }.onFailure { viewModel.notifyDeleteFailed() }
         } else {
-            contentUris.forEach { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
-            viewModel.onTrackDeleted()
+            val failed = contentUris.count { !deleteMedia(context, it) }
+            if (failed < contentUris.size) viewModel.onTrackDeleted()
+            if (failed > 0) viewModel.notifyDeleteFailed()
         }
         selection = emptySet()
     }
@@ -330,6 +385,49 @@ fun VideoLibraryScreen(
                 pendingPrivateTrack = null
                 viewModel.setPinAndAddPrivate(pin, target)
             },
+        )
+    }
+    pendingMoveTracks?.let { targets ->
+        val destinations = buildDeviceFolderDestinations(
+            allTracks = videos.filterNot { it.id in privateIds },
+            movingTracks = targets,
+            isVideo = true,
+        )
+        MoveToFolderSheet(
+            title = "Move to folder",
+            itemSummary = if (targets.size == 1) targets[0].title else "${targets.size} videos selected",
+            destinations = destinations,
+            allowCopy = true,
+            defaultRootLabel = "Movies/",
+            newFolderHint = "e.g. Trips, Clips, Movies",
+            onConfirm = { destId, customName, copy ->
+                val relPath = customName?.let { "Movies/$it/" } ?: destId ?: return@MoveToFolderSheet
+                val display = customName ?: destinations.firstOrNull { it.id == destId }?.name ?: relPath.trimEnd('/')
+                viewModel.transferMediaToFolder(targets, relPath, display, copy)
+                pendingMoveTracks = null
+                selection = emptySet()
+            },
+            onMoveToPrivate = if (targets.size == 1) {
+                {
+                    val first = targets[0]
+                    if (pinHash == null) pendingPrivateTrack = first else viewModel.addPrivate(first)
+                    selection = emptySet()
+                }
+            } else null,
+            onDismiss = { pendingMoveTracks = null },
+        )
+    }
+    pendingFilePermissionAction?.let { proceed ->
+        AllFilesAccessDialog(
+            onAllow = {
+                pendingFilePermissionAction = null
+                StorageAccess.openAllFilesAccessSettings(context)
+            },
+            onUseSystemPrompt = {
+                pendingFilePermissionAction = null
+                proceed()
+            },
+            onDismiss = { pendingFilePermissionAction = null },
         )
     }
 
@@ -401,6 +499,9 @@ fun VideoLibraryScreen(
                     } else {
                         "Add selected items to favorites"
                     },
+                    onMove = if (selectedTracks.any { canMoveMedia(it) }) {
+                        { pendingMoveTracks = selectedTracks.filter { canMoveMedia(it) } }
+                    } else null,
                     onDelete = { confirmBulkDelete = true },
                 )
             }
@@ -456,6 +557,10 @@ fun VideoLibraryScreen(
         } else if (visible.isEmpty() && deviceLoading) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LibraryLoadingHint("Scanning your videos…")
+            }
+        } else if (visible.isEmpty() && (libraryContent.loading || libraryContent.source !== device.videos)) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                LibraryLoadingHint("Preparing your videos…")
             }
         } else if (visible.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -513,8 +618,11 @@ fun VideoLibraryScreen(
                         selectionMode = selection.isNotEmpty(),
                         onMakePrivate = {
                             if (pinHash == null) pendingPrivateTrack = featured
-                            else viewModel.addPrivate(featured)
+                            else runWithOptionalAllFilesAccess { viewModel.addPrivate(featured) }
                         },
+                        onMoveToFolder = if (canMoveMedia(featured)) {
+                            { runWithOptionalAllFilesAccess { pendingMoveTracks = listOf(featured) } }
+                        } else null,
                         onLongPress = {
                             selection = if (featured.id in selection) {
                                 selection - featured.id
@@ -526,27 +634,29 @@ fun VideoLibraryScreen(
                     )
                 }
             }
-            items(visible.drop(1), key = { it.id }) { track ->
+            itemsIndexed(visible.drop(1), key = { _, track -> track.id }, contentType = { _, _ -> "video_card" }) { index, track ->
                 VideoCard(
                     track = track,
                     isCurrent = state.mediaId == track.id,
                     isPlaying = state.isPlaying && state.mediaId == track.id,
-                    onPlay = { viewModel.playAll(visible, visible.indexOf(track)) },
-                    onEnqueue = { viewModel.enqueue(track) },
+                    onPlay = { viewModel.playAll(visible, index + 1) },
                     onAddToPlaylist = { pendingPlaylistTrack = track },
                     onPlayNext = { viewModel.playNext(track) },
                     onMakePrivate = {
                         if (pinHash == null) pendingPrivateTrack = track
-                        else viewModel.addPrivate(track)
+                        else runWithOptionalAllFilesAccess { viewModel.addPrivate(track) }
                     },
+                    onMoveToFolder = if (canMoveMedia(track)) {
+                        { runWithOptionalAllFilesAccess { pendingMoveTracks = listOf(track) } }
+                    } else null,
                     isFavorite = track.id in favoriteIds,
                     onToggleFavorite = {
                         viewModel.toggleFavorite(track)
                         selection = emptySet()
                     },
-                    onRemove = if (iptvTracks.any { it.id == track.id }) {
+                    onRemove = if (track.id in iptvIds) {
                         { viewModel.removeIptvTrack(track.id) }
-                    } else if (localTracks.any { it.id == track.id }) {
+                    } else if (track.id in localIds) {
                         { viewModel.removeLocalTrack(track.id) }
                     } else null,
                     onDelete = if (canDeleteFile(track)) {
@@ -575,6 +685,7 @@ private fun HeroCard(
     selected: Boolean,
     selectionMode: Boolean,
     onMakePrivate: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
     onLongPress: () -> Unit,
     onPlay: () -> Unit,
 ) {
@@ -674,6 +785,13 @@ private fun HeroCard(
                     },
                     onClick = { menuOpen = false; onToggleFavorite() },
                 )
+                onMoveToFolder?.let { move ->
+                    DropdownMenuItem(
+                        text = { Text("Move to folder…") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
+                        onClick = { menuOpen = false; move() },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Move to private") },
                     leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
@@ -730,10 +848,10 @@ private fun VideoCard(
     isCurrent: Boolean,
     isPlaying: Boolean,
     onPlay: () -> Unit,
-    onEnqueue: () -> Unit,
     onAddToPlaylist: () -> Unit = {},
     onPlayNext: () -> Unit,
     onMakePrivate: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     onRemove: (() -> Unit)? = null,
@@ -857,11 +975,6 @@ private fun VideoCard(
                             onClick = { menuOpen = false; onPlay() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Add to queue") },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
-                            onClick = { menuOpen = false; onEnqueue() },
-                        )
-                        DropdownMenuItem(
                             text = { Text("Add to playlist…") },
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
                             onClick = { menuOpen = false; onAddToPlaylist() },
@@ -882,6 +995,13 @@ private fun VideoCard(
                             onClick = { menuOpen = false; onToggleFavorite() },
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                        onMoveToFolder?.let { move ->
+                            DropdownMenuItem(
+                                text = { Text("Move to folder…") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
+                                onClick = { menuOpen = false; move() },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Move to private") },
                             leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
@@ -998,7 +1118,8 @@ fun MusicLibraryScreen(
     val deviceLoading by viewModel.deviceMediaLoading.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
-    val pinHash by viewModel.pinHash.collectAsStateWithLifecycle()
+    val pinHashState by viewModel.privatePinState.collectAsStateWithLifecycle()
+    val pinHash = pinHashState.hash
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
@@ -1025,24 +1146,44 @@ fun MusicLibraryScreen(
     var pendingInfo by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingPlaylistTrack by remember { mutableStateOf<MediaTrack?>(null) }
     var pendingPrivateTrack by remember { mutableStateOf<MediaTrack?>(null) }
+    var pendingMoveTracks by remember { mutableStateOf<List<MediaTrack>?>(null) }
+    var pendingFilePermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun runWithOptionalAllFilesAccess(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !StorageAccess.hasAllFilesAccess()) {
+            pendingFilePermissionAction = action
+        } else {
+            action()
+        }
+    }
     val songs = remember(device.audio, localTracks) {
-        (device.audio + localTracks.filter { it.kind != MediaKind.Video }).distinctBy { it.id }
+        (device.audio + localTracks.filter { it.kind != MediaKind.Video })
+            .distinctBy { canonicalMediaId(it.id) }
     }
     val folders = remember(songs, privateIds) {
         songs.filterNot { it.id in privateIds }.mapNotNull { it.folder }.distinct().sorted()
     }
-    val visible = remember(songs, privateIds, favoriteIds, query, folder, favoritesOnly, sort) {
-        songs
-            .filterNot { it.id in privateIds }
-            .filter { !favoritesOnly || it.id in favoriteIds }
-            .filter { folder == null || it.folder == folder }
-            .filter { it.matches(query) }
-            .sortedWith(sort.comparator)
+    // Filter and sort off the main thread; null until the first result is ready.
+    val filteredSongs by produceState<Pair<List<MediaTrack>, List<MediaTrack>>?>(
+        initialValue = null,
+        songs, privateIds, favoriteIds, query, folder, favoritesOnly, sort,
+    ) {
+        value = songs to withContext(Dispatchers.Default) {
+            songs
+                .filterNot { it.id in privateIds }
+                .filter { !favoritesOnly || it.id in favoriteIds }
+                .filter { folder == null || it.folder == folder }
+                .filter { it.matches(query) }
+                .sortedWith(sort.comparator)
+        }
     }
+    val visible = filteredSongs?.second.orEmpty()
+    val sortPending = filteredSongs?.first !== songs
+
+    val localIds = remember(localTracks) { localTracks.mapTo(HashSet()) { it.id } }
 
     var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
-    val selectedTracks = visible.filter { it.id in selection }
+    val selectedTracks = remember(visible, selection) { if (selection.isEmpty()) emptyList() else visible.filter { it.id in selection } }
     val bulkDeleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -1052,10 +1193,12 @@ fun MusicLibraryScreen(
     val performBulkDelete = {
         confirmBulkDelete = false
         val contentUris = selectedTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
-        selectedTracks
-            .filter { Uri.parse(it.uri).scheme != "content" }
-            .forEach { track -> runCatching { context.contentResolver.delete(Uri.parse(track.uri), null, null) } }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty()) {
+        val filesFailed = selectedTracks
+            .map { Uri.parse(it.uri) }
+            .filter { it.scheme != "content" }
+            .count { !deleteMedia(context, it) }
+        if (filesFailed > 0) viewModel.notifyDeleteFailed()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty() && !StorageAccess.hasAllFilesAccess()) {
             runCatching {
                 bulkDeleteLauncher.launch(
                     IntentSenderRequest.Builder(
@@ -1064,8 +1207,9 @@ fun MusicLibraryScreen(
                 )
             }.onFailure { viewModel.notifyDeleteFailed() }
         } else {
-            contentUris.forEach { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
-            viewModel.onTrackDeleted()
+            val failed = contentUris.count { !deleteMedia(context, it) }
+            if (failed < contentUris.size) viewModel.onTrackDeleted()
+            if (failed > 0) viewModel.notifyDeleteFailed()
         }
         selection = emptySet()
     }
@@ -1106,6 +1250,49 @@ fun MusicLibraryScreen(
                 pendingPrivateTrack = null
                 viewModel.setPinAndAddPrivate(pin, target)
             },
+        )
+    }
+    pendingMoveTracks?.let { targets ->
+        val destinations = buildDeviceFolderDestinations(
+            allTracks = songs.filterNot { it.id in privateIds },
+            movingTracks = targets,
+            isVideo = false,
+        )
+        MoveToFolderSheet(
+            title = "Move to folder",
+            itemSummary = if (targets.size == 1) targets[0].title else "${targets.size} tracks selected",
+            destinations = destinations,
+            allowCopy = true,
+            defaultRootLabel = "Music/",
+            newFolderHint = "e.g. Chill, Favorites, Podcasts",
+            onConfirm = { destId, customName, copy ->
+                val relPath = customName?.let { "Music/$it/" } ?: destId ?: return@MoveToFolderSheet
+                val display = customName ?: destinations.firstOrNull { it.id == destId }?.name ?: relPath.trimEnd('/')
+                viewModel.transferMediaToFolder(targets, relPath, display, copy)
+                pendingMoveTracks = null
+                selection = emptySet()
+            },
+            onMoveToPrivate = if (targets.size == 1) {
+                {
+                    val first = targets[0]
+                    if (pinHash == null) pendingPrivateTrack = first else viewModel.addPrivate(first)
+                    selection = emptySet()
+                }
+            } else null,
+            onDismiss = { pendingMoveTracks = null },
+        )
+    }
+    pendingFilePermissionAction?.let { proceed ->
+        AllFilesAccessDialog(
+            onAllow = {
+                pendingFilePermissionAction = null
+                StorageAccess.openAllFilesAccessSettings(context)
+            },
+            onUseSystemPrompt = {
+                pendingFilePermissionAction = null
+                proceed()
+            },
+            onDismiss = { pendingFilePermissionAction = null },
         )
     }
 
@@ -1174,6 +1361,9 @@ fun MusicLibraryScreen(
                     } else {
                         "Add selected items to favorites"
                     },
+                    onMove = if (selectedTracks.any { canMoveMedia(it) }) {
+                        { pendingMoveTracks = selectedTracks.filter { canMoveMedia(it) } }
+                    } else null,
                     onDelete = { confirmBulkDelete = true },
                 )
             }
@@ -1224,6 +1414,8 @@ fun MusicLibraryScreen(
             item { PermissionCard(onGrant = access.onRequest) }
         } else if (visible.isEmpty() && deviceLoading) {
             item { LibraryLoadingHint("Scanning your music…") }
+        } else if (visible.isEmpty() && sortPending) {
+            // The sorted list arrives within moments; avoid flashing a message.
         } else if (visible.isEmpty()) {
             item {
                 val filtered = query.isNotBlank() || folder != null || favoritesOnly
@@ -1266,7 +1458,7 @@ fun MusicLibraryScreen(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(albums, key = { it.name }) { album ->
+                        items(albums, key = { it.name }, contentType = { "album_card" }) { album ->
                             Column(
                                 Modifier
                                     .width(108.dp)
@@ -1301,25 +1493,27 @@ fun MusicLibraryScreen(
                     onShuffle = { viewModel.playAll(visible.shuffled()) },
                 )
             }
-            items(visible, key = { it.id }) { track ->
+            itemsIndexed(visible, key = { _, track -> track.id }, contentType = { _, _ -> "music_row" }) { index, track ->
                 MusicRow(
                     track = track,
                     isCurrent = state.mediaId == track.id,
                     isPlaying = state.isPlaying && state.mediaId == track.id,
-                    onPlay = { viewModel.playAll(visible, visible.indexOf(track)) },
-                    onEnqueue = { viewModel.enqueue(track) },
+                    onPlay = { viewModel.playAll(visible, index) },
                     onAddToPlaylist = { pendingPlaylistTrack = track },
                     onPlayNext = { viewModel.playNext(track) },
                     onMakePrivate = {
                         if (pinHash == null) pendingPrivateTrack = track
-                        else viewModel.addPrivate(track)
+                        else runWithOptionalAllFilesAccess { viewModel.addPrivate(track) }
                     },
+                    onMoveToFolder = if (canMoveMedia(track)) {
+                        { runWithOptionalAllFilesAccess { pendingMoveTracks = listOf(track) } }
+                    } else null,
                     isFavorite = track.id in favoriteIds,
                     onToggleFavorite = {
                         viewModel.toggleFavorite(track)
                         selection = emptySet()
                     },
-                    onRemove = if (localTracks.any { it.id == track.id }) {
+                    onRemove = if (track.id in localIds) {
                         { viewModel.removeLocalTrack(track.id) }
                     } else null,
                     onDelete = if (canDeleteFile(track)) {
@@ -1344,10 +1538,10 @@ private fun MusicRow(
     isCurrent: Boolean,
     isPlaying: Boolean,
     onPlay: () -> Unit,
-    onEnqueue: () -> Unit,
     onAddToPlaylist: () -> Unit = {},
     onPlayNext: () -> Unit,
     onMakePrivate: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     onRemove: (() -> Unit)? = null,
@@ -1442,11 +1636,6 @@ private fun MusicRow(
                         onClick = { menuOpen = false; onPlay() },
                     )
                     DropdownMenuItem(
-                        text = { Text("Add to queue") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
-                        onClick = { menuOpen = false; onEnqueue() },
-                    )
-                    DropdownMenuItem(
                         text = { Text("Add to playlist…") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
                         onClick = { menuOpen = false; onAddToPlaylist() },
@@ -1467,6 +1656,13 @@ private fun MusicRow(
                         onClick = { menuOpen = false; onToggleFavorite() },
                     )
                     HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                    onMoveToFolder?.let { move ->
+                        DropdownMenuItem(
+                            text = { Text("Move to folder…") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
+                            onClick = { menuOpen = false; move() },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Move to private") },
                         leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
@@ -1659,7 +1855,8 @@ private fun SetPinBeforeMoveDialog(
         text = {
             Column {
                 Text(
-                    "Create a 4–8 digit PIN for Private before moving ${track.title}.",
+                    "Create a 4–8 digit PIN for Private before moving ${track.title}. " +
+                        "Uninstalling Ahadu or clearing its data deletes private copies.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1799,10 +1996,16 @@ private fun TrackRenameDialog(
                     return@TextButton
                 }
                 val uri = Uri.parse(track.uri)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                if (StorageAccess.hasAllFilesAccess() && track.uri.startsWith("content://media/")) {
+                    if (StorageAccess.renameDirect(context, uri, withExtension(newName, track))) {
+                        viewModel.onTrackRenamed()
+                    } else {
+                        viewModel.notifyRenameFailed()
+                    }
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                     track.uri.startsWith("content://media/")
                 ) {
-                    pendingWrite = uri to newName
+                    pendingWrite = uri to withExtension(newName, track)
                     runCatching {
                         launcher.launch(
                             IntentSenderRequest.Builder(
@@ -1813,6 +2016,19 @@ private fun TrackRenameDialog(
                             ).build()
                         )
                     }.onFailure { viewModel.notifyRenameFailed() }
+                } else if (track.uri.startsWith("content://media/")) {
+                    val renamed = runCatching {
+                        context.contentResolver.update(
+                            uri,
+                            android.content.ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, withExtension(newName, track))
+                                put(MediaStore.MediaColumns.TITLE, newName)
+                            },
+                            null,
+                            null,
+                        ) > 0
+                    }.getOrDefault(false)
+                    if (renamed) viewModel.onTrackRenamed() else viewModel.notifyRenameFailed()
                 } else {
                     viewModel.renameLocalTrack(track, newName)
                 }
@@ -1822,6 +2038,23 @@ private fun TrackRenameDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+private fun withExtension(name: String, track: MediaTrack): String {
+    val extension = track.restoreDisplayName?.substringAfterLast('.', "").orEmpty()
+    return if (extension.isEmpty() || name.endsWith(".$extension", ignoreCase = true)) name
+    else "$name.$extension"
+}
+
+/** True only when something was really removed. */
+private fun deleteMedia(context: android.content.Context, uri: Uri): Boolean =
+    if (StorageAccess.hasAllFilesAccess()) {
+        StorageAccess.deleteDirect(context, uri)
+    } else {
+        runCatching {
+            if (uri.scheme == "file") uri.path?.let { java.io.File(it).delete() } == true
+            else context.contentResolver.delete(uri, null, null) > 0
+        }.getOrDefault(false)
+    }
 
 private fun canDeleteFile(track: MediaTrack): Boolean =
     track.uri.startsWith("content://media/") || track.uri.startsWith("file://")
@@ -1850,7 +2083,7 @@ private fun TrackDeleteDialog(
             TextButton(onClick = {
                 val uri = Uri.parse(track.uri)
                 onDismiss()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uri.scheme == "content") {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uri.scheme == "content" && !StorageAccess.hasAllFilesAccess()) {
                     runCatching {
                         launcher.launch(
                             IntentSenderRequest.Builder(
@@ -1862,9 +2095,8 @@ private fun TrackDeleteDialog(
                         )
                     }.onFailure { viewModel.notifyDeleteFailed() }
                 } else {
-                    runCatching { context.contentResolver.delete(uri, null, null) }
-                        .onSuccess { viewModel.onTrackDeleted() }
-                        .onFailure { viewModel.notifyDeleteFailed() }
+                    if (deleteMedia(context, uri)) viewModel.onTrackDeleted()
+                    else viewModel.notifyDeleteFailed()
                 }
             }) { Text("Delete") }
         },
@@ -1901,7 +2133,7 @@ private fun RecentlyPlayed(
         }
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(tracks, key = { it.id }) { track ->
+            items(tracks, key = { it.id }, contentType = { "recent_item" }) { track ->
                 Box {
                     Surface(
                         shape = RoundedCornerShape(50),
@@ -2231,7 +2463,8 @@ private fun mediaPermissions(): Array<String> = when {
         Manifest.permission.READ_MEDIA_VIDEO,
         Manifest.permission.READ_MEDIA_AUDIO,
     )
-    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    Build.VERSION.SDK_INT > Build.VERSION_CODES.Q -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
 }
 
 private fun hasMediaPermission(context: Context): Boolean = when {
@@ -2277,6 +2510,7 @@ private fun SelectionBar(
     onFavorite: () -> Unit,
     favoriteLabel: String,
     favoriteDescription: String,
+    onMove: (() -> Unit)? = null,
     onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -2324,6 +2558,15 @@ private fun SelectionBar(
                 tint = colors.primary,
                 onClick = onShare,
             )
+            onMove?.let { move ->
+                SelectionActionButton(
+                    label = "Move",
+                    icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                    contentDescription = "Move selected",
+                    tint = colors.primary,
+                    onClick = move,
+                )
+            }
             SelectionActionButton(
                 label = favoriteLabel,
                 icon = Icons.Rounded.FavoriteBorder,
@@ -2340,6 +2583,46 @@ private fun SelectionBar(
             )
         }
     }
+}
+
+private fun canMoveMedia(track: MediaTrack): Boolean {
+    val uri = Uri.parse(track.uri)
+    return uri.scheme == "content" && uri.authority == "media"
+}
+
+/** Normalizes MediaStore primary-volume URIs so unhidden items never appear twice. */
+private fun canonicalMediaId(id: String): String =
+    id.replace("/external_primary/", "/external/")
+
+private fun buildDeviceFolderDestinations(
+    allTracks: List<MediaTrack>,
+    movingTracks: List<MediaTrack>,
+    isVideo: Boolean,
+): List<FolderDestination> {
+    val currentPaths = movingTracks.mapNotNull { it.restoreRelativePath?.trimEnd('/')?.plus("/") }.toSet()
+    val byPath = linkedMapOf<String, MutableList<MediaTrack>>()
+    allTracks.forEach { track ->
+        val raw = track.restoreRelativePath ?: return@forEach
+        val path = raw.trimEnd('/') + "/"
+        byPath.getOrPut(path) { mutableListOf() }.add(track)
+    }
+    // Always include the standard primary root folder so users can easily organize there.
+    val standardRoots = if (isVideo) listOf("Movies/", "DCIM/", "Download/") else listOf("Music/", "Podcasts/", "Download/")
+    standardRoots.forEach { root -> byPath.putIfAbsent(root, mutableListOf()) }
+
+    return byPath.entries
+        .map { (path, items) ->
+            val trimmed = path.trimEnd('/')
+            val name = trimmed.substringAfterLast('/').ifBlank { trimmed }
+            FolderDestination(
+                id = path,
+                name = name,
+                subtitle = trimmed,
+                count = items.size,
+                isCurrent = currentPaths.size == 1 && path in currentPaths,
+            )
+        }
+        .sortedWith(compareByDescending<FolderDestination> { it.count > 0 }.thenBy { it.name.lowercase() })
 }
 
 @Composable
@@ -2375,6 +2658,30 @@ private fun BulkDeleteDialog(count: Int, onConfirm: () -> Unit, onDismiss: () ->
         text = { Text("They will be removed from this phone. This can't be undone.") },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Delete") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun AllFilesAccessDialog(
+    onAllow: () -> Unit,
+    onUseSystemPrompt: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Allow file access once") },
+        text = {
+            Text(
+                "Grant All files access once so Ahadu can move, rename, and delete media directly without asking permission for every file."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onAllow) { Text("Allow once") }
+        },
+        dismissButton = {
+            TextButton(onClick = onUseSystemPrompt) { Text("Ask per file") }
+        },
     )
 }
 

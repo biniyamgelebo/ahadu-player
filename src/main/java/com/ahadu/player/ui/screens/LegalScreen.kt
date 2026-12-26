@@ -42,7 +42,7 @@ fun LegalScreen(
     ) {
         SubScreenHeader(document.title, onBack, subtitle = document.subtitle)
         Text(
-            "Last updated December 2026",
+            "Last updated 26 December 2026",
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
         )
@@ -74,50 +74,42 @@ fun LegalScreen(
 
 private val privacySections = listOf(
     "The short version" to
-        "Ahadu Media Player has no account, no ads and no tracking. Your media, " +
-        "playlists and settings stay on your phone.",
-    "What is stored on your phone" to
-        "Settings, playlist, resume positions, recently played items, imported file " +
-        "references and the private-folder list are stored locally in app storage. " +
-        "The private-folder PIN is stored only as a hash. Ahadu does not upload your " +
-        "local library or app data.",
-    "When the internet is used" to
-        "The Theme store fetches public files from the project's " +
-        "GitHub repository. IPTV playlists and live streams connect to the URLs you " +
-        "choose; credentials embedded in those URLs are sent to their provider. " +
-        "Prefer HTTPS because HTTP traffic is not encrypted. No usage analytics or " +
-        "device identifiers are sent to Ahadu.",
+        "Ahadu Media Player has no account, ads or analytics of its own. The developer does not receive your media, playlists or settings.",
+    "Stored on your phone" to
+        "Settings, playlists, favorites, history, resume positions, IPTV sources (including any login details in their addresses) and private-folder information. The PIN is stored only as a salted hash.",
+    "Your media files" to
+        "Ahadu reads video and audio files to list and play them. It moves, renames or deletes files when you ask it to. It does not upload them to the developer.",
     "Permissions" to
-        "Ahadu asks for access to your video and audio files, internet (for themes, " +
-        "user-added IPTV), local network access for IPTV sources on your network, notifications and foreground playback. It " +
-        "does not use location, contacts, camera or microphone.",
+        "Access to media or all files (to play and manage them), media management, network and local network access, notifications, background playback, audio settings and biometric unlock. Android handles your fingerprint or face; Ahadu only learns whether unlock succeeded. Ahadu does not ask for location, contacts, camera or microphone access.",
+    "When the internet is used" to
+        "Themes are fetched from GitHub or jsDelivr, and update checks go to GitHub. IPTV playlists, streams and channel images come from the addresses you add. These services receive your IP address and the requested address. HTTP connections are not encrypted.",
+    "Casting" to
+        "Casting uses Google's Cast software, and Google's privacy policy applies to it. To cast a file on your phone, Ahadu makes it available to the TV over your local network without HTTPS encryption.",
     "Private folder" to
-        "The private folder hides items inside the app only. The files remain on the " +
-        "device and can be seen by other apps with storage access.",
-    "Your control" to
-        "You can clear saved data from Settings, or uninstall Ahadu, to remove " +
-        "everything it stored. Questions: biniamgelebo@gmail.com",
+        "Files you move to Private are stored in Ahadu's own app storage, away from other apps on a normal device. They are not encrypted by Ahadu. Some private items, such as streams or files added from another app, keep their original source.",
+    "Backups" to
+        "You can export selected data to a file you choose, with optional password encryption. The PIN hash and private media files are not included. Android automatic backup is turned off.",
+    "Deleting your data" to
+        "Uninstalling Ahadu or clearing its data in Android settings removes what it stored, including private copies. Unhide private files first if you want to keep them. Exported backups and files elsewhere on your phone remain.",
+    "Changes and contact" to
+        "This policy may be updated with new versions of the app. Questions: biniamgelebo@gmail.com",
 )
 
 private val termsSections = listOf(
     "Using Ahadu" to
-        "Ahadu Media Player is a free media player for Android. You may use it for " +
-        "personal playback of media on your device.",
-    "Your media" to
-        "You are responsible for the content you play and for having the rights to " +
-        "it. Files deleted through the app are deleted permanently.",
+        "Ahadu Media Player is a free media player for Android. By using it you agree to these terms. If you do not agree, stop using the app.",
+    "Your content" to
+        "You are responsible for the files, streams and playlists you play, and for having the right to use them. Ahadu does not provide any TV channels or media content.",
+    "Managing files" to
+        "Moving, renaming and deleting act on your real files. Deletion may be permanent, so keep backups of anything important.",
     "Private folder" to
-        "The private folder is a convenience, not encryption. Files stay readable by " +
-        "other apps that have storage access.",
-    "Online themes" to
-        "Themes downloaded from the catalog are cosmetic and are provided as is. " +
-        "Applying a theme changes colors only.",
+        "Private is not encryption. Uninstalling Ahadu or clearing its data permanently deletes private copies. If you forget your PIN, you may lose access to them.",
+    "Third-party services" to
+        "IPTV providers, casting, GitHub and jsDelivr are run by others, under their own terms. The developer is not responsible for their content or availability.",
     "No warranty" to
-        "Ahadu is provided \"as is\", without warranty of any kind. Playback depends " +
-        "on the codecs supported by your device.",
+        "To the extent the law allows, Ahadu is provided as is, without warranty, and the developer is not liable for lost data or other damage from using it. Your legal rights that cannot be waived still apply.",
     "Changes" to
-        "Features may change between versions. Continued use after an update means " +
-        "you accept the updated terms.",
+        "Features and terms may change. Continuing to use Ahadu after an update means you accept the updated terms.",
     "Contact" to
         "Questions about these terms: biniamgelebo@gmail.com",
 )

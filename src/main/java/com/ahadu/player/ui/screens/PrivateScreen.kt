@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +28,8 @@ import android.content.Intent
 import android.app.Activity
 import android.app.KeyguardManager
 import android.net.Uri
+import android.provider.MediaStore
+import android.provider.Settings
 import java.io.File
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -70,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahadu.player.PlayerViewModel
 import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
+import com.ahadu.player.data.StorageAccess
 import com.ahadu.player.ui.components.Artwork
 
 /** PIN- or biometric-gated library for private app-storage copies and hidden streams. */
@@ -79,7 +83,8 @@ fun PrivateScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pinHash by viewModel.pinHash.collectAsStateWithLifecycle()
+    val pinState by viewModel.privatePinState.collectAsStateWithLifecycle()
+    val pinHash = pinState.hash
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
     val biometricUnlockEnabled by viewModel.biometricUnlockEnabled.collectAsStateWithLifecycle()
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
@@ -94,7 +99,9 @@ fun PrivateScreen(
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    // Private imports only read from the selected document. Asking
+                    // for write access can make read-only cloud providers reject the grant.
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
         }
@@ -107,11 +114,35 @@ fun PrivateScreen(
     var pendingUnhide by remember { mutableStateOf<List<MediaTrack>?>(null) }
 
     var changingPin by remember { mutableStateOf(false) }
+    var verifyingPin by remember { mutableStateOf(false) }
     var biometricAvailable by remember(context) {
         mutableStateOf(hasBiometricEnrolled(context))
     }
+    var mediaManagementEnabled by remember(context) {
+        mutableStateOf(StorageAccess.hasSilentFileAccess(context))
+    }
+    // Clear stale private queue items when entering (including returning from
+    // the full player). Do not clear on dispose: opening the full player from
+    // this screen temporarily removes PrivateScreen from the composition.
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.unloadPrivateItems()
+    }
+    // Keep unlocked private items out of screenshots and the recent apps preview.
+    androidx.compose.runtime.DisposableEffect(unlocked) {
+        val window = context.findFragmentActivity()?.window
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        val wasAlreadySecure = window?.let {
+            (it.attributes.flags and flag) != 0
+        } == true
+        if (unlocked) window?.addFlags(flag)
+        onDispose {
+            // Do not clear a security flag that another screen/component owned.
+            if (unlocked && !wasAlreadySecure) window?.clearFlags(flag)
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         unlocked = false
+        viewModel.unloadPrivateItems()
         pin = ""
         confirmPin = ""
         error = null
@@ -119,6 +150,7 @@ fun PrivateScreen(
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         biometricAvailable = hasBiometricEnrolled(context)
+        mediaManagementEnabled = StorageAccess.hasSilentFileAccess(context)
     }
     val confirmDevice = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -140,7 +172,6 @@ fun PrivateScreen(
     }
 
     fun unhide(tracks: List<MediaTrack>) {
-        if (tracks.isEmpty()) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
             PackageManager.PERMISSION_GRANTED
@@ -161,14 +192,34 @@ fun PrivateScreen(
         privateTracks.filter { it.needsPrivateStorageMove(context) }
     }
 
-    Column(
-        modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
-    ) {
-        SubScreenHeader("Private folder", onBack, subtitle = "PIN or biometric-protected items")
-        Spacer(Modifier.height(4.dp))
+    Column(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+                .padding(horizontal = 20.dp),
+        ) {
+            SubScreenHeader(
+                "Private folder",
+                onBack = {
+                    viewModel.unloadPrivateItems()
+                    onBack()
+                },
+                subtitle = "PIN or biometric-protected items",
+            )
+        }
+        androidx.compose.material3.HorizontalDivider(
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f),
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .widthIn(max = 760.dp)
+                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
 
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -201,7 +252,7 @@ fun PrivateScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Stored in app-private storage", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Moved files stay inside Ahadu and leave shared storage after Android confirms. Streams stay inside this app.",
+                        "Private copies stay inside Ahadu. Items you move are removed from shared storage; files added from another app keep their original source. Uninstalling Ahadu or clearing its data deletes private copies, so unhide them first.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -211,34 +262,51 @@ fun PrivateScreen(
         Spacer(Modifier.height(14.dp))
 
         when {
+            !pinState.loaded -> PinCard(
+                title = "Loading private folder",
+                subtitle = "Checking your security settings…",
+                icon = Icons.Rounded.Lock,
+            ) {
+                Text("Please wait…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             pinHash == null || changingPin -> PinCard(
-                title = "Create a PIN",
-                subtitle = "Use 4–8 digits. You'll need it to open this folder again.",
+                title = if (changingPin) "Change your PIN" else "Create a PIN",
+                subtitle = if (changingPin) "Choose a new PIN with 4–8 digits." else "Use 4–8 digits. You'll need it to open this folder again.",
                 icon = Icons.Rounded.Lock,
             ) {
                 PinField(pin, { pin = it }, "New PIN")
                 PinField(confirmPin, { confirmPin = it }, "Confirm PIN")
                 error?.let { ErrorText(it) }
                 Spacer(Modifier.height(10.dp))
+                var savingPin by remember { mutableStateOf(false) }
                 Button(
                     onClick = {
                         error = when {
-                            pin.length < 4 -> "Use at least 4 digits"
+                            pin.length !in 4..8 || pin.any { !it.isDigit() } -> "Use 4–8 digits"
                             pin != confirmPin -> "The PINs don't match"
-                            else -> {
-                                viewModel.setPin(pin)
-                                pin = ""
-                                confirmPin = ""
-                                unlocked = true
-                                changingPin = false
-                                null
+                            else -> null
+                        }
+                        if (error == null && !savingPin) {
+                            savingPin = true
+                            viewModel.setPin(pin) { saved ->
+                                savingPin = false
+                                if (saved) {
+                                    pin = ""
+                                    confirmPin = ""
+                                    error = null
+                                    unlocked = true
+                                    changingPin = false
+                                } else {
+                                    error = "Couldn't save the PIN. Please try again."
+                                }
                             }
                         }
                     },
+                    enabled = pin.length in 4..8 && pin.all { it.isDigit() } && pin == confirmPin && !savingPin,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                ) { Text("Save PIN") }
+                ) { Text(if (savingPin) "Saving…" else "Save PIN") }
                 if (changingPin) {
                     TextButton(onClick = { changingPin = false; pin = ""; confirmPin = ""; error = null }) {
                         Text("Cancel")
@@ -280,17 +348,21 @@ fun PrivateScreen(
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
-                        viewModel.verifyPin(pin) { message ->
-                            unlocked = message == null
-                            error = message
-                            pin = ""
+                        if (!verifyingPin) {
+                            verifyingPin = true
+                            viewModel.verifyPin(pin) { message ->
+                                verifyingPin = false
+                                unlocked = message == null
+                                error = message
+                                pin = ""
+                            }
                         }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    enabled = pin.isNotEmpty(),
-                ) { Text("Unlock") }
+                    enabled = pin.length in 4..8 && pin.all(Char::isDigit) && !verifyingPin,
+                ) { Text(if (verifyingPin) "Checking…" else "Unlock") }
                 TextButton(
                     onClick = {
                         val keyguard = context.getSystemService(KeyguardManager::class.java)
@@ -306,6 +378,46 @@ fun PrivateScreen(
             }
 
             else -> Column {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (mediaManagementEnabled) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(
+                                if (mediaManagementEnabled) "Direct file access enabled"
+                                else "Allow file access once",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (mediaManagementEnabled) {
+                                    "Ahadu can move, rename, and delete media directly without asking permission for every file."
+                                } else {
+                                    "Allow All files access once so Ahadu can move, rename, and delete media directly without asking every time."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (!mediaManagementEnabled) {
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        if (!StorageAccess.openAllFilesAccessSettings(context)) {
+                                            error = "Open Settings → Special app access → All files access and allow Ahadu."
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Allow once in Settings") }
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -325,7 +437,10 @@ fun PrivateScreen(
                     }
                     Spacer(Modifier.width(8.dp))
                     Surface(
-                        onClick = { unlocked = false },
+                        onClick = {
+                            unlocked = false
+                            viewModel.unloadPrivateItems()
+                        },
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -438,18 +553,13 @@ fun PrivateScreen(
                         }
                     }
                 }
-                privateTracks.forEach { track ->
-                    PrivateRow(
-                        track = track,
-                        onPlay = { viewModel.playNow(track) },
-                        needsStorageMove = track.needsPrivateStorageMove(context),
-                        onSecure = { viewModel.addPrivate(track) },
-                        onUnhide = { unhide(listOf(track)) },
-                    )
+                if (privateTracks.isNotEmpty()) {
+                    PrivateFileManager(privateTracks, viewModel, onUnhide = ::unhide)
                 }
             }
         }
         Spacer(Modifier.height(28.dp))
+        }
     }
 }
 
@@ -544,113 +654,28 @@ private fun ErrorText(message: String) {
     )
 }
 
-@Composable
-private fun PrivateRow(
-    track: MediaTrack,
-    needsStorageMove: Boolean,
-    onPlay: () -> Unit,
-    onSecure: () -> Unit,
-    onUnhide: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-    ) {
-        Row(
-            Modifier
-                .clickable(onClickLabel = "Play ${track.title}", onClick = onPlay)
-                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Artwork(
-                uri = track.artworkUri,
-                title = track.title,
-                modifier = Modifier.size(46.dp),
-                corner = 12.dp,
-                isVideo = track.kind == MediaKind.Video,
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    track.artist ?: track.album ?: track.folder ?: "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                if (needsStorageMove) {
-                    Surface(
-                        onClick = onSecure,
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Store", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-                Surface(
-                    onClick = onUnhide,
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Unhide", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun MediaTrack.needsPrivateStorageMove(context: android.content.Context): Boolean {
-    val source = Uri.parse(uri)
-    if (source.scheme != "content" && source.scheme != "file") return false
-    val path = source.path ?: return false
-    val privateDirectory = File(context.filesDir, "private_media")
-    return runCatching {
-        !File(path).canonicalPath.startsWith(privateDirectory.canonicalPath + File.separator)
-    }.getOrDefault(true)
-}
 
 @Composable
-private fun PinField(value: String, onChange: (String) -> Unit, label: String) {
+private fun PinField(value: String, onValueChange: (String) -> Unit, label: String) {
     OutlinedTextField(
         value = value,
-        onValueChange = { input ->
-            if (input.length <= 8 && input.all(Char::isDigit)) onChange(input)
+        onValueChange = { candidate ->
+            if (candidate.length <= 8 && candidate.all(Char::isDigit)) onValueChange(candidate)
         },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         visualTransformation = PasswordVisualTransformation(),
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
     )
+}
+
+private fun MediaTrack.needsPrivateStorageMove(context: Context): Boolean {
+    val source = Uri.parse(uri)
+    if (!source.scheme.equals("content", true) && !source.scheme.equals("file", true)) return false
+    val privateRoot = File(context.filesDir, "private_media")
+    val path = source.path ?: return true
+    return runCatching {
+        !File(path).canonicalPath.startsWith(privateRoot.canonicalPath + File.separator)
+    }.getOrDefault(true)
 }

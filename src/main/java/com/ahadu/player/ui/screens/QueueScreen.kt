@@ -362,7 +362,7 @@ fun QueueScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
-                items(visible, key = { "${it.first}-${it.second.id}" }) { (index, track) ->
+                items(visible, key = { "${it.first}-${it.second.id}" }, contentType = { "queue_row" }) { (index, track) ->
                     QueueRow(
                         index = index,
                         track = track,

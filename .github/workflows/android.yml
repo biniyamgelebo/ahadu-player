@@ -2,6 +2,11 @@ name: Build APK
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to the latest release (leave off to test first)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -44,7 +49,25 @@ jobs:
           UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: ./gradlew testDebugUnitTest lintRelease assembleRelease bundleRelease --no-daemon -PahaduBuildId=${{ github.run_number }}
 
+      - name: Write version.json
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' build.gradle.kts)
+          NOTES=$(jq -r .notes version.json)
+          jq -n --arg v "$VERSION" --arg n "$NOTES" --argjson b ${{ github.run_number }} \
+            --arg u "https://github.com/${{ github.repository }}/releases/latest" \
+            '{versionName:$v,buildId:$b,notes:$n,url:$u}' > version.tmp
+          mv version.tmp version.json
+
+      - name: Keep the build for testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: ahadu-build
+          path: |
+            build/outputs/apk/release/*.apk
+            build/outputs/bundle/release/*.aab
+
       - name: Publish to the "latest" release
+        if: ${{ inputs.publish }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -53,3 +76,4 @@ jobs:
           files: |
             build/outputs/apk/release/*.apk
             build/outputs/bundle/release/*.aab
+            version.json

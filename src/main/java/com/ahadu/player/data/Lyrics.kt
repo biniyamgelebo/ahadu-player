@@ -134,8 +134,8 @@ object LocalLyricsFinder {
                 }
             }
             // Pre-Android 10 direct sibling file check
-            if (!dataPath.isNullOrBlank()) {
-                val file = File(dataPath!!)
+            dataPath?.takeIf { it.isNotBlank() }?.let { legacyPath ->
+                val file = File(legacyPath)
                 val lrc = File(file.parentFile ?: return@runCatching null, "${file.nameWithoutExtension}.lrc")
                 if (lrc.isFile && lrc.canRead()) {
                     return@runCatching LrcParser.parse(lrc.readText(Charsets.UTF_8), source = lrc.name)
@@ -143,16 +143,16 @@ object LocalLyricsFinder {
             }
             val targetName = "${baseName?.takeIf { it.isNotBlank() } ?: fallbackTitle}.lrc"
             val filesUri = MediaStore.Files.getContentUri("external")
-            val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !relativePath.isNullOrBlank()) {
+            val safeRelativePath = relativePath?.takeIf { it.isNotBlank() }
+            val includeRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && safeRelativePath != null
+            val selection = if (includeRelativePath) {
                 "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
             } else {
                 "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
             }
-            val args = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !relativePath.isNullOrBlank()) {
-                arrayOf(targetName, relativePath!!)
-            } else {
-                arrayOf(targetName)
-            }
+            val args = safeRelativePath?.takeIf { includeRelativePath }
+                ?.let { arrayOf(targetName, it) }
+                ?: arrayOf(targetName)
             resolver.query(
                 filesUri,
                 arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),

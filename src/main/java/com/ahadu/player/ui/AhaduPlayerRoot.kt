@@ -42,8 +42,6 @@ import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -51,7 +49,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -109,8 +107,8 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var overlay by rememberSaveable { mutableStateOf<Overlay?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    var privateMoveToken by remember { mutableStateOf<String?>(null) }
-    var pendingPrivateMove by remember { mutableStateOf<PrivateMoveRequest?>(null) }
+    var privateMoveToken by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingPrivateMove by viewModel.privateMoveRequest.collectAsStateWithLifecycle()
     val privateMoveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -120,65 +118,72 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
         privateMoveToken = null
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.privateMoveRequests.collect { request ->
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                viewModel.completePrivateMove(request.token, false)
-                return@collect
-            }
-            pendingPrivateMove = request
+    var transferToken by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingTransfer by viewModel.mediaTransferRequest.collectAsStateWithLifecycle()
+    val transferLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        transferToken?.let { token ->
+            viewModel.completeMediaTransfer(token, result.resultCode == Activity.RESULT_OK)
+        }
+        transferToken = null
+    }
+    LaunchedEffect(pendingTransfer?.token) {
+        val request = pendingTransfer ?: return@LaunchedEffect
+        if (transferToken == request.token) return@LaunchedEffect
+        transferToken = request.token
+        viewModel.dismissMediaTransferPrompt(request.token)
+        runCatching {
+            val sender = request.intentSender ?: error("Missing permission request sender")
+            transferLauncher.launch(IntentSenderRequest.Builder(sender).build())
+        }.onFailure {
+            viewModel.completeMediaTransfer(request.token, false)
+            transferToken = null
         }
     }
 
-    pendingPrivateMove?.let { request ->
-        AlertDialog(
-            onDismissRequest = {
-                pendingPrivateMove = null
-                viewModel.completePrivateMove(request.token, false)
-            },
-            title = { Text("Move file into Private?") },
-            text = {
-                Text(
-                    "Ahadu has prepared a copy in its private storage. Android will next ask to remove the original from shared storage. " +
-                        "Approve that system prompt to finish hiding the file; cancel it to leave the original in place. You can use Unhide to restore it later."
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    pendingPrivateMove = null
-                    privateMoveToken = request.token
-                    runCatching {
-                        val intentSender = MediaStore.createDeleteRequest(
-                            context.contentResolver,
-                            request.sourceUris,
-                        ).intentSender
-                        privateMoveLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
-                    }.onFailure {
-                        viewModel.completePrivateMove(request.token, false)
-                        privateMoveToken = null
-                    }
-                }) { Text("Continue") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    pendingPrivateMove = null
-                    viewModel.completePrivateMove(request.token, false)
-                }) { Text("Cancel") }
-            },
-        )
+
+
+    // Start the platform operation directly from the user-requested Move action.
+    // On Android 12+ with MANAGE_MEDIA enabled, Android performs the delete request
+    // without showing a confirmation sheet. Without that special access, Android
+    // itself displays its required system confirmation.
+    LaunchedEffect(pendingPrivateMove?.token) {
+        val request = pendingPrivateMove ?: return@LaunchedEffect
+        if (privateMoveToken == request.token) return@LaunchedEffect
+        privateMoveToken = request.token
+        viewModel.dismissPrivateMovePrompt(request.token)
+        runCatching {
+            val intentSender = request.intentSender ?: run {
+                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    "Android could not create a media-delete permission request"
+                }
+                MediaStore.createDeleteRequest(context.contentResolver, request.sourceUris).intentSender
+            }
+            privateMoveLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+        }.onFailure {
+            viewModel.completePrivateMove(request.token, false)
+            privateMoveToken = null
+        }
     }
 
+    LaunchedEffect(Unit) {
+        // Connect as soon as the first frame has started, without a fixed wait.
+        androidx.compose.runtime.withFrameNanos { }
+        viewModel.initializePlaybackController()
+    }
     LaunchedEffect(Unit) {
         viewModel.openPlayer.collect { playerOpen = true }
     }
     LaunchedEffect(Unit) {
+        var snackbarJob: kotlinx.coroutines.Job? = null
         viewModel.messages.collect { message ->
-            // Replace whatever is showing so feedback appears immediately,
-            // and keep it on screen only briefly.
+            snackbarJob?.cancel()
             snackbar.currentSnackbarData?.dismiss()
-            launch { snackbar.showSnackbar(message, duration = SnackbarDuration.Indefinite) }
-            launch {
+            snackbarJob = launch {
+                val showJob = launch { snackbar.showSnackbar(message, duration = SnackbarDuration.Indefinite) }
                 kotlinx.coroutines.delay(3000)
+                showJob.cancel()
                 snackbar.currentSnackbarData?.dismiss()
             }
         }
@@ -198,6 +203,10 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                 queue = queue,
                 inPip = false,
                 onBack = { playerOpen = false },
+                onOpenEqualizer = {
+                    playerOpen = false
+                    overlay = Overlay.Equalizer
+                },
             )
             AhaduSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
@@ -332,10 +341,14 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-            shadowElevation = 8.dp,
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.14f),
+            ),
+            tonalElevation = 4.dp,
+            shadowElevation = 10.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -396,7 +409,10 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
                                 tint = contentColor,
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .scale(iconScale),
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    },
                             )
                             Text(
                                 tab.label,

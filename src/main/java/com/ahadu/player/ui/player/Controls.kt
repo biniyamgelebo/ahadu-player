@@ -105,6 +105,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.media3.common.Player
 import com.ahadu.player.data.cleanTag
 import com.ahadu.player.PlayerViewModel
@@ -143,6 +144,7 @@ fun VideoControls(
     onFullscreen: () -> Unit,
     onPip: () -> Unit,
     onSettings: () -> Unit,
+    onEqualizer: () -> Unit = {},
     onQueue: () -> Unit,
     onSpeed: () -> Unit,
     onLock: () -> Unit,
@@ -154,6 +156,8 @@ fun VideoControls(
     modifier: Modifier = Modifier,
 ) {
     val activeTint = MaterialTheme.colorScheme.secondary
+    val configuration = LocalConfiguration.current
+    val compactLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val captionsOn = state.trackChoices.captionsEnabled &&
         state.trackChoices.text.any { it.isSelected }
@@ -184,64 +188,81 @@ fun VideoControls(
         tick()
     }
 
+    var showRemaining by rememberSaveable { mutableStateOf(false) }
+
     Box(modifier.fillMaxSize()) {
-        // Soft gradients keep the controls readable over bright video.
+        // Cinematic top & bottom scrims keep controls crisp over bright video.
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(140.dp)
+                .height(150.dp)
                 .align(Alignment.TopCenter)
                 .background(
-                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.28f), Color.Transparent))
                 )
         )
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .height(290.dp)
                 .align(Alignment.BottomCenter)
                 .background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.42f), Color.Black.copy(alpha = 0.84f)))
                 )
         )
 
-        // ---------- minimal top bar: back and title only ----------
+        // ---------- modern top bar ----------
         Row(
             Modifier
                 .align(Alignment.TopCenter)
                 .offset(y = topOffset)
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Add padding between controls to prevent overlapping
-            val controlPadding = 8.dp
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
                     .background(glass)
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
             ) {
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "Minimize player",
                     tint = ControlTint,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
-            Text(
-                text = state.title ?: "Ahadu Media Player",
-                style = MaterialTheme.typography.titleMedium,
-                color = ControlTint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 8.dp),
-            )
+                    .padding(horizontal = 12.dp),
+            ) {
+                Text(
+                    text = state.title ?: "Ahadu Media Player",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ControlTint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = buildList {
+                    state.artist.cleanTag()?.let { add(it) }
+                    if (state.isLive) add("LIVE")
+                    if (state.speed != 1f) add(formatSpeed(state.speed))
+                }.joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (state.isLive) Color(0xFFFF6B6B) else ControlTint.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             if (state.speed != 1f) {
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -290,6 +311,14 @@ fun VideoControls(
                         menuOpen = false
                         onSettings()
                     }
+                    PlayerMenuItem(Icons.Outlined.GraphicEq, "Equalizer") {
+                        menuOpen = false
+                        onEqualizer()
+                    }
+                    PlayerMenuItem(Icons.Rounded.PictureInPictureAlt, "Picture in picture") {
+                        menuOpen = false
+                        onPip()
+                    }
                     PlayerMenuItem(Icons.AutoMirrored.Outlined.QueueMusic, "Playlist") {
                         menuOpen = false
                         onQueue()
@@ -314,14 +343,21 @@ fun VideoControls(
             Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth()
+                .offset(y = if (compactLandscape) (-28).dp else 0.dp)
                 .graphicsLayer {
                     scaleX = centerScale
                     scaleY = centerScale
                     alpha = centerAlpha
                 },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 20.dp else 12.dp, Alignment.CenterHorizontally),
         ) {
+            CircleControl(
+                icon = Icons.Rounded.Replay10,
+                label = "Back 10 seconds",
+                size = 44.dp,
+                onClick = { tick(); viewModel.seekBy(-10_000L) },
+            )
             CircleControl(
                 icon = Icons.Rounded.SkipPrevious,
                 label = "Previous",
@@ -416,6 +452,12 @@ fun VideoControls(
                 label = "Next",
                 onClick = { tick(); viewModel.next() },
             )
+            CircleControl(
+                icon = Icons.Rounded.Forward10,
+                label = "Forward 10 seconds",
+                size = 44.dp,
+                onClick = { tick(); viewModel.seekBy(10_000L) },
+            )
         }
 
         if (subtitleOpen) {
@@ -468,10 +510,18 @@ fun VideoControls(
                             color = ControlTint,
                         )
                         Text(
-                            formatTime(state.durationMs),
+                            if (showRemaining && state.durationMs > 0) {
+                                formatRemaining(state.positionMs, state.durationMs)
+                            } else {
+                                formatTime(state.durationMs)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
-                            color = ControlTint.copy(alpha = 0.7f),
+                            color = ControlTint.copy(alpha = 0.78f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { showRemaining = !showRemaining }
+                                .padding(horizontal = 4.dp),
                         )
                     }
 
@@ -531,6 +581,14 @@ fun VideoControls(
                             tick()
                             onCycleScale()
                         }
+                        LabeledGlassIcon(Icons.Outlined.GraphicEq, "EQ") {
+                            tick()
+                            onEqualizer()
+                        }
+                        LabeledGlassIcon(Icons.Rounded.PictureInPictureAlt, "PiP") {
+                            tick()
+                            onPip()
+                        }
                         LabeledGlassIcon(Icons.Rounded.ScreenRotation, "Rotate") {
                             tick()
                             onRotate()
@@ -541,7 +599,7 @@ fun VideoControls(
                     val hasPlaylist = queue.items.size > 1
                     val railItems = if (hasPlaylist) queue.items else deviceVideos
                     val railIndex = if (hasPlaylist) queue.index else 0
-                    if (railItems.isNotEmpty()) {
+                    if (railItems.isNotEmpty() && !compactLandscape) {
                         Text(
                             if (hasPlaylist) "Playlist · ${railIndex + 1}/${railItems.size}"
                             else "All videos · ${railItems.size}",
@@ -559,22 +617,21 @@ fun VideoControls(
                             contentPadding = PaddingValues(top = 4.dp, bottom = 2.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            itemsIndexed(railItems, key = { _, track -> track.id }) { index, track ->
+                            itemsIndexed(railItems, key = { _, track -> track.id }, contentType = { _, _ -> "rail_item" }) { index, track ->
                                 val current = index == railIndex
-                                // Same pill style as the "Continue watching" row.
                                 Surface(
-                                    shape = RoundedCornerShape(50),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = if (current) {
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
                                     } else {
                                         Color.White.copy(alpha = 0.08f)
                                     },
                                     border = BorderStroke(
-                                        if (current) 1.5.dp else 1.dp,
+                                        if (current) 1.8.dp else 1.dp,
                                         if (current) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
-                                            Color.White.copy(alpha = 0.12f)
+                                            Color.White.copy(alpha = 0.14f)
                                         },
                                     ),
                                     onClick = {
@@ -585,36 +642,62 @@ fun VideoControls(
                                         }
                                     },
                                 ) {
-                                    Box(Modifier.padding(4.dp)) {
+                                    Box(
+                                        Modifier
+                                            .width(96.dp)
+                                            .height(56.dp),
+                                    ) {
                                         if (track.kind == MediaKind.Video) {
                                             VideoThumbnail(
                                                 uri = track.uri,
-                                                modifier = Modifier.size(36.dp),
-                                                corner = 18.dp,
+                                                modifier = Modifier.fillMaxSize(),
+                                                corner = 13.dp,
                                             )
                                         } else {
                                             Artwork(
                                                 uri = track.artworkUri,
                                                 title = track.title,
-                                                modifier = Modifier.size(36.dp),
-                                                corner = 18.dp,
+                                                modifier = Modifier.fillMaxSize(),
+                                                corner = 13.dp,
                                             )
                                         }
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            Color.Transparent,
+                                                            Color.Black.copy(alpha = 0.72f),
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                        Text(
+                                            text = track.title,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        )
                                         if (current) {
                                             Box(
                                                 Modifier
-                                                    .matchParentSize()
-                                                    .background(
-                                                        Color.Black.copy(alpha = 0.35f),
-                                                        RoundedCornerShape(50),
-                                                    ),
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(4.dp)
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
                                                     if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                                     contentDescription = "Now playing",
                                                     tint = Color.White,
-                                                    modifier = Modifier.size(16.dp),
+                                                    modifier = Modifier.size(13.dp),
                                                 )
                                             }
                                         }

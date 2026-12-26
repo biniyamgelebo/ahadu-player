@@ -43,15 +43,15 @@ fun MiniPlayer(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (!state.hasMedia) return
+    if (!state.hasMedia || state.title.isNullOrBlank()) return
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(22.dp),
-        tonalElevation = 2.dp,
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(24.dp),
+        tonalElevation = 4.dp,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
@@ -66,7 +66,14 @@ fun MiniPlayer(
                         .fillMaxWidth(state.progress.coerceIn(0f, 1f))
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.primary)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.secondary,
+                                )
+                            )
+                        )
                 )
             }
             Row(
@@ -108,6 +115,16 @@ fun MiniPlayer(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (state.isPlaying) {
+                    EqualizerBars(
+                        playing = true,
+                        barCount = 4,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .width(20.dp)
+                            .height(16.dp),
                     )
                 }
                 Surface(

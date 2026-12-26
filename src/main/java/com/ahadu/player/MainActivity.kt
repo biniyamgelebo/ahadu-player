@@ -10,7 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.ahadu.player.data.LocalNetwork
 import kotlinx.coroutines.launch
 import androidx.fragment.app.FragmentActivity
@@ -18,7 +20,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -41,18 +42,16 @@ class MainActivity : FragmentActivity() {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
 
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
-            // Use System theme by default during initial composition, then switch to saved preference
-            val dark = when (settings.themeMode) {
-                ThemeMode.System -> isSystemInDarkTheme()
-                ThemeMode.Light -> false
-                ThemeMode.Dark -> true
-                else -> isSystemInDarkTheme()
-            }
+            val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+            val settings = settingsState.settings
+            val dark = settings.themeMode != ThemeMode.Light
             val customColors = settings.customAccent?.let { custom ->
                 val primary = parseHexColor(custom.primary) ?: return@let null
                 val secondary = parseHexColor(custom.secondary) ?: return@let null
@@ -74,12 +73,15 @@ class MainActivity : FragmentActivity() {
             }
         }
         lifecycleScope.launch {
-            viewModel.localNetworkRequest.collect {
-                localNetworkPermission.launch(LocalNetwork.PERMISSION)
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.localNetworkRequest.collect {
+                    localNetworkPermission.launch(LocalNetwork.PERMISSION)
+                }
             }
         }
         requestNotificationPermissionIfNeeded()
-        handleIntent(intent)
+        requestWritePermissionIfNeeded()
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -105,11 +107,18 @@ class MainActivity : FragmentActivity() {
         viewModel.addLocalFile(uri)
     }
 
+    /** Android 10 and older need write access to delete or rename media files. */
+    private fun requestWritePermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) return
+        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) return
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 2)
+    }
+
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-            .launch(Manifest.permission.POST_NOTIFICATIONS)
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     override fun onStop() {

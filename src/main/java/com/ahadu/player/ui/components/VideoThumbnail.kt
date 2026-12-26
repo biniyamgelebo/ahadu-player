@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 
 private val videoThumbnailCache = object : LruCache<String, Bitmap>(
@@ -36,12 +37,15 @@ private val videoThumbnailCache = object : LruCache<String, Bitmap>(
     override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
+private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(4)
+
 /** Video frame preview for library rows, loaded off the main thread. */
 @Composable
 fun VideoThumbnail(uri: String, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
-        value = withContext(Dispatchers.IO) { loadThumbnail(context, uri) }
+    val bitmap by produceState<Bitmap?>(initialValue = videoThumbnailCache.get(uri), uri) {
+        value = withContext(thumbnailDispatcher) { loadThumbnail(context, uri) }
     }
     Box(
         modifier
