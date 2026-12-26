@@ -2,14 +2,12 @@ package com.ahadu.player.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -31,16 +29,20 @@ fun EqualizerBars(
 ) {
     val reducedMotion = rememberReducedMotion()
     val animate = playing && !reducedMotion
-    val transition = rememberInfiniteTransition(label = "equalizer")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "phase",
-    )
+    // Do not keep an infinite animation ticking while paused or when the user
+    // has enabled reduced motion. This avoids idle frame work on the player screen.
+    val phaseState = remember { Animatable(0f) }
+    LaunchedEffect(animate) {
+        if (!animate) return@LaunchedEffect
+        while (true) {
+            phaseState.animateTo(
+                targetValue = (2 * PI).toFloat(),
+                animationSpec = tween(durationMillis = 2400, easing = LinearEasing),
+            )
+            phaseState.snapTo(0f)
+        }
+    }
+    val phase = phaseState.value
     val colors = MaterialTheme.colorScheme
     val primary = colors.primary
     val secondary = colors.secondary

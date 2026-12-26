@@ -1,6 +1,6 @@
 {
-  "versionName": "1.9.3",
-  "notes": "Removed startup delays, smoother video and music lists, updated privacy policy and terms.",
+  "versionName": "1.9.5",
+  "notes": "Removed IPTV and Open Link entry points, refreshed legal documents, reduced idle animation work, and improved performance and maintainability.",
   "apkUrl": "https://github.com/biniyamgelebo/ahadu-player/releases/download/latest/AhaduPlayer-release.apk",
   "url": "https://github.com/biniyamgelebo/ahadu-player/releases/latest"
 }

@@ -115,7 +115,6 @@ import com.ahadu.player.data.MediaTrack
 import com.ahadu.player.ui.PlayerUiState
 import com.ahadu.player.ui.QueueUiState
 import com.ahadu.player.ui.components.Artwork
-import com.ahadu.player.ui.components.CastButton
 import com.ahadu.player.ui.components.ModernDropdownMenu
 import com.ahadu.player.ui.components.PillChip
 import com.ahadu.player.ui.components.VideoThumbnail
@@ -152,7 +151,6 @@ fun VideoControls(
     onShare: () -> Unit,
     onRotate: () -> Unit,
     onAddSubtitle: () -> Unit,
-    castAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val activeTint = MaterialTheme.colorScheme.secondary
@@ -275,19 +273,6 @@ fun VideoControls(
                         color = ControlTint,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
-                }
-                Spacer(Modifier.width(4.dp))
-            }
-            if (castAvailable) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(glass)
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CastButton(available = true, tint = ControlTint)
                 }
                 Spacer(Modifier.width(4.dp))
             }
@@ -869,7 +854,6 @@ fun AudioTopBar(
     muted: Boolean = false,
     onMute: () -> Unit = {},
     onLyrics: (() -> Unit)? = null,
-    castAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tint = MaterialTheme.colorScheme.onBackground

@@ -111,7 +111,6 @@ fun PlayerScreen(
     var lockHint by remember { mutableStateOf(false) }
     val muted by viewModel.muted.collectAsStateWithLifecycle()
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
-    val castState by viewModel.castState.collectAsStateWithLifecycle()
     val deviceMedia by viewModel.deviceMedia.collectAsStateWithLifecycle()
     var queueOpen by remember { mutableStateOf(false) }
     var videoScale by rememberSaveable { mutableStateOf(VideoScale.Fit) }
@@ -156,7 +155,6 @@ fun PlayerScreen(
 
     LaunchedEffect(Unit) {
         viewModel.initializePlaybackController()
-        viewModel.initializeCastIfNeeded()
     }
 
     val showControls = chrome.controlsVisible || !state.isPlaying
@@ -430,7 +428,6 @@ fun PlayerScreen(
                                 arrayOf("text/*", "application/x-subrip", "application/ttml+xml", "application/octet-stream")
                             )
                         },
-                        castAvailable = castState.available,
                         onShare = {
                             queue.current?.let shareTrack@{ track ->
                                 val scheme = android.net.Uri.parse(track.uri).scheme
@@ -470,7 +467,6 @@ fun PlayerScreen(
                     muted = muted,
                     onMute = viewModel::toggleMute,
                     onLyrics = { lyricsOpen = true },
-                    castAvailable = castState.available,
                 )
             }
         }

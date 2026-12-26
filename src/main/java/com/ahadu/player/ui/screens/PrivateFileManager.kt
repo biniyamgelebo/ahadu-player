@@ -144,7 +144,7 @@ fun PrivateFileManager(
                     }
                 }
             } else null,
-            placeholder = { Text("Search private files") },
+            placeholder = { Text("Search your private files") },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -191,7 +191,7 @@ fun PrivateFileManager(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = { selected = emptySet() }) {
-                            Text("Cancel")
+                            Text("Clear")
                         }
                     }
                     Row(
@@ -447,8 +447,8 @@ fun PrivateFileManager(
         title = {
             Text(
                 when (open) {
-                    PrivateDialog.Rename -> "Rename item"
-                    PrivateDialog.Delete -> "Delete from Private?"
+                    PrivateDialog.Rename -> "Rename file"
+                    PrivateDialog.Delete -> "Delete private file?"
                     PrivateDialog.Details -> "File details"
                     PrivateDialog.Move -> ""
                 }
@@ -465,7 +465,10 @@ fun PrivateFileManager(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 PrivateDialog.Delete -> Text(
-                    "${chosen.size} item(s) will be removed from Private. Ahadu-private copies will be permanently deleted; original files outside Ahadu and streaming links will stay untouched."
+                    if (chosen.size == 1)
+                        "This will remove the file from Private. If it's a private copy, it will be deleted permanently."
+                    else
+                        "${chosen.size} files will be removed from Private. Private copies will be deleted permanently."
                 )
                 PrivateDialog.Details -> {
                     val track = chosen[0]
@@ -491,7 +494,11 @@ fun PrivateFileManager(
                 selected = emptySet()
             }) {
                 Text(
-                    if (open == PrivateDialog.Delete) "Delete" else "Save",
+                    when (open) {
+                        PrivateDialog.Delete -> "Delete"
+                        PrivateDialog.Rename -> "Save"
+                        else -> "OK"
+                    },
                     color = if (open == PrivateDialog.Delete) colors.error else colors.primary,
                 )
             }

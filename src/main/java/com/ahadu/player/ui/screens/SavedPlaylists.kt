@@ -74,15 +74,14 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val deviceMedia by viewModel.deviceMedia.collectAsStateWithLifecycle()
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
-    val iptvTracks by viewModel.iptvTracks.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
 
     val visiblePlaylists = remember(playlists, privateIds) {
         playlists.mapValues { (_, tracks) -> tracks.filterNot { it.id in privateIds } }
     }
 
-    val libraryTracks = remember(deviceMedia, localTracks, iptvTracks, privateIds) {
-        (deviceMedia.audio + deviceMedia.videos + localTracks + iptvTracks)
+    val libraryTracks = remember(deviceMedia, localTracks, privateIds) {
+        (deviceMedia.audio + deviceMedia.videos + localTracks)
             .distinctBy { it.id }
             .filterNot { it.id in privateIds }
     }

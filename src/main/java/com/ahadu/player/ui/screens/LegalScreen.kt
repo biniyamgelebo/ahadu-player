@@ -76,17 +76,15 @@ private val privacySections = listOf(
     "The short version" to
         "Ahadu Media Player has no account, ads or analytics of its own. The developer does not receive your media, playlists or settings.",
     "Stored on your phone" to
-        "Settings, playlists, favorites, history, resume positions, IPTV sources (including any login details in their addresses) and private-folder information. The PIN is stored only as a salted hash.",
+        "Settings, playlists, favorites, history, resume positions, theme preferences and private-folder information are stored locally. The PIN is stored only as a salted hash. Legacy playlist data from older versions may remain on the device until app data is cleared.",
     "Your media files" to
-        "Ahadu reads video and audio files to list and play them. It moves, renames or deletes files when you ask it to. It does not upload them to the developer.",
+        "Ahadu reads supported video and audio files to list and play them. When you ask, it may move, copy, rename or delete selected files. It does not upload your media to the developer.",
     "Permissions" to
-        "Access to media or all files (to play and manage them), media management, network and local network access, notifications, background playback, audio settings and biometric unlock. Android handles your fingerprint or face; Ahadu only learns whether unlock succeeded. Ahadu does not ask for location, contacts, camera or microphone access.",
+        "Access to media or all files (to play and manage them), media management, network access, notifications, background playback, audio settings and biometric unlock. Android handles your fingerprint or face; Ahadu only learns whether unlock succeeded. Ahadu does not ask for location, contacts, camera or microphone access.",
     "When the internet is used" to
-        "Themes are fetched from GitHub or jsDelivr, and update checks go to GitHub. IPTV playlists, streams and channel images come from the addresses you add. These services receive your IP address and the requested address. HTTP connections are not encrypted.",
-    "Casting" to
-        "Casting uses Google's Cast software, and Google's privacy policy applies to it. To cast a file on your phone, Ahadu makes it available to the TV over your local network without HTTPS encryption.",
+        "Internet access is used for optional online themes and app-update checks. Hosting services may receive your IP address, request metadata and requested resource. Local media playback does not upload your media to the developer.",
     "Private folder" to
-        "Files you move to Private are stored in Ahadu's own app storage, away from other apps on a normal device. They are not encrypted by Ahadu. Some private items, such as streams or files added from another app, keep their original source.",
+        "Files you move to Private are stored in Ahadu's own app storage, away from other apps on a normal device. They are not encrypted by Ahadu. If you forget your PIN, you may lose access to them.",
     "Backups" to
         "You can export selected data to a file you choose, with optional password encryption. The PIN hash and private media files are not included. Android automatic backup is turned off.",
     "Deleting your data" to
@@ -99,17 +97,17 @@ private val termsSections = listOf(
     "Using Ahadu" to
         "Ahadu Media Player is a free media player for Android. By using it you agree to these terms. If you do not agree, stop using the app.",
     "Your content" to
-        "You are responsible for the files, streams and playlists you play, and for having the right to use them. Ahadu does not provide any TV channels or media content.",
+        "You are responsible for the audio and video files you access and for having the legal right to use them. Ahadu does not provide media content.",
     "Managing files" to
         "Moving, renaming and deleting act on your real files. Deletion may be permanent, so keep backups of anything important.",
     "Private folder" to
         "Private is not encryption. Uninstalling Ahadu or clearing its data permanently deletes private copies. If you forget your PIN, you may lose access to them.",
     "Third-party services" to
-        "IPTV providers, casting, GitHub and jsDelivr are run by others, under their own terms. The developer is not responsible for their content or availability.",
+        "Online theme and app-update services are operated by third parties under their own terms. The developer is not responsible for their content or availability.",
     "No warranty" to
         "To the extent the law allows, Ahadu is provided as is, without warranty, and the developer is not liable for lost data or other damage from using it. Your legal rights that cannot be waived still apply.",
     "Changes" to
-        "Features and terms may change. Continuing to use Ahadu after an update means you accept the updated terms.",
+        "The app provides local media browsing and playback, playlists, favorites, playback history, themes and file-management features. Features and terms may change between releases.",
     "Contact" to
         "Questions about these terms: biniamgelebo@gmail.com",
 )

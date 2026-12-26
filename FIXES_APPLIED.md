@@ -65,3 +65,27 @@ This pass re-checks the Private section, video/audio playback surfaces, and loca
 - XML parser: all 23 Android XML resources and manifest files parsed successfully.
 - Restore path policy smoke checks: rejected `snaptube/` as a video root and retained valid `Movies/...` and `Music/...` paths.
 - Full Gradle test/build was attempted but could not start because `services.gradle.org` could not be resolved (`UnknownHostException`). No Android SDK platform is installed in this environment, so Android compilation and on-device tests remain outstanding.
+
+
+## Version 1.9.4 follow-up
+
+- Removed the IPTV playlist and Open Link entry points from the music/video library add controls.
+- Removed legacy IPTV tracks from the visible video library, Private library, and saved-playlist browse source.
+- Updated the in-app and web Terms of Use and Privacy Policy to describe the current feature set and data handling.
+- Updated app metadata and project documentation for version 1.9.4.
+- Kept legacy preference decoding paths in place for safe compatibility with existing installs; old IPTV records may remain in local app storage but are no longer surfaced by the current library UI.
+- Build verification could not be completed in this environment because the Gradle 9.6.0 distribution was not cached and network access to services.gradle.org was unavailable.
+
+
+## Version 1.9.5 performance pass
+
+- Replaced always-running decorative equalizer animation with a Compose coroutine animation that runs only during playback and when reduced motion is off.
+- Replaced the always-running audio artwork tint transition with a playback-aware animation; it becomes static while paused and in reduced-motion mode.
+- Kept Media3 playback and the established Material 3 interface intact to avoid risky feature rewrites without device-level regression testing.
+- Updated app version to 1.9.5 / version code 16.
+- MediaStore audio and video scans already run concurrently on `Dispatchers.IO`; retained this architecture.
+
+### Verification limits
+
+- Source-level edits and archive checks completed.
+- Gradle build/tests remain blocked because this environment cannot resolve `services.gradle.org`; Android SDK platforms are not installed here. No APK or device-level performance claim is made.

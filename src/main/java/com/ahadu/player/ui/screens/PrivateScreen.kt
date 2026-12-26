@@ -31,10 +31,6 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
 import java.io.File
-import android.security.keystore.KeyPermanentlyInvalidatedException
-import java.util.Base64
-import javax.crypto.Cipher
-import com.ahadu.player.data.BiometricCrypto
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -91,10 +87,8 @@ fun PrivateScreen(
     val pinHash = pinState.hash
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
     val biometricUnlockEnabled by viewModel.biometricUnlockEnabled.collectAsStateWithLifecycle()
-    val biometricMarker by viewModel.biometricMarker.collectAsStateWithLifecycle()
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
-    val iptvTracks by viewModel.iptvTracks.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val addFiles = rememberLauncherForActivityResult(
@@ -188,8 +182,8 @@ fun PrivateScreen(
         }
     }
 
-    val privateTracks = remember(privateIds, device, localTracks, iptvTracks) {
-        (localTracks + iptvTracks + device.videos + device.audio)
+    val privateTracks = remember(privateIds, device, localTracks) {
+        (localTracks + device.videos + device.audio)
             .filter { it.id in privateIds }
             .distinctBy { it.id }
     }
@@ -205,12 +199,12 @@ fun PrivateScreen(
                 .padding(horizontal = 20.dp),
         ) {
             SubScreenHeader(
-                "Private folder",
+                "Private",
                 onBack = {
                     viewModel.unloadPrivateItems()
                     onBack()
                 },
-                subtitle = "PIN or biometric-protected items",
+                subtitle = "Keep selected files locked and out of sight",
             )
         }
         androidx.compose.material3.HorizontalDivider(
@@ -228,10 +222,11 @@ fun PrivateScreen(
 
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(56.dp)
@@ -255,9 +250,9 @@ fun PrivateScreen(
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Stored in app-private storage", style = MaterialTheme.typography.titleMedium)
+                    Text("Your private space", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Private copies stay inside Ahadu. Items you move are removed from shared storage; files added from another app keep their original source. Uninstalling Ahadu or clearing its data deletes private copies, so unhide them first.",
+                        "Keep personal files hidden inside Ahadu. Unhide anything you want to keep before uninstalling or clearing app data.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -268,15 +263,15 @@ fun PrivateScreen(
 
         when {
             !pinState.loaded -> PinCard(
-                title = "Loading private folder",
+                title = "Getting Private ready",
                 subtitle = "Checking your security settings…",
                 icon = Icons.Rounded.Lock,
             ) {
-                Text("Please wait…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Just a moment…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             pinHash == null || changingPin -> PinCard(
                 title = if (changingPin) "Change your PIN" else "Create a PIN",
-                subtitle = if (changingPin) "Choose a new PIN with 4–8 digits." else "Use 4–8 digits. You'll need it to open this folder again.",
+                subtitle = if (changingPin) "Choose a new 4–8 digit PIN." else "Create a 4–8 digit PIN to protect your private files.",
                 icon = Icons.Rounded.Lock,
             ) {
                 PinField(pin, { pin = it }, "New PIN")
@@ -302,7 +297,7 @@ fun PrivateScreen(
                                     unlocked = true
                                     changingPin = false
                                 } else {
-                                    error = "Couldn't save the PIN. Please try again."
+                                    error = "Couldn't save your PIN. Please try again."
                                 }
                             }
                         }
@@ -320,41 +315,23 @@ fun PrivateScreen(
             }
 
             !unlocked -> PinCard(
-                title = "Enter your PIN",
-                subtitle = "Unlock to see your hidden items.",
+                title = "Unlock Private",
+                subtitle = "Enter your PIN to see your private files.",
                 icon = Icons.Rounded.VisibilityOff,
             ) {
                 if (biometricUnlockEnabled && biometricAvailable) {
                     OutlinedButton(
                         onClick = {
                             val activity = context.findFragmentActivity()
-                            val blob = biometricMarker?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
-                            if (activity == null || blob == null) {
-                                error = "Biometric unlock needs to be set up again. Use your PIN."
+                            if (activity == null) {
+                                error = "Biometric unlock isn't available right now. Please use your PIN."
                             } else {
-                                val cipher = try {
-                                    BiometricCrypto.decryptCipher(blob)
-                                } catch (_: KeyPermanentlyInvalidatedException) {
-                                    viewModel.disableBiometricUnlock()
-                                    error = "Biometric details changed on this phone. Set it up again or use your PIN."
-                                    return@OutlinedButton
-                                } catch (_: Exception) {
-                                    error = "Biometric unlock is unavailable. Use your PIN."
-                                    return@OutlinedButton
-                                }
                                 authenticateWithBiometrics(
                                     activity = activity,
-                                    cipher = cipher,
-                                    onSuccess = { authCipher ->
-                                        val stored = biometricMarker?.let { Base64.getDecoder().decode(it) }
-                                        val verified = stored != null && BiometricCrypto.decrypt(authCipher, stored)
-                                        if (verified) {
-                                            pin = ""
-                                            error = null
-                                            unlocked = true
-                                        } else {
-                                            error = "Biometric verification failed. Use your PIN."
-                                        }
+                                    onSuccess = {
+                                        pin = ""
+                                        error = null
+                                        unlocked = true
                                     },
                                     onError = { error = it },
                                 )
@@ -363,7 +340,7 @@ fun PrivateScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
-                    ) { Text("Unlock with biometrics") }
+                    ) { Text("Use fingerprint or face") }
                     Spacer(Modifier.height(8.dp))
                 }
                 PinField(pin, { pin = it }, "PIN")
@@ -394,10 +371,10 @@ fun PrivateScreen(
                             "Reset PIN",
                             "Confirm your phone's screen lock",
                         )
-                        if (intent == null) error = "Set up a phone screen lock first, then try again."
+                        if (intent == null) error = "Set up a screen lock on your phone first, then try again."
                         else confirmDevice.launch(intent)
                     },
-                ) { Text("Forgot PIN?") }
+                ) { Text("Forgot PIN? Reset it") }
             }
 
             else -> Column {
@@ -413,16 +390,16 @@ fun PrivateScreen(
                     ) {
                         Column(Modifier.padding(14.dp)) {
                             Text(
-                                if (mediaManagementEnabled) "Direct file access enabled"
+                                if (mediaManagementEnabled) "File access is ready"
                                 else "Allow file access once",
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 if (mediaManagementEnabled) {
-                                    "Ahadu can move, rename, and delete media directly without asking permission for every file."
+                                    "You can move, rename, and delete media without extra permission pop-ups."
                                 } else {
-                                    "Allow All files access once so Ahadu can move, rename, and delete media directly without asking every time."
+                                    "Allow file access once so moving and managing files feels smoother."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -436,7 +413,7 @@ fun PrivateScreen(
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Allow once in Settings") }
+                                ) { Text("Allow in Settings") }
                             }
                         }
                     }
@@ -449,11 +426,11 @@ fun PrivateScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "${privateTracks.size} hidden ${if (privateTracks.size == 1) "item" else "items"}",
+                            "${privateTracks.size} private ${if (privateTracks.size == 1) "item" else "items"}",
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            "Unhiding returns an item to your library. Stored files stay inside Ahadu.",
+                            "Tap Unhide to return an item to your library.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -493,7 +470,7 @@ fun PrivateScreen(
                             Text("Biometric unlock", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 when {
-                                    biometricAvailable -> "Use your enrolled fingerprint to unlock securely"
+                                    biometricAvailable -> "Use your phone’s fingerprint or face"
                                     biometricUnlockEnabled -> "No enrolled biometric is available. Use your PIN."
                                     else -> "Set up fingerprint or face unlock in phone settings first."
                                 },
@@ -504,35 +481,7 @@ fun PrivateScreen(
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = biometricUnlockEnabled,
-                            onCheckedChange = { enable ->
-                                if (!enable) {
-                                    viewModel.disableBiometricUnlock()
-                                } else {
-                                    val activity = context.findFragmentActivity()
-                                    if (activity == null) {
-                                        error = "Biometric unlock is unavailable here."
-                                    } else {
-                                        val cipher = runCatching { BiometricCrypto.encryptCipher() }.getOrNull()
-                                        if (cipher == null) {
-                                            error = "Could not prepare biometric unlock. Try again."
-                                        } else {
-                                            authenticateWithBiometrics(
-                                                activity = activity,
-                                                cipher = cipher,
-                                                onSuccess = { authCipher ->
-                                                    val blob = BiometricCrypto.encrypt(authCipher)
-                                                    viewModel.enableBiometricUnlock(
-                                                        Base64.getEncoder().encodeToString(blob)
-                                                    ) { ok ->
-                                                        if (!ok) error = "Could not save biometric unlock."
-                                                    }
-                                                },
-                                                onError = { error = it },
-                                            )
-                                        }
-                                    }
-                                }
-                            },
+                            onCheckedChange = viewModel::setBiometricUnlockEnabled,
                             enabled = biometricAvailable || biometricUnlockEnabled,
                         )
                     }
@@ -547,7 +496,7 @@ fun PrivateScreen(
                     OutlinedButton(onClick = { addFiles.launch(arrayOf("video/*", "audio/*")) }) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Add")
+                        Text("Add files")
                     }
                     if (privateTracks.isNotEmpty()) {
                         OutlinedButton(onClick = { unhide(privateTracks) }) {
@@ -565,7 +514,7 @@ fun PrivateScreen(
                     ) {
                         Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                            Text("Move ${tracksToStore.size} file${if (tracksToStore.size == 1) "" else "s"} into Private")
+                            Text("Move ${tracksToStore.size} ${if (tracksToStore.size == 1) "file" else "files"} to Private")
                     }
                 }
                 if (privateTracks.isEmpty()) {
@@ -593,10 +542,10 @@ fun PrivateScreen(
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
-                            Text("Nothing hidden yet", style = MaterialTheme.typography.titleMedium)
+                            Text("No private files yet", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "In Videos or Music, tap the ⋮ button on any item and choose \"Move to private\".",
+                                "To add something here, open Videos or Music, tap ⋮ on an item, then choose \"Move to private\".",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -615,7 +564,7 @@ fun PrivateScreen(
 }
 
 private fun hasBiometricEnrolled(context: Context): Boolean =
-    BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+    BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
         BiometricManager.BIOMETRIC_SUCCESS
 
 private fun Context.findFragmentActivity(): FragmentActivity? {
@@ -628,8 +577,7 @@ private fun Context.findFragmentActivity(): FragmentActivity? {
 
 private fun authenticateWithBiometrics(
     activity: FragmentActivity,
-    cipher: Cipher,
-    onSuccess: (Cipher) -> Unit,
+    onSuccess: () -> Unit,
     onError: (String) -> Unit,
 ) {
     val prompt = BiometricPrompt(
@@ -637,13 +585,7 @@ private fun authenticateWithBiometrics(
         ContextCompat.getMainExecutor(activity),
         object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                val authCipher = result.cryptoObject?.cipher
-                if (authCipher == null) {
-                    onError("Biometric authentication was not verified. Use your PIN.")
-                    return
-                }
-                runCatching { onSuccess(authCipher) }
-                    .onFailure { onError("Biometric verification failed. Use your PIN.") }
+                onSuccess()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -655,16 +597,11 @@ private fun authenticateWithBiometrics(
     )
     val promptInfo = BiometricPrompt.PromptInfo.Builder()
         .setTitle("Unlock Private folder")
-        .setSubtitle("Use your enrolled fingerprint")
+        .setSubtitle("Use your fingerprint or face")
         .setNegativeButtonText("Use PIN")
-        // CryptoObject requires Class 3 (Strong) biometrics; weak face unlock cannot bind a key.
-        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
         .build()
-    runCatching {
-        prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
-    }.onFailure {
-        onError("Strong biometric unlock is unavailable. Use your PIN.")
-    }
+    prompt.authenticate(promptInfo)
 }
 
 @Composable

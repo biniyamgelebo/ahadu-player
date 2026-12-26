@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.ahadu.player.PlayerViewModel
 import com.ahadu.player.PrivateMoveRequest
 import com.ahadu.player.data.MediaKind
@@ -100,13 +102,13 @@ private enum class Overlay { Settings, Appearance, Equalizer, Private, ThemeStor
 @Composable
 fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     val context = LocalContext.current
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.Videos) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var overlay by rememberSaveable { mutableStateOf<Overlay?>(null) }
     val snackbar = remember { SnackbarHostState() }
+
     var privateMoveToken by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingPrivateMove by viewModel.privateMoveRequest.collectAsStateWithLifecycle()
     val privateMoveLauncher = rememberLauncherForActivityResult(
@@ -168,15 +170,35 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     }
 
     LaunchedEffect(Unit) {
+        // Defer playback service connection so first frame/library UI renders faster.
+        kotlinx.coroutines.delay(1200)
+        viewModel.initializePlaybackController()
+    }
+    LaunchedEffect(Unit) {
         viewModel.openPlayer.collect { playerOpen = true }
+    }
+    LaunchedEffect(Unit) {
+        var snackbarJob: kotlinx.coroutines.Job? = null
+        viewModel.messages.collect { message ->
+            snackbarJob?.cancel()
+            snackbar.currentSnackbarData?.dismiss()
+            snackbarJob = launch {
+                val showJob = launch { snackbar.showSnackbar(message, duration = SnackbarDuration.Indefinite) }
+                kotlinx.coroutines.delay(3000)
+                showJob.cancel()
+                snackbar.currentSnackbarData?.dismiss()
+            }
+        }
     }
 
     if (inPip) {
+        val state by viewModel.uiState.collectAsStateWithLifecycle()
         PlayerScreen(viewModel = viewModel, state = state, queue = queue, inPip = true, onBack = {})
         return
     }
 
     if (playerOpen) {
+        val state by viewModel.uiState.collectAsStateWithLifecycle()
         BackHandler { playerOpen = false }
         Box(Modifier.fillMaxSize()) {
             PlayerScreen(
@@ -253,11 +275,13 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     }
 
     AppBackground {
+        Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = { AhaduSnackbarHost(snackbar) },
             bottomBar = {
                 Column(Modifier.fillMaxWidth()) {
+                    val state by viewModel.uiState.collectAsStateWithLifecycle()
                     val hiddenIds by viewModel.privateIds.collectAsStateWithLifecycle()
                     if (state.mediaId !in hiddenIds) MiniPlayer(
                         state = state,
@@ -275,23 +299,38 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
         ) { padding ->
             AnimatedContent(
                 targetState = tab,
-                transitionSpec = {
-                    (fadeIn(tween(140)) + slideInHorizontally { it / 12 })
-                        .togetherWith(fadeOut(tween(80)))
-                },
+                transitionSpec = { fadeIn(tween(0)).togetherWith(fadeOut(tween(0))) },
                 label = "tab",
             ) { target ->
                 when (target) {
-                    Tab.Videos -> VideoLibraryScreen(
-                        viewModel = viewModel,
-                        state = state,
-                        modifier = Modifier.padding(padding),
-                    )
-                    Tab.Music -> MusicLibraryScreen(
-                        viewModel = viewModel,
-                        state = state,
-                        modifier = Modifier.padding(padding),
-                    )
+                    Tab.Videos -> {
+                        val mediaId by remember(viewModel) {
+                            viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
+                        }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
+                        val isPlaying by remember(viewModel) {
+                            viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
+                        }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
+                        VideoLibraryScreen(
+                            viewModel = viewModel,
+                            currentMediaId = mediaId,
+                            isPlaying = isPlaying,
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
+                    Tab.Music -> {
+                        val mediaId by remember(viewModel) {
+                            viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
+                        }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
+                        val isPlaying by remember(viewModel) {
+                            viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
+                        }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
+                        MusicLibraryScreen(
+                            viewModel = viewModel,
+                            currentMediaId = mediaId,
+                            isPlaying = isPlaying,
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
                     Tab.Queue -> QueueScreen(
                         viewModel = viewModel,
                         queue = queue,
@@ -309,6 +348,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                     )
                 }
             }
+        }
         }
     }
 }

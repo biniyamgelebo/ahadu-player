@@ -114,7 +114,7 @@ class PlayerPrefs(context: Context) {
     private suspend fun safeEdit(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) =
         dataStore.edit { prefs ->
             if (!damageChecked) {
-                listOf(Keys.localTracks, Keys.iptvTracks, Keys.history, Keys.playlists, Keys.queue, Keys.subtitled)
+                listOf(Keys.localTracks, Keys.history, Keys.playlists, Keys.queue, Keys.subtitled)
                     .forEach { key ->
                         val raw = prefs[key] ?: return@forEach
                         val readable = runCatching {
@@ -163,10 +163,6 @@ class PlayerPrefs(context: Context) {
         decodeTracks(prefs[Keys.localTracks])
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    val iptvTracks: Flow<List<MediaTrack>> = dataStore.data.map { prefs ->
-        decodeTracks(prefs[Keys.iptvTracks])
-    }.distinctUntilChanged().flowOn(Dispatchers.Default)
-
     val history: Flow<List<MediaTrack>> = dataStore.data.map { prefs ->
         decodeTracks(prefs[Keys.history])
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
@@ -182,9 +178,6 @@ class PlayerPrefs(context: Context) {
     val pinHash: Flow<String?> = dataStore.data.map { prefs -> prefs[Keys.pinHash] }.distinctUntilChanged()
     val biometricUnlockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[Keys.biometricUnlockEnabled] ?: false
-    }.distinctUntilChanged()
-    val biometricMarker: Flow<String?> = dataStore.data.map { prefs ->
-        prefs[Keys.biometricMarker]
     }.distinctUntilChanged()
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -234,14 +227,8 @@ class PlayerPrefs(context: Context) {
         it.remove(Keys.pinLockedUntil)
     }
 
-    suspend fun setBiometricAuth(enabled: Boolean, marker: String? = null) = safeEdit {
-        if (enabled && marker != null) {
-            it[Keys.biometricUnlockEnabled] = true
-            it[Keys.biometricMarker] = marker
-        } else {
-            it[Keys.biometricUnlockEnabled] = false
-            it.remove(Keys.biometricMarker)
-        }
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean) = safeEdit {
+        it[Keys.biometricUnlockEnabled] = enabled
     }
 
     /** Milliseconds left on the lockout, measured with a clock the user cannot change. */
@@ -533,8 +520,6 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.privateIds] = hidden.joinToString("\n")
         prefs[Keys.history] = encodeTracks(replaceReference(decodeTracks(prefs[Keys.history])))
 
-        val iptv = decodeTracks(prefs[Keys.iptvTracks])
-        if (iptv.isNotEmpty()) prefs[Keys.iptvTracks] = encodeTracks(replaceReference(iptv))
         val playlists = decodePlaylists(prefs[Keys.playlists])
         if (playlists.isNotEmpty()) {
             prefs[Keys.playlists] = encodePlaylists(playlists.mapValues { (_, items) -> replaceReference(items) })
@@ -571,10 +556,8 @@ class PlayerPrefs(context: Context) {
         )
         prefs[Keys.privateIds] = remainingHidden.joinToString("\n")
         prefs[Keys.history] = encodeTracks(replaceReference(decodeTracks(prefs[Keys.history])))
-        // Hidden IPTV channels are mirrored into localTracks while protected.
-        // Refresh the original IPTV list too, otherwise it would retain the
-        // deleted app-private URI after Unhide and later fail to play.
-        prefs[Keys.iptvTracks] = encodeTracks(replaceReference(decodeTracks(prefs[Keys.iptvTracks])))
+        // Refresh legacy channel records too, so an older saved reference
+        // cannot retain a deleted app-private URI after Unhide.
 
         val favorites = decodeIdSet(prefs[Keys.favoriteIds])
         if (originalId in favorites) {
@@ -603,34 +586,10 @@ class PlayerPrefs(context: Context) {
         }
     }
 
-    suspend fun replaceIptvPlaylist(tracks: List<MediaTrack>) = safeEdit { prefs ->
-        require(tracks.isNotEmpty()) { "The playlist has no channels." }
-        val sourcePrefix = tracks.first().id.substringBeforeLast('-') + "-"
-        val (replaced, existing) = decodeTracks(prefs[Keys.iptvTracks]).partition { it.id.startsWith(sourcePrefix) }
-        // Carry favorites and private marks over to the new ids (also upgrades old position-based ids).
-        val newIds = tracks.associate { it.uri to it.id }
-        val renamed = replaced.mapNotNull { old -> newIds[old.uri]?.let { old.id to it } }.toMap()
-        listOf(Keys.favoriteIds, Keys.privateIds).forEach { key ->
-            val ids = decodeIdSet(prefs[key])
-            if (ids.isNotEmpty()) prefs[key] = ids.map { renamed[it] ?: it }.toSet().joinToString("\n")
-        }
-        require(existing.size + tracks.size <= MAX_IPTV_CHANNELS) {
-            "Remove an IPTV playlist before adding more channels."
-        }
-        prefs[Keys.iptvTracks] = encodeTracks(tracks + existing)
-    }
-
-    suspend fun removeIptvTrack(id: String) = safeEdit { prefs ->
-        prefs[Keys.iptvTracks] = encodeTracks(decodeTracks(prefs[Keys.iptvTracks]).filterNot { it.id == id })
-        prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) - id).joinToString("\n")
-        removeFromStoredQueue(prefs, setOf(id))
-    }
-
     /** Applies one change to the chosen tracks everywhere they are saved. */
     suspend fun updateTracks(ids: Set<String>, change: (MediaTrack) -> MediaTrack) = safeEdit { prefs ->
         fun apply(items: List<MediaTrack>) = items.map { if (it.id in ids) change(it) else it }
         prefs[Keys.localTracks] = encodeTracks(apply(decodeTracks(prefs[Keys.localTracks])))
-        prefs[Keys.iptvTracks] = encodeTracks(apply(decodeTracks(prefs[Keys.iptvTracks])))
         prefs[Keys.history] = encodeTracks(apply(decodeTracks(prefs[Keys.history])))
         prefs[Keys.playlists] = encodePlaylists(
             decodePlaylists(prefs[Keys.playlists]).mapValues { (_, tracks) -> apply(tracks) }
@@ -641,7 +600,6 @@ class PlayerPrefs(context: Context) {
     suspend fun forgetTracks(ids: Set<String>) = safeEdit { prefs ->
         fun drop(items: List<MediaTrack>) = items.filterNot { it.id in ids }
         prefs[Keys.localTracks] = encodeTracks(drop(decodeTracks(prefs[Keys.localTracks])))
-        prefs[Keys.iptvTracks] = encodeTracks(drop(decodeTracks(prefs[Keys.iptvTracks])))
         prefs[Keys.history] = encodeTracks(drop(decodeTracks(prefs[Keys.history])))
         prefs[Keys.playlists] = encodePlaylists(
             decodePlaylists(prefs[Keys.playlists]).mapValues { (_, tracks) -> drop(tracks) }
@@ -745,7 +703,6 @@ class PlayerPrefs(context: Context) {
         val positions = stringPreferencesKey("positions")
         val queue = stringPreferencesKey("queue")
         val localTracks = stringPreferencesKey("local_tracks")
-        val iptvTracks = stringPreferencesKey("iptv_tracks")
         val history = stringPreferencesKey("history")
         val eqEnabled = booleanPreferencesKey("eq_enabled")
         val eqLevels = stringPreferencesKey("eq_levels")
@@ -756,7 +713,6 @@ class PlayerPrefs(context: Context) {
         val favoriteIds = stringPreferencesKey("favorite_ids")
         val pinHash = stringPreferencesKey("pin_hash")
         val biometricUnlockEnabled = booleanPreferencesKey("biometric_unlock_enabled")
-        val biometricMarker = stringPreferencesKey("biometric_marker")
         val playlists = stringPreferencesKey("playlists")
         val lyricUris = stringPreferencesKey("lyric_uris")
         val subtitled = stringPreferencesKey("subtitled_tracks")
@@ -767,7 +723,6 @@ class PlayerPrefs(context: Context) {
     companion object {
         const val MIN_RESUME_MS = 5_000L
         private const val MAX_LOCAL_TRACKS = 1_000
-        private const val MAX_IPTV_CHANNELS = 2_000
         private const val MAX_HISTORY = 15
         private const val THEME_CACHE_KEY = "selected_theme"
     }

@@ -60,8 +60,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -95,6 +93,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -106,7 +105,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -128,7 +126,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.ahadu.player.PlayerViewModel
 import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
@@ -165,7 +166,6 @@ private data class VideoLibraryContent(
     val videos: List<MediaTrack> = emptyList(),
     val folders: List<String> = emptyList(),
     val visible: List<MediaTrack> = emptyList(),
-    val iptvIds: Set<String> = emptySet(),
     val localIds: Set<String> = emptySet(),
     val loading: Boolean = true,
     val source: List<MediaTrack>? = null,
@@ -200,7 +200,8 @@ private fun rememberMediaAccess(viewModel: PlayerViewModel): MediaAccess {
 @Composable
 fun VideoLibraryScreen(
     viewModel: PlayerViewModel,
-    state: PlayerUiState,
+    currentMediaId: String?,
+    isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
@@ -212,23 +213,7 @@ fun VideoLibraryScreen(
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
-    val iptvTracks by viewModel.iptvTracks.collectAsStateWithLifecycle()
-    val iptvImporting by viewModel.iptvImporting.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var linkDialog by remember { mutableStateOf(false) }
-    var iptvDialog by remember { mutableStateOf(false) }
-    var observedIptvImport by remember { mutableStateOf(false) }
-    LaunchedEffect(iptvImporting) {
-        if (iptvImporting) {
-            observedIptvImport = true
-        } else if (observedIptvImport) {
-            iptvDialog = false
-            observedIptvImport = false
-        }
-    }
-    val importIptvFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(viewModel::importIptvPlaylistFile)
-    }
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             runCatching {
@@ -240,8 +225,10 @@ fun VideoLibraryScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val sort = MediaSort.entries.firstOrNull { it.name.equals(settings.videoSort, true) } ?: MediaSort.Date
+    val sortName by remember(viewModel) {
+        viewModel.settings.map { it.videoSort }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = viewModel.settings.value.videoSort)
+    val sort = MediaSort.entries.firstOrNull { it.name.equals(sortName, true) } ?: MediaSort.Date
 
     val recent = remember(history, privateIds) { history.filter { it.kind == MediaKind.Video && it.id !in privateIds }.take(8) }
 
@@ -259,20 +246,11 @@ fun VideoLibraryScreen(
             action()
         }
     }
-    val libraryContent by produceState(
-        initialValue = VideoLibraryContent(),
-        device.videos,
-        localTracks,
-        iptvTracks,
-        privateIds,
-        favoriteIds,
-        query,
-        folder,
-        favoritesOnly,
-        sort,
-    ) {
-        value = withContext(Dispatchers.Default) {
-            val videos = (device.videos + localTracks.filter { it.kind != MediaKind.Audio } + iptvTracks)
+    var libraryContent by remember { mutableStateOf(VideoLibraryContent()) }
+    LaunchedEffect(device.videos, localTracks, privateIds, favoriteIds, query, folder, favoritesOnly, sort) {
+        if (query.isNotBlank()) delay(220)
+        libraryContent = withContext(Dispatchers.Default) {
+            val videos = (device.videos + localTracks.filter { it.kind != MediaKind.Audio })
                 .distinctBy { canonicalMediaId(it.id) }
             val visible = videos
                 .filterNot { it.id in privateIds }
@@ -285,7 +263,6 @@ fun VideoLibraryScreen(
                 folders = videos.filterNot { it.id in privateIds }
                     .mapNotNull { it.folder }.distinct().sorted(),
                 visible = visible,
-                iptvIds = iptvTracks.mapTo(HashSet()) { it.id },
                 localIds = localTracks.mapTo(HashSet()) { it.id },
                 loading = false,
                 source = device.videos,
@@ -295,7 +272,6 @@ fun VideoLibraryScreen(
     val videos = libraryContent.videos
     val folders = libraryContent.folders
     val visible = libraryContent.visible
-    val iptvIds = libraryContent.iptvIds
     val localIds = libraryContent.localIds
 
     var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -309,8 +285,7 @@ fun VideoLibraryScreen(
     BackHandler(enabled = selection.isNotEmpty()) { selection = emptySet() }
     val performBulkDelete = {
         confirmBulkDelete = false
-        selectedTracks.filter { it in iptvTracks }.forEach { viewModel.removeIptvTrack(it.id) }
-        val deleteTracks = selectedTracks.filterNot { it in iptvTracks }
+        val deleteTracks = selectedTracks
         val contentUris = deleteTracks.map { Uri.parse(it.uri) }.filter { it.scheme == "content" }
         val filesFailed = deleteTracks
             .map { Uri.parse(it.uri) }
@@ -341,37 +316,6 @@ fun VideoLibraryScreen(
     }
 
     TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
-    if (linkDialog) {
-        OpenLinkDialog(
-            onDismiss = { linkDialog = false },
-            onOpen = { url ->
-                linkDialog = false
-                viewModel.openStream(url)
-            },
-        )
-    }
-    if (iptvDialog) {
-        IptvPlaylistDialog(
-            importing = iptvImporting,
-            onDismiss = { if (!iptvImporting) iptvDialog = false },
-            onImportUrl = { url ->
-                viewModel.importIptvPlaylistUrl(url)
-            },
-            onChooseFile = {
-                iptvDialog = false
-                importIptvFile.launch(
-                    arrayOf(
-                        "*/*",
-                        "application/x-mpegURL",
-                        "application/vnd.apple.mpegurl",
-                        "audio/x-mpegurl",
-                        "text/plain",
-                        "application/octet-stream",
-                    )
-                )
-            },
-        )
-    }
     TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
     TrackInfoDialog(pendingInfo) { pendingInfo = null }
     pendingPlaylistTrack?.let { target ->
@@ -457,8 +401,6 @@ fun VideoLibraryScreen(
                 SortMenu(sort = sort, onSort = { viewModel.setVideoSort(it.name.lowercase()) })
                 AddMediaButton(
                     onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
-                    onOpenLink = { linkDialog = true },
-                    onAddIptv = { iptvDialog = true },
                 )
             }
         }
@@ -607,8 +549,8 @@ fun VideoLibraryScreen(
                 visible.firstOrNull()?.let { featured ->
                     HeroCard(
                         track = featured,
-                        isCurrent = state.mediaId == featured.id,
-                        isPlaying = state.isPlaying && state.mediaId == featured.id,
+                        isCurrent = currentMediaId == featured.id,
+                        isPlaying = isPlaying && currentMediaId == featured.id,
                         isFavorite = featured.id in favoriteIds,
                         onToggleFavorite = {
                             viewModel.toggleFavorite(featured)
@@ -637,8 +579,8 @@ fun VideoLibraryScreen(
             itemsIndexed(visible.drop(1), key = { _, track -> track.id }, contentType = { _, _ -> "video_card" }) { index, track ->
                 VideoCard(
                     track = track,
-                    isCurrent = state.mediaId == track.id,
-                    isPlaying = state.isPlaying && state.mediaId == track.id,
+                    isCurrent = currentMediaId == track.id,
+                    isPlaying = isPlaying && currentMediaId == track.id,
                     onPlay = { viewModel.playAll(visible, index + 1) },
                     onAddToPlaylist = { pendingPlaylistTrack = track },
                     onPlayNext = { viewModel.playNext(track) },
@@ -654,9 +596,7 @@ fun VideoLibraryScreen(
                         viewModel.toggleFavorite(track)
                         selection = emptySet()
                     },
-                    onRemove = if (track.id in iptvIds) {
-                        { viewModel.removeIptvTrack(track.id) }
-                    } else if (track.id in localIds) {
+                    onRemove = if (track.id in localIds) {
                         { viewModel.removeLocalTrack(track.id) }
                     } else null,
                     onDelete = if (canDeleteFile(track)) {
@@ -1111,7 +1051,8 @@ private fun Badge(
 @Composable
 fun MusicLibraryScreen(
     viewModel: PlayerViewModel,
-    state: PlayerUiState,
+    currentMediaId: String?,
+    isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
@@ -1124,7 +1065,6 @@ fun MusicLibraryScreen(
     val access = rememberMediaAccess(viewModel)
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var linkDialog by remember { mutableStateOf(false) }
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             runCatching {
@@ -1136,8 +1076,10 @@ fun MusicLibraryScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val sort = MediaSort.entries.firstOrNull { it.name.equals(settings.audioSort, true) } ?: MediaSort.Name
+    val sortName by remember(viewModel) {
+        viewModel.settings.map { it.audioSort }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = viewModel.settings.value.audioSort)
+    val sort = MediaSort.entries.firstOrNull { it.name.equals(sortName, true) } ?: MediaSort.Name
 
     val recent = remember(history, privateIds) { history.filter { it.kind != MediaKind.Video && it.id !in privateIds }.take(8) }
 
@@ -1162,12 +1104,11 @@ fun MusicLibraryScreen(
     val folders = remember(songs, privateIds) {
         songs.filterNot { it.id in privateIds }.mapNotNull { it.folder }.distinct().sorted()
     }
-    // Filter and sort off the main thread; null until the first result is ready.
-    val filteredSongs by produceState<Pair<List<MediaTrack>, List<MediaTrack>>?>(
-        initialValue = null,
-        songs, privateIds, favoriteIds, query, folder, favoritesOnly, sort,
-    ) {
-        value = songs to withContext(Dispatchers.Default) {
+    // Filter and sort off the main thread; keep previous result while recomputing.
+    var filteredSongs by remember { mutableStateOf<Pair<List<MediaTrack>, List<MediaTrack>>?>(null) }
+    LaunchedEffect(songs, privateIds, favoriteIds, query, folder, favoritesOnly, sort) {
+        if (query.isNotBlank()) delay(220)
+        filteredSongs = songs to withContext(Dispatchers.Default) {
             songs
                 .filterNot { it.id in privateIds }
                 .filter { !favoritesOnly || it.id in favoriteIds }
@@ -1228,15 +1169,6 @@ fun MusicLibraryScreen(
     }
 
     TrackDeleteDialog(pendingDelete, viewModel) { pendingDelete = null }
-    if (linkDialog) {
-        OpenLinkDialog(
-            onDismiss = { linkDialog = false },
-            onOpen = { url ->
-                linkDialog = false
-                viewModel.openStream(url)
-            },
-        )
-    }
     TrackRenameDialog(pendingRename, viewModel) { pendingRename = null }
     TrackInfoDialog(pendingInfo) { pendingInfo = null }
     pendingPlaylistTrack?.let { target ->
@@ -1320,7 +1252,6 @@ fun MusicLibraryScreen(
                 SortMenu(sort = sort, onSort = { viewModel.setAudioSort(it.name.lowercase()) })
                 AddMediaButton(
                     onAddFiles = { importFiles.launch(arrayOf("video/*", "audio/*")) },
-                    onOpenLink = { linkDialog = true },
                 )
             }
         }
@@ -1496,8 +1427,8 @@ fun MusicLibraryScreen(
             itemsIndexed(visible, key = { _, track -> track.id }, contentType = { _, _ -> "music_row" }) { index, track ->
                 MusicRow(
                     track = track,
-                    isCurrent = state.mediaId == track.id,
-                    isPlaying = state.isPlaying && state.mediaId == track.id,
+                    isCurrent = currentMediaId == track.id,
+                    isPlaying = isPlaying && currentMediaId == track.id,
                     onPlay = { viewModel.playAll(visible, index) },
                     onAddToPlaylist = { pendingPlaylistTrack = track },
                     onPlayNext = { viewModel.playNext(track) },
@@ -1708,136 +1639,42 @@ private fun MusicRow(
 @Composable
 private fun AddMediaButton(
     onAddFiles: () -> Unit,
-    onOpenLink: () -> Unit,
-    onAddIptv: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(
+        Surface(
             onClick = { open = true },
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            tonalElevation = 0.dp,
+            shadowElevation = 2.dp,
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Add media")
-        }
-        ModernDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text("Add files") },
-                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
-                onClick = { open = false; onAddFiles() },
-            )
-            DropdownMenuItem(
-                text = { Text("Open link") },
-                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
-                onClick = { open = false; onOpenLink() },
-            )
-            onAddIptv?.let { addIptv ->
-                DropdownMenuItem(
-                    text = { Text("Add IPTV playlist") },
-                    leadingIcon = { Icon(Icons.Rounded.LiveTv, contentDescription = null) },
-                    onClick = { open = false; addIptv() },
-                )
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add", style = MaterialTheme.typography.labelLarge)
             }
+        }
+        ModernDropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("Import files from device") },
+                leadingIcon = { Icon(Icons.Rounded.VideoLibrary, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onAddFiles()
+                },
+            )
         }
     }
 }
 
-@Composable
-private fun IptvPlaylistDialog(
-    importing: Boolean,
-    onDismiss: () -> Unit,
-    onImportUrl: (String) -> Unit,
-    onChooseFile: () -> Unit,
-) {
-    var url by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        title = { Text("Add IPTV playlist") },
-        text = {
-            Column {
-                Text(
-                    "Import live channels from an M3U or M3U8 playlist.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "HTTPS is recommended. HTTP channel streams are not encrypted.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("Playlist URL") },
-                    placeholder = { Text("https://example.com/channels.m3u") },
-                    singleLine = true,
-                    enabled = !importing,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onChooseFile, enabled = !importing) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Choose playlist file")
-                }
-                if (importing) {
-                    Text(
-                        "Importing channels…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onImportUrl(url.trim()) },
-                enabled = url.isNotBlank() && !importing,
-            ) { Text("Import playlist") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !importing) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun OpenLinkDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
-    var url by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        title = { Text("Open link") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("Media link") },
-                    placeholder = { Text("https://example.com/video.mp4") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Paste a direct HTTP or HTTPS link to an audio or video stream.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { if (url.isNotBlank()) onOpen(url.trim()) },
-                enabled = url.isNotBlank(),
-            ) { Text("Play") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
 
 @Composable
 private fun SetPinBeforeMoveDialog(

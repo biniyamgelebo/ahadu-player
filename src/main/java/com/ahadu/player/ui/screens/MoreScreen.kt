@@ -229,7 +229,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "A modern video and music player for Android. No account, no ads. Internet is used for the theme store and IPTV streams you choose.",
+                    "A modern video and music player for Android. No account, no ads. Internet is used for online themes and update checks.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )

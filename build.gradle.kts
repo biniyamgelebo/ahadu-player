@@ -38,11 +38,11 @@ android {
         applicationId = "com.ahadu.player"
         minSdk = 26
         targetSdk = 37
-        versionName = "1.9.3"
+        versionName = "1.9.5"
 
         // Android requires a higher version code to install an app update.
         val buildId = (findProperty("ahaduBuildId") as String?)?.toIntOrNull() ?: 0
-        versionCode = maxOf(14, buildId)
+        versionCode = maxOf(16, buildId)
         buildConfigField("int", "BUILD_ID", buildId.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -94,6 +94,7 @@ android {
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
@@ -114,7 +115,6 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui)
-    implementation(libs.androidx.media3.cast)
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)

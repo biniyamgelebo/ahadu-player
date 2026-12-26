@@ -422,8 +422,7 @@ class PlaybackService : MediaLibraryService() {
         val hidden = prefs.privateIds.first()
         val media = runCatching { deviceMedia.load() }.getOrNull()
         val local = prefs.localTracks.first()
-        val iptv = prefs.iptvTracks.first()
-        return (media?.audio.orEmpty() + media?.videos.orEmpty() + local + iptv)
+        return (media?.audio.orEmpty() + media?.videos.orEmpty() + local)
             .distinctBy { it.id }
             .filterNot { it.id in hidden }
     }

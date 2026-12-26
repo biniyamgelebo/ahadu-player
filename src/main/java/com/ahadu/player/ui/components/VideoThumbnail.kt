@@ -75,7 +75,7 @@ private fun loadThumbnail(context: Context, uri: String): Bitmap? =
     videoThumbnailCache.get(uri) ?: runCatching {
         val parsed = Uri.parse(uri)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            context.contentResolver.loadThumbnail(parsed, Size(320, 180), null)
+            context.contentResolver.loadThumbnail(parsed, Size(192, 108), null)
         } else {
             val retriever = MediaMetadataRetriever()
             try {

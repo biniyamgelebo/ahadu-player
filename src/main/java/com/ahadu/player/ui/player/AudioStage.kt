@@ -16,10 +16,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +58,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -103,16 +102,20 @@ fun AudioStage(
         // Living background: colors from the album art, slowly breathing.
         val (artA, artB) = rememberArtworkPalette(state.artworkUri)
         val reducedMotion = rememberReducedMotion()
-        val living = rememberInfiniteTransition(label = "living")
-        val phase by living.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 8000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "phase",
-        )
+        // Animate the artwork tint only during active playback. Paused screens
+        // and reduced-motion mode remain static to save battery and frame work.
+        val phaseState = remember { Animatable(0.35f) }
+        LaunchedEffect(state.isPlaying, reducedMotion) {
+            if (!state.isPlaying || reducedMotion) {
+                phaseState.snapTo(0.35f)
+            } else {
+                while (true) {
+                    phaseState.animateTo(1f, tween(8000, easing = LinearEasing))
+                    phaseState.animateTo(0f, tween(8000, easing = LinearEasing))
+                }
+            }
+        }
+        val phase = phaseState.value
         val shift = if (reducedMotion) 0.35f else phase
         // Follow the theme: pastel tints on light, rich dark tones on dark.
         val darkTheme = colors.background.luminance() < 0.5f
