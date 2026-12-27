@@ -131,22 +131,7 @@ fun PrivateFileManager(
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it; selected = emptySet() },
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                    }
-                }
-            } else null,
-            placeholder = { Text("Search your private files") },
-            modifier = Modifier.fillMaxWidth(),
-        )
+
 
         Row(
             modifier = Modifier

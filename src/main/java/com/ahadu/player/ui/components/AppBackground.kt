@@ -27,29 +27,31 @@ fun AppBackground(
     val secondaryAlpha = if (dark) 0.14f else 0.10f
 
     Box(modifier.fillMaxSize().background(colors.background)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val topCenter = Offset(size.width * 0.9f, size.height * 0.02f)
-            val middleCenter = Offset(size.width * 0.02f, size.height * 0.55f)
-            val topRadius = size.width * 1.1f
-            val middleRadius = size.width * 0.9f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.primary.copy(alpha = primaryAlpha), Color.Transparent),
-                    center = topCenter,
+        if (!UiPerf.liteMode) {
+            Canvas(Modifier.fillMaxSize()) {
+                val topCenter = Offset(size.width * 0.9f, size.height * 0.02f)
+                val middleCenter = Offset(size.width * 0.02f, size.height * 0.55f)
+                val topRadius = size.width * 1.1f
+                val middleRadius = size.width * 0.9f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colors.primary.copy(alpha = primaryAlpha), Color.Transparent),
+                        center = topCenter,
+                        radius = topRadius,
+                    ),
                     radius = topRadius,
-                ),
-                radius = topRadius,
-                center = topCenter,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.secondary.copy(alpha = secondaryAlpha), Color.Transparent),
-                    center = middleCenter,
+                    center = topCenter,
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colors.secondary.copy(alpha = secondaryAlpha), Color.Transparent),
+                        center = middleCenter,
+                        radius = middleRadius,
+                    ),
                     radius = middleRadius,
-                ),
-                radius = middleRadius,
-                center = middleCenter,
-            )
+                    center = middleCenter,
+                )
+            }
         }
         // Transparent scaffolds and cards inherit their text/icon color from
         // here. Bind it to the active theme so dark mode never falls back to

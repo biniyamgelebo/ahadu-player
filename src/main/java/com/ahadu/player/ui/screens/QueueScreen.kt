@@ -116,34 +116,24 @@ fun QueueScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = viewModel::undoQueue, enabled = undoDepth > 0) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.Undo,
-                    contentDescription = "Undo playlist change",
-                    tint = if (undoDepth > 0) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                    },
-                )
-            }
-            IconButton(onClick = viewModel::redoQueue, enabled = redoDepth > 0) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.Redo,
-                    contentDescription = "Redo playlist change",
-                    tint = if (redoDepth > 0) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                    },
-                )
-            }
+            PillChip(
+                selected = undoDepth > 0,
+                onClick = viewModel::undoQueue,
+                leadingIcon = Icons.AutoMirrored.Rounded.Undo,
+                label = { Text("Undo") },
+            )
+            Spacer(Modifier.width(6.dp))
+            PillChip(
+                selected = redoDepth > 0,
+                onClick = viewModel::redoQueue,
+                leadingIcon = Icons.AutoMirrored.Rounded.Redo,
+                label = { Text("Redo") },
+            )
         }
 
         Row(
             Modifier.padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             PillChip(
                 selected = state.shuffle,
@@ -154,11 +144,7 @@ fun QueueScreen(
             PillChip(
                 selected = state.repeatMode != Player.REPEAT_MODE_OFF,
                 onClick = viewModel::cycleRepeat,
-                leadingIcon = if (state.repeatMode == Player.REPEAT_MODE_ONE) {
-                    Icons.Rounded.RepeatOne
-                } else {
-                    Icons.Rounded.Repeat
-                },
+                leadingIcon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 label = { Text(repeatLabel) },
             )
         }

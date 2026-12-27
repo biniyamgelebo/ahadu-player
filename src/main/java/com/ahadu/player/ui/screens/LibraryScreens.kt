@@ -412,6 +412,12 @@ fun VideoLibraryScreen(
                     favoritesOnly = it
                     selection = emptySet()
                 },
+                folders = folders,
+                selectedFolder = folder,
+                onFolderChange = {
+                    folder = it
+                    selection = emptySet()
+                },
             )
         }
 
@@ -449,34 +455,6 @@ fun VideoLibraryScreen(
             }
         }
 
-        if (folders.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "Folders",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    PillChip(
-                        selected = folder == null,
-                        onClick = { folder = null; selection = emptySet() },
-                        label = { Text("All folders") },
-                    )
-                    folders.forEach { name ->
-                        PillChip(
-                            selected = folder == name,
-                            onClick = { folder = name; selection = emptySet() },
-                            label = { Text(name) },
-                        )
-                    }
-                }
-            }
-        }
 
         if (recent.isNotEmpty() && query.isBlank() && folder == null && !favoritesOnly) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -1263,6 +1241,12 @@ fun MusicLibraryScreen(
                     favoritesOnly = it
                     selection = emptySet()
                 },
+                folders = folders,
+                selectedFolder = folder,
+                onFolderChange = {
+                    folder = it
+                    selection = emptySet()
+                },
             )
         }
 
@@ -1300,34 +1284,6 @@ fun MusicLibraryScreen(
             }
         }
 
-        if (folders.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "Folders",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    PillChip(
-                        selected = folder == null,
-                        onClick = { folder = null; selection = emptySet() },
-                        label = { Text("All folders") },
-                    )
-                    folders.forEach { name ->
-                        PillChip(
-                            selected = folder == name,
-                            onClick = { folder = name; selection = emptySet() },
-                            label = { Text(name) },
-                        )
-                    }
-                }
-            }
-        }
 
         if (recent.isNotEmpty() && query.isBlank() && folder == null && !favoritesOnly) {
             item { RecentlyPlayed(
@@ -1956,19 +1912,12 @@ private fun RecentlyPlayed(
 ) {
     var menuTrack by remember { mutableStateOf<MediaTrack?>(null) }
     val haptics = LocalHapticFeedback.current
-    Column(Modifier.padding(top = 6.dp)) {
+    Column(Modifier.padding(top = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.History,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(onClick = onClear) { Text("Clear") }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(tracks, key = { it.id }, contentType = { "recent_item" }) { track ->
                 Box {
@@ -2061,24 +2010,60 @@ private fun RecentlyPlayed(
 private fun MediaFilterRow(
     favoritesOnly: Boolean,
     onFavoritesOnlyChange: (Boolean) -> Unit,
+    folders: List<String> = emptyList(),
+    selectedFolder: String? = null,
+    onFolderChange: (String?) -> Unit = {},
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.75f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        PillChip(
-            selected = !favoritesOnly,
-            onClick = { onFavoritesOnlyChange(false) },
-            label = { Text("All") },
-        )
-        PillChip(
-            selected = favoritesOnly,
-            onClick = { onFavoritesOnlyChange(true) },
-            leadingIcon = if (favoritesOnly) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            label = { Text("Favorites") },
-        )
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PillChip(
+                    selected = !favoritesOnly && selectedFolder == null,
+                    onClick = {
+                        onFavoritesOnlyChange(false)
+                        onFolderChange(null)
+                    },
+                    label = { Text("All") },
+                )
+                PillChip(
+                    selected = favoritesOnly,
+                    onClick = {
+                        onFavoritesOnlyChange(true)
+                        onFolderChange(null)
+                    },
+                    leadingIcon = if (favoritesOnly) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    label = { Text("Favorites") },
+                )
+                if (folders.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .padding(horizontal = 2.dp)
+                            .size(width = 1.dp, height = 20.dp)
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                    )
+                    folders.forEach { name ->
+                        PillChip(
+                            selected = selectedFolder == name,
+                            onClick = {
+                                val next = if (selectedFolder == name) null else name
+                                onFolderChange(next)
+                                if (next != null) onFavoritesOnlyChange(false)
+                            },
+                            label = { Text(name) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

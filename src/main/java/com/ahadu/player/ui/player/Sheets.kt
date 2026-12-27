@@ -453,13 +453,19 @@ fun PlayerSettingsSheet(
             PlayerSheetCard("Sleep timer", Icons.Rounded.Bedtime) {
                 SheetItem(
                     icon = Icons.Rounded.Bedtime,
-                    title = "Stop playing after",
-                    subtitle = state.sleepTimerMinutes?.let {
-                        "Pauses automatically after $it minutes"
+                    title = "Sleep timer",
+                    subtitle = state.sleepTimerRemainingMs?.let { ms ->
+                        val totalSec = (ms / 1000).toInt()
+                        val m = totalSec / 60
+                        val s = totalSec % 60
+                        "Stops in %d:%02d".format(m, s)
                     } ?: "Off · playback keeps going",
                 ) {
-                    state.sleepTimerMinutes?.let {
-                        SheetValuePill("$it min", highlighted = true)
+                    state.sleepTimerRemainingMs?.let { ms ->
+                        val totalSec = (ms / 1000).toInt()
+                        val m = totalSec / 60
+                        val s = totalSec % 60
+                        SheetValuePill("%d:%02d".format(m, s), highlighted = true)
                     }
                 }
                 FlowRow(

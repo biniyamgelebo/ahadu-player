@@ -191,28 +191,38 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
         }
     }
 
+    val appSettings by viewModel.settings.collectAsStateWithLifecycle()
+    LaunchedEffect(appSettings.highQualityThumbnails, appSettings.liteMode) {
+        com.ahadu.player.ui.components.UiPerf.highQualityThumbnails = appSettings.highQualityThumbnails
+        com.ahadu.player.ui.components.UiPerf.liteMode = appSettings.liteMode
+    }
+
     if (inPip) {
         val state by viewModel.uiState.collectAsStateWithLifecycle()
-        PlayerScreen(viewModel = viewModel, state = state, queue = queue, inPip = true, onBack = {})
+        androidx.compose.runtime.CompositionLocalProvider(com.ahadu.player.ui.components.LocalLiteMode provides appSettings.liteMode) {
+            PlayerScreen(viewModel = viewModel, state = state, queue = queue, inPip = true, onBack = {})
+        }
         return
     }
 
     if (playerOpen) {
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         BackHandler { playerOpen = false }
-        Box(Modifier.fillMaxSize()) {
-            PlayerScreen(
-                viewModel = viewModel,
-                state = state,
-                queue = queue,
-                inPip = false,
-                onBack = { playerOpen = false },
-                onOpenEqualizer = {
-                    playerOpen = false
-                    overlay = Overlay.Equalizer
-                },
-            )
-            AhaduSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        androidx.compose.runtime.CompositionLocalProvider(com.ahadu.player.ui.components.LocalLiteMode provides appSettings.liteMode) {
+            Box(Modifier.fillMaxSize()) {
+                PlayerScreen(
+                    viewModel = viewModel,
+                    state = state,
+                    queue = queue,
+                    inPip = false,
+                    onBack = { playerOpen = false },
+                    onOpenEqualizer = {
+                        playerOpen = false
+                        overlay = Overlay.Equalizer
+                    },
+                )
+                AhaduSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+            }
         }
         return
     }
@@ -254,12 +264,12 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                 )
                 Overlay.Privacy -> LegalScreen(
                     document = LegalDocument.Privacy,
-                    onBack = { overlay = null },
+                    onBack = { overlay = Overlay.Settings },
                     modifier = Modifier.fillMaxSize(),
                 )
                 Overlay.Terms -> LegalScreen(
                     document = LegalDocument.Terms,
-                    onBack = { overlay = null },
+                    onBack = { overlay = Overlay.Settings },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

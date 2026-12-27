@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +53,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -89,6 +93,7 @@ fun PrivateScreen(
     val biometricUnlockEnabled by viewModel.biometricUnlockEnabled.collectAsStateWithLifecycle()
     val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val addFiles = rememberLauncherForActivityResult(
@@ -146,6 +151,18 @@ fun PrivateScreen(
         confirmPin = ""
         error = null
         changingPin = false
+    }
+    androidx.compose.runtime.LaunchedEffect(unlocked, settings.privateAutoLockMinutes) {
+        val minutes = settings.privateAutoLockMinutes
+        if (unlocked && minutes > 0) {
+            kotlinx.coroutines.delay(minutes * 60_000L)
+            unlocked = false
+            viewModel.unloadPrivateItems()
+            pin = ""
+            confirmPin = ""
+            error = null
+            changingPin = false
+        }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         biometricAvailable = hasBiometricEnrolled(context)
@@ -378,43 +395,32 @@ fun PrivateScreen(
             }
 
             else -> Column {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !mediaManagementEnabled) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = if (mediaManagementEnabled) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
+                        color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                     ) {
                         Column(Modifier.padding(14.dp)) {
                             Text(
-                                if (mediaManagementEnabled) "File access is ready"
-                                else "Allow file access once",
+                                "Allow file access once",
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                if (mediaManagementEnabled) {
-                                    "You can move, rename, and delete media without extra permission pop-ups."
-                                } else {
-                                    "Allow file access once so moving and managing files feels smoother."
-                                },
+                                "Allow file access once so moving and managing files feels smoother.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (!mediaManagementEnabled) {
-                                Spacer(Modifier.height(8.dp))
-                                Button(
-                                    onClick = {
-                                        if (!StorageAccess.openAllFilesAccessSettings(context)) {
-                                            error = "Open Settings → Special app access → All files access and allow Ahadu."
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Allow in Settings") }
-                            }
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    if (!StorageAccess.openAllFilesAccessSettings(context)) {
+                                        error = "Open Settings → Special app access → All files access and allow Ahadu."
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Allow in Settings") }
                         }
                     }
                 }
@@ -428,11 +434,6 @@ fun PrivateScreen(
                         Text(
                             "${privateTracks.size} private ${if (privateTracks.size == 1) "item" else "items"}",
                             style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            "Tap Unhide to return an item to your library.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -489,21 +490,41 @@ fun PrivateScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(bottom = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = { changingPin = true }) { Text("Change PIN") }
-                    OutlinedButton(onClick = { addFiles.launch(arrayOf("video/*", "audio/*")) }) {
+                    FilledTonalButton(
+                        onClick = { addFiles.launch(arrayOf("video/*", "audio/*")) },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Add files")
+                        Text("Add files", maxLines = 1, style = MaterialTheme.typography.labelLarge)
                     }
                     if (privateTracks.isNotEmpty()) {
-                        OutlinedButton(onClick = { unhide(privateTracks) }) {
+                        OutlinedButton(
+                            onClick = { unhide(privateTracks) },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                        ) {
                             Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Unhide all")
+                            Text("Unhide all", maxLines = 1, style = MaterialTheme.typography.labelLarge)
                         }
+                    }
+                    OutlinedButton(
+                        onClick = { changingPin = true },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Change PIN", maxLines = 1, style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 if (tracksToStore.isNotEmpty()) {
@@ -664,6 +685,7 @@ private fun PinField(value: String, onValueChange: (String) -> Unit, label: Stri
         },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
+        shape = RoundedCornerShape(16.dp),
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         visualTransformation = PasswordVisualTransformation(),

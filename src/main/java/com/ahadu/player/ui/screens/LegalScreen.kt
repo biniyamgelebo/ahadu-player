@@ -42,7 +42,7 @@ fun LegalScreen(
     ) {
         SubScreenHeader(document.title, onBack, subtitle = document.subtitle)
         Text(
-            "Last updated 26 December 2026",
+            "Last updated 27 December 2026",
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
         )
@@ -74,40 +74,40 @@ fun LegalScreen(
 
 private val privacySections = listOf(
     "The short version" to
-        "Ahadu Media Player has no account, ads or analytics of its own. The developer does not receive your media, playlists or settings.",
-    "Stored on your phone" to
-        "Settings, playlists, favorites, history, resume positions, theme preferences and private-folder information are stored locally. The PIN is stored only as a salted hash. Legacy playlist data from older versions may remain on the device until app data is cleared.",
-    "Your media files" to
-        "Ahadu reads supported video and audio files to list and play them. When you ask, it may move, copy, rename or delete selected files. It does not upload your media to the developer.",
+        "Ahadu Media Player is a local-first media player. It has no account, no ads, and no built-in analytics. The developer does not receive your media, playlists, or settings.",
+    "What stays on your phone" to
+        "Your settings, playlists, favorites, watch/listen history, resume positions, theme choices, and private-folder information are stored locally on your device. Private-folder PINs are stored only as a salted hash.",
+    "Your media and files" to
+        "Ahadu reads supported audio and video files on your device so you can browse and play them. When you choose, it can also move, copy, rename, or delete selected files. Your media is not uploaded to the developer.",
     "Permissions" to
-        "Access to media or all files (to play and manage them), media management, network access, notifications, background playback, audio settings and biometric unlock. Android handles your fingerprint or face; Ahadu only learns whether unlock succeeded. Ahadu does not ask for location, contacts, camera or microphone access.",
-    "When the internet is used" to
-        "Internet access is used for optional online themes and app-update checks. Hosting services may receive your IP address, request metadata and requested resource. Local media playback does not upload your media to the developer.",
+        "Ahadu may ask for media/file access (to find and manage media), notifications, audio settings, and biometric unlock. Biometric unlock is handled by Android; Ahadu only receives the unlock result. Ahadu does not ask for location, contacts, camera, or microphone access.",
+    "Internet use" to
+        "Internet access is used only for optional features such as online themes and app update checks. Services you connect to may receive normal request data like your IP address. Local playback does not upload your media.",
     "Private folder" to
-        "Files you move to Private are stored in Ahadu's own app storage, away from other apps on a normal device. They are not encrypted by Ahadu. If you forget your PIN, you may lose access to them.",
-    "Backups" to
-        "You can export selected data to a file you choose, with optional password encryption. The PIN hash and private media files are not included. Android automatic backup is turned off.",
-    "Deleting your data" to
-        "Uninstalling Ahadu or clearing its data in Android settings removes what it stored, including private copies. Unhide private files first if you want to keep them. Exported backups and files elsewhere on your phone remain.",
-    "Changes and contact" to
-        "This policy may be updated with new versions of the app. Questions: biniamgelebo@gmail.com",
+        "Files moved to Private are stored in Ahadu's app storage. Private is for hiding/organizing inside the app, not full encryption. If you uninstall the app, clear app data, or forget your PIN, private copies may be lost unless you unhide them first.",
+    "Backup and restore" to
+        "You can export and restore selected app data (such as playlists/settings) to a file you choose. Optional password protection may apply to backups. Private media files and PIN hashes are not included in backups.",
+    "Your control" to
+        "You can unhide private files, clear app data in Android settings, or uninstall Ahadu at any time. Exported backup files you created will remain where you saved them.",
+    "Contact" to
+        "Questions about privacy: biniamgelebo@gmail.com",
 )
 
 private val termsSections = listOf(
     "Using Ahadu" to
-        "Ahadu Media Player is a free media player for Android. By using it you agree to these terms. If you do not agree, stop using the app.",
-    "Your content" to
-        "You are responsible for the audio and video files you access and for having the legal right to use them. Ahadu does not provide media content.",
-    "Managing files" to
-        "Moving, renaming and deleting act on your real files. Deletion may be permanent, so keep backups of anything important.",
+        "Ahadu Media Player is a free Android media player. By using the app, you agree to these terms. If you do not agree, please stop using the app.",
+    "Your media and responsibility" to
+        "You are responsible for the media files you access and for making sure you have the right to use them. Ahadu does not provide or host media content.",
+    "File management" to
+        "Features like move, rename, delete, and private-folder actions affect real files on your device. Some actions may be permanent, so keep backups of important files.",
     "Private folder" to
-        "Private is not encryption. Uninstalling Ahadu or clearing its data permanently deletes private copies. If you forget your PIN, you may lose access to them.",
-    "Third-party services" to
-        "Online theme and app-update services are operated by third parties under their own terms. The developer is not responsible for their content or availability.",
+        "The Private folder is a convenience feature inside the app, not full encryption. Uninstalling Ahadu, clearing app data, or forgetting your PIN can make private copies inaccessible or permanently lost.",
+    "Online services" to
+        "Optional online features (such as themes or update checks) may rely on third-party services with their own terms and availability. The developer is not responsible for third-party services.",
     "No warranty" to
-        "To the extent the law allows, Ahadu is provided as is, without warranty, and the developer is not liable for lost data or other damage from using it. Your legal rights that cannot be waived still apply.",
-    "Changes" to
-        "The app provides local media browsing and playback, playlists, favorites, playback history, themes and file-management features. Features and terms may change between releases.",
+        "To the extent allowed by law, Ahadu is provided “as is” without warranties. The developer is not responsible for data loss or other damages resulting from use of the app. Rights that cannot be waived by law still apply.",
+    "Changes and updates" to
+        "Features may change across app versions. These terms may also be updated when the app changes.",
     "Contact" to
         "Questions about these terms: biniamgelebo@gmail.com",
 )

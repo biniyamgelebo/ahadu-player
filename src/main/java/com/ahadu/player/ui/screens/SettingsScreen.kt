@@ -108,7 +108,7 @@ import com.ahadu.player.ui.theme.accentColors
 import com.ahadu.player.util.formatSpeed
 import kotlin.math.roundToInt
 
-private enum class SettingsDialog { Theme, Speed, TextColor, Background }
+private enum class SettingsDialog { Theme, Speed, TextColor, Background, PrivateAutoLock, ScanFolders }
 
 private enum class SettingsConfirm { ClearPositions, ResetStats }
 
@@ -330,6 +330,52 @@ fun SettingsScreen(
                 title = "Clear saved positions",
                 subtitle = "Forget every resume point",
                 onClick = { confirm = SettingsConfirm.ClearPositions },
+            )
+            RowDivider()
+            SwitchRow(
+                icon = Icons.Rounded.Speed,
+                title = "Lite mode",
+                description = "Reduce animations and visual effects for smoother performance on slower phones.",
+                checked = settings.liteMode,
+                onCheckedChange = viewModel::setLiteMode,
+            )
+            RowDivider()
+            SwitchRow(
+                icon = Icons.Rounded.Restore,
+                title = "High quality thumbnails",
+                description = "Show sharper video thumbnails (turn off to save memory on slower phones).",
+                checked = settings.highQualityThumbnails,
+                onCheckedChange = viewModel::setHighQualityThumbnails,
+            )
+            RowDivider()
+            SwitchRow(
+                icon = Icons.Rounded.Restore,
+                title = "Scan all folders",
+                description = "Include media from every folder on your device.",
+                checked = settings.scanAllFolders,
+                onCheckedChange = viewModel::setScanAllFolders,
+            )
+            if (!settings.scanAllFolders) {
+                RowDivider()
+                SettingRow(
+                    icon = Icons.Rounded.Restore,
+                    title = "Folders to scan",
+                    subtitle = "Choose which folders appear in your library",
+                    value = if (settings.includedScanFolders.isEmpty()) "None selected" else "${settings.includedScanFolders.size} selected",
+                    onClick = { dialog = SettingsDialog.ScanFolders },
+                )
+            }
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.History,
+                title = "Private auto-lock",
+                subtitle = "Lock Private after a set time",
+                value = when (settings.privateAutoLockMinutes) {
+                    0 -> "Off"
+                    1 -> "1 minute"
+                    else -> "${settings.privateAutoLockMinutes} minutes"
+                },
+                onClick = { dialog = SettingsDialog.PrivateAutoLock },
             )
         }
 
@@ -596,6 +642,53 @@ fun SettingsScreen(
             onSelect = viewModel::setCaptionBackground,
             onDismiss = { dialog = null },
         )
+        SettingsDialog.PrivateAutoLock -> ChoiceDialog(
+            title = "Private auto-lock",
+            options = listOf(0, 1, 5, 15, 30, 60).map { minutes ->
+                minutes to when (minutes) {
+                    0 -> "Off"
+                    1 -> "After 1 minute"
+                    else -> "After $minutes minutes"
+                }
+            },
+            selected = settings.privateAutoLockMinutes,
+            onSelect = viewModel::setPrivateAutoLockMinutes,
+            onDismiss = { dialog = null },
+        )
+        SettingsDialog.ScanFolders -> {
+            val folders = remember { viewModel.availableScanFolders() }
+            var selected by remember(settings.includedScanFolders) { mutableStateOf(settings.includedScanFolders) }
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                shape = RoundedCornerShape(28.dp),
+                title = { Text("Folders to scan") },
+                text = {
+                    if (folders.isEmpty()) {
+                        Text("No folders found yet. Open the library once so the app can scan your media.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth()) {
+                            folders.forEach { folder ->
+                                item {
+                                    val checked = folder in selected
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { selected = if (checked) selected - folder else selected + folder }.padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = { isChecked -> selected = if (isChecked) selected + folder else selected - folder })
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(folder, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.setIncludedScanFolders(selected); dialog = null }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
+            )
+        }
         null -> Unit
     }
 

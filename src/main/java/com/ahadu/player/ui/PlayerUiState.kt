@@ -29,6 +29,7 @@ data class PlayerUiState(
     val trackChoices: TrackChoices = TrackChoices(),
     val autoQuality: Boolean = true,
     val sleepTimerMinutes: Int? = null,
+    val sleepTimerRemainingMs: Long? = null,
     val repeatA: Long? = null,
     val repeatB: Long? = null,
     val subtitleOffsetMs: Long = 0L,

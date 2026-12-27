@@ -31,6 +31,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 
+object UiPerf {
+    @Volatile var highQualityThumbnails: Boolean = true
+    @Volatile var liteMode: Boolean = false
+}
+
 private val videoThumbnailCache = object : LruCache<String, Bitmap>(
     (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceAtLeast(1024),
 ) {
@@ -44,8 +49,10 @@ private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(4)
 @Composable
 fun VideoThumbnail(uri: String, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = videoThumbnailCache.get(uri), uri) {
-        value = withContext(thumbnailDispatcher) { loadThumbnail(context, uri) }
+    val highQuality = UiPerf.highQualityThumbnails
+    val cacheKey = (if (highQuality) "hq:" else "lq:") + uri
+    val bitmap by produceState<Bitmap?>(initialValue = videoThumbnailCache.get(cacheKey), cacheKey, uri, highQuality) {
+        value = withContext(thumbnailDispatcher) { loadThumbnail(context, uri, highQuality) }
     }
     Box(
         modifier
@@ -71,18 +78,24 @@ fun VideoThumbnail(uri: String, modifier: Modifier = Modifier, corner: Dp = 14.d
     }
 }
 
-private fun loadThumbnail(context: Context, uri: String): Bitmap? =
-    videoThumbnailCache.get(uri) ?: runCatching {
+private fun loadThumbnail(context: Context, uri: String, highQuality: Boolean): Bitmap? {
+    val cacheKey = (if (highQuality) "hq:" else "lq:") + uri
+    val size = if (highQuality) Size(320, 180) else Size(160, 90)
+    return videoThumbnailCache.get(cacheKey) ?: runCatching {
         val parsed = Uri.parse(uri)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            context.contentResolver.loadThumbnail(parsed, Size(192, 108), null)
+            context.contentResolver.loadThumbnail(parsed, size, null)
         } else {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, parsed)
-                retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                val frame = retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (frame != null && !highQuality) {
+                    Bitmap.createScaledBitmap(frame, 160, 90, true).also { if (it != frame) frame.recycle() }
+                } else frame
             } finally {
                 retriever.release()
             }
         }
-    }.getOrNull()?.also { videoThumbnailCache.put(uri, it) }
+    }.getOrNull()?.also { videoThumbnailCache.put(cacheKey, it) }
+}

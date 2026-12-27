@@ -163,6 +163,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var connectedController: MediaController? = null
     private var autoQuality = true
+    private var appliedTrackPrefsForMediaId: String? = null
 
     private val _controller = MutableStateFlow<MediaController?>(null)
     val controller: StateFlow<MediaController?> = _controller.asStateFlow()
@@ -341,12 +342,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         requestDeviceMediaLoad()
     }
 
+    private var rawDeviceMedia = DeviceMedia()
+
+    fun availableScanFolders(): List<String> =
+        (rawDeviceMedia.videos.mapNotNull { it.folder } + rawDeviceMedia.audio.mapNotNull { it.folder })
+            .distinct()
+            .sorted()
+
+    private fun applyDeviceMediaFilter() {
+        val s = settings.value
+        _deviceMedia.value = if (s.scanAllFolders || s.includedScanFolders.isEmpty()) {
+            rawDeviceMedia
+        } else {
+            val allowed = s.includedScanFolders
+            rawDeviceMedia.copy(
+                videos = rawDeviceMedia.videos.filter { it.folder in allowed },
+                audio = rawDeviceMedia.audio.filter { it.folder in allowed },
+            )
+        }
+    }
+
     fun onMediaAccessRevoked() {
         libraryLoaded = false
         refreshJob?.cancel()
         deviceMediaLoadGeneration++
         deviceMediaLoadJob?.cancel()
         deviceMediaLoaded = false
+        rawDeviceMedia = DeviceMedia()
         _deviceMedia.value = DeviceMedia()
         _deviceMediaLoading.value = false
     }
@@ -356,8 +378,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _deviceMediaLoading.value = true
         deviceMediaLoadJob = viewModelScope.launch {
             try {
-                _deviceMedia.value = deviceMediaRepository.load()
-                if (generation == deviceMediaLoadGeneration) deviceMediaLoaded = true
+                rawDeviceMedia = deviceMediaRepository.load()
+                if (generation == deviceMediaLoadGeneration) {
+                    applyDeviceMediaFilter()
+                    deviceMediaLoaded = true
+                }
             } finally {
                 if (generation == deviceMediaLoadGeneration) _deviceMediaLoading.value = false
             }
@@ -466,7 +491,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         syncPosition(player)
                     }
                 }
-                delay(if (_playerVisible.value) 500 else 1000)
+                val sleep = PlaybackTimers.sleep.value
+                val remaining = sleep?.let { (it.endsAtMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L) }
+                _uiState.update { state ->
+                    if (state.sleepTimerRemainingMs == remaining) state else state.copy(sleepTimerRemainingMs = remaining)
+                }
+                delay(if (_playerVisible.value || sleep != null) 500 else 1000)
             }
         }
     }
@@ -497,6 +527,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // ---- mirroring the player into state ----
 
     private val playerListener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val player = connectedController ?: return
+            appliedTrackPrefsForMediaId = null
+            val speed = preferredSpeedFor(mediaItem?.toTrackOrNull()?.kind)
+            if (kotlin.math.abs(player.playbackParameters.speed - speed) > 0.001f) {
+                player.setPlaybackParameters(PlaybackParameters(speed))
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             val queueChanged = events.contains(Player.EVENT_TIMELINE_CHANGED) ||
                 events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
@@ -550,8 +589,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val shuffle = player.shuffleModeEnabled
         val playbackState = player.playbackState
 
+        val nextChoicesForApply = if (tracksChanged) buildTrackChoices(player.currentTracks, player.trackSelectionParameters) else null
         _uiState.update { current ->
-            val nextChoices = if (tracksChanged) buildTrackChoices(player.currentTracks, player.trackSelectionParameters) else current.trackChoices
+            val nextChoices = nextChoicesForApply ?: current.trackChoices
             if (!tracksChanged &&
                 current.isConnected &&
                 current.isPlaying == isPlaying &&
@@ -600,6 +640,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         if (forceQueue) updateQueue(player)
+        if (tracksChanged) applySavedTrackChoicesIfNeeded(player, tracksChanged = true)
     }
 
     private fun playbackErrorMessage(error: PlaybackException): String = when (error.errorCode) {
@@ -709,8 +750,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun applyDefaultSpeed(player: MediaController) {
-        val speed = settings.value.defaultSpeed
+        val speed = preferredSpeedFor(player.currentMediaItem?.toTrackOrNull()?.kind)
         if (speed != 1f) player.setPlaybackParameters(PlaybackParameters(speed))
+    }
+
+    private fun preferredSpeedFor(kind: MediaKind?): Float {
+        val s = settings.value
+        return when (kind) {
+            MediaKind.Video -> s.videoSpeed
+            MediaKind.Audio -> s.audioSpeed
+            null -> s.defaultSpeed
+        }.coerceIn(0.25f, 3f)
     }
 
     // ---- transport ----
@@ -742,13 +792,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (player.duration > 0) seekTo((player.duration * percent.coerceIn(0f, 1f)).toLong())
     }
 
-    fun setSpeed(speed: Float) = withController {
-        it.setPlaybackParameters(PlaybackParameters(speed.coerceIn(0.25f, 3f)))
+    fun setSpeed(speed: Float) = withController { player ->
+        val s = speed.coerceIn(0.25f, 3f)
+        player.setPlaybackParameters(PlaybackParameters(s))
+        persistSpeedForCurrentMedia(player, s)
     }
 
     fun setDefaultSpeed(speed: Float) {
-        setSpeed(speed)
-        viewModelScope.launch { prefs.setDefaultSpeed(speed) }
+        val s = speed.coerceIn(0.25f, 3f)
+        withController { player ->
+            player.setPlaybackParameters(PlaybackParameters(s))
+            persistSpeedForCurrentMedia(player, s)
+        }
+        viewModelScope.launch { prefs.setDefaultSpeed(s) }
     }
 
     fun cycleSpeed() = withController { player ->
@@ -756,6 +812,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val current = player.playbackParameters.speed
         val next = presets.firstOrNull { it > current + 0.001f } ?: presets.first()
         player.setPlaybackParameters(PlaybackParameters(next))
+        persistSpeedForCurrentMedia(player, next)
+    }
+
+    private fun persistSpeedForCurrentMedia(player: Player, speed: Float) {
+        val kind = player.currentMediaItem?.toTrackOrNull()?.kind
+        viewModelScope.launch {
+            when (kind) {
+                MediaKind.Video -> prefs.setVideoSpeed(speed)
+                MediaKind.Audio -> prefs.setAudioSpeed(speed)
+                null -> prefs.setDefaultSpeed(speed)
+            }
+        }
     }
 
     fun cycleRepeat() = withController { player ->
@@ -836,6 +904,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, choice.trackIndex))
             .build()
+        player.currentMediaItem?.mediaId?.let { mediaId ->
+            viewModelScope.launch { prefs.saveTrackChoice(mediaId, "audio", trackPrefKey(choice)) }
+        }
         syncFrom(player)
     }
 
@@ -850,7 +921,64 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, choice.trackIndex))
         }
         player.trackSelectionParameters = builder.build()
+        val mediaId = player.currentMediaItem?.mediaId
+        if (mediaId != null) {
+            val value = choice?.let { trackPrefKey(it) } ?: "__off__"
+            viewModelScope.launch { prefs.saveTrackChoice(mediaId, "text", value) }
+        }
         syncFrom(player)
+    }
+
+    private fun trackPrefKey(choice: TrackChoice): String =
+        listOf(choice.language.orEmpty(), choice.label).joinToString("|")
+
+    private fun applySavedTrackChoicesIfNeeded(player: Player, tracksChanged: Boolean) {
+        if (!tracksChanged) return
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        if (appliedTrackPrefsForMediaId == mediaId) return
+        val choices = buildTrackChoices(player.currentTracks, player.trackSelectionParameters)
+        if (choices.audio.isEmpty() && choices.text.isEmpty()) return
+        appliedTrackPrefsForMediaId = mediaId
+        viewModelScope.launch {
+            val audioPref = prefs.getTrackChoice(mediaId, "audio")
+            val textPref = prefs.getTrackChoice(mediaId, "text")
+            withController { p ->
+                if (p.currentMediaItem?.mediaId != mediaId) return@withController
+                var changed = false
+                val builder = p.trackSelectionParameters.buildUpon()
+                if (!audioPref.isNullOrBlank()) {
+                    val match = choices.audio.firstOrNull { trackPrefKey(it) == audioPref }
+                    if (match != null) {
+                        val group = p.currentTracks.groups.getOrNull(match.groupIndex)
+                        if (group != null) {
+                            builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, match.trackIndex))
+                            changed = true
+                        }
+                    }
+                }
+                if (!textPref.isNullOrBlank()) {
+                    if (textPref == "__off__") {
+                        builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                        changed = true
+                    } else {
+                        val match = choices.text.firstOrNull { trackPrefKey(it) == textPref }
+                        if (match != null) {
+                            val group = p.currentTracks.groups.getOrNull(match.groupIndex)
+                            if (group != null) {
+                                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, match.trackIndex))
+                                changed = true
+                            }
+                        }
+                    }
+                }
+                if (changed) {
+                    p.trackSelectionParameters = builder.build()
+                    syncFrom(p, forceQueue = false, tracksChanged = true)
+                }
+            }
+        }
     }
 
     fun toggleCaptions() {
@@ -2666,6 +2794,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { prefs.setDynamicColor(enabled) }
     fun setVideoSort(sort: String) = viewModelScope.launch { prefs.setVideoSort(sort) }
     fun setAudioSort(sort: String) = viewModelScope.launch { prefs.setAudioSort(sort) }
+    fun setLiteMode(enabled: Boolean) = viewModelScope.launch { prefs.setLiteMode(enabled) }
+    fun setPrivateAutoLockMinutes(minutes: Int) = viewModelScope.launch { prefs.setPrivateAutoLockMinutes(minutes) }
+    fun setHighQualityThumbnails(enabled: Boolean) = viewModelScope.launch { prefs.setHighQualityThumbnails(enabled) }
+    fun setScanAllFolders(enabled: Boolean) = viewModelScope.launch {
+        prefs.setScanAllFolders(enabled)
+        kotlinx.coroutines.delay(50)
+        applyDeviceMediaFilter()
+    }
+    fun setIncludedScanFolders(folders: Set<String>) = viewModelScope.launch {
+        prefs.setIncludedScanFolders(folders)
+        kotlinx.coroutines.delay(50)
+        applyDeviceMediaFilter()
+    }
     fun setCaptionScale(scale: Float) = viewModelScope.launch { prefs.setCaptionScale(scale) }
     fun setCaptionTextColor(color: CaptionTextColor) = viewModelScope.launch { prefs.setCaptionTextColor(color) }
     fun setCaptionBackground(background: CaptionBackground) = viewModelScope.launch { prefs.setCaptionBackground(background) }

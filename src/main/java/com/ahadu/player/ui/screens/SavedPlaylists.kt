@@ -17,7 +17,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -108,15 +112,22 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
     var name by remember { mutableStateOf("") }
 
     Row(
-        Modifier.padding(top = 8.dp),
+        Modifier.padding(top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(onClick = { name = ""; savingQueue = true }, enabled = canSave) {
-            Text("Save to playlist")
-        }
-        OutlinedButton(onClick = { browsing = true }) {
-            Text("My playlists (${playlists.size})")
-        }
+        com.ahadu.player.ui.components.PillChip(
+            selected = false,
+            enabled = canSave,
+            onClick = { name = ""; savingQueue = true },
+            leadingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+            label = { Text("Save playlist") },
+        )
+        com.ahadu.player.ui.components.PillChip(
+            selected = false,
+            onClick = { browsing = true },
+            leadingIcon = Icons.AutoMirrored.Rounded.QueueMusic,
+            label = { Text("My playlists") },
+        )
     }
 
     if (savingQueue) {
@@ -348,6 +359,10 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
             } else {
                 // Playlist editor
                 val tracks = visiblePlaylists[activeName].orEmpty()
+                var selectionMode by remember(activeName) { mutableStateOf(false) }
+                var selectedIndices by remember(activeName) { mutableStateOf(setOf<Int>()) }
+                var draggingIndex by remember(activeName) { mutableStateOf<Int?>(null) }
+                var dragOffset by remember(activeName) { mutableStateOf(0f) }
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -379,7 +394,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { viewModel.playPlaylist(activeName); browsing = false },
-                            enabled = tracks.isNotEmpty(),
+                            enabled = tracks.isNotEmpty() && !selectionMode,
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -394,7 +409,42 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Add tracks")
+                            Text("Add")
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = {
+                                selectionMode = !selectionMode
+                                selectedIndices = emptySet()
+                            },
+                            shape = RoundedCornerShape(50),
+                        ) { Text(if (selectionMode) "Done" else "Select") }
+                        if (selectionMode) {
+                            OutlinedButton(
+                                onClick = {
+                                    selectedIndices = if (selectedIndices.size == tracks.size) emptySet() else tracks.indices.toSet()
+                                },
+                                shape = RoundedCornerShape(50),
+                            ) { Text(if (selectedIndices.size == tracks.size) "Clear all" else "Select all") }
+                            FilledTonalButton(
+                                onClick = {
+                                    selectedIndices.sortedDescending().forEach { idx ->
+                                        viewModel.removeTrackFromPlaylist(activeName, idx)
+                                    }
+                                    selectedIndices = emptySet()
+                                    selectionMode = false
+                                },
+                                enabled = selectedIndices.isNotEmpty(),
+                                shape = RoundedCornerShape(50),
+                            ) { Text("Remove (${selectedIndices.size})") }
+                        } else {
+                            Text(
+                                "Tip: long-press and drag an item to reorder.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -413,20 +463,72 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             itemsIndexed(tracks, key = { idx, t -> "$idx-${t.id}" }) { index, track ->
+                                val isSelected = index in selectedIndices
+                                val isDragging = draggingIndex == index
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
-                                    color = colors.surface,
+                                    color = when {
+                                        isDragging -> colors.primary.copy(alpha = 0.12f)
+                                        isSelected -> colors.secondaryContainer.copy(alpha = 0.55f)
+                                        else -> colors.surface
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .zIndex(if (isDragging) 1f else 0f)
+                                        .graphicsLayer { translationY = if (isDragging) dragOffset else 0f }
+                                        .pointerInput(activeName, index, tracks.size, selectionMode) {
+                                            if (selectionMode) return@pointerInput
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    draggingIndex = index
+                                                    dragOffset = 0f
+                                                },
+                                                onDragEnd = {
+                                                    draggingIndex = null
+                                                    dragOffset = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggingIndex = null
+                                                    dragOffset = 0f
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    val current = draggingIndex ?: return@detectDragGesturesAfterLongPress
+                                                    dragOffset += dragAmount.y
+                                                    val threshold = 72.dp.toPx()
+                                                    val moved = (dragOffset / threshold).toInt()
+                                                    if (moved != 0) {
+                                                        val target = (current + moved).coerceIn(0, tracks.lastIndex)
+                                                        if (target != current) {
+                                                            viewModel.moveTrackInPlaylist(activeName, current, target)
+                                                            draggingIndex = target
+                                                            dragOffset -= (target - current) * threshold
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                        }
                                         .clickable {
-                                            viewModel.playPlaylist(activeName, index)
-                                            browsing = false
+                                            if (selectionMode) {
+                                                selectedIndices = if (isSelected) selectedIndices - index else selectedIndices + index
+                                            } else {
+                                                viewModel.playPlaylist(activeName, index)
+                                                browsing = false
+                                            }
                                         },
                                 ) {
                                     Row(
                                         Modifier.padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        if (selectionMode) {
+                                            Checkbox(
+                                                checked = isSelected,
+                                                onCheckedChange = {
+                                                    selectedIndices = if (it) selectedIndices + index else selectedIndices - index
+                                                },
+                                            )
+                                        }
                                         if (track.kind == MediaKind.Video) {
                                             VideoThumbnail(
                                                 uri = track.uri,
@@ -457,25 +559,27 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        IconButton(
-                                            onClick = { viewModel.moveTrackInPlaylist(activeName, index, index - 1) },
-                                            enabled = index > 0,
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(18.dp))
-                                        }
-                                        IconButton(
-                                            onClick = { viewModel.moveTrackInPlaylist(activeName, index, index + 1) },
-                                            enabled = index < tracks.lastIndex,
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(18.dp))
-                                        }
-                                        IconButton(
-                                            onClick = { viewModel.removeTrackFromPlaylist(activeName, index) },
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                        if (!selectionMode) {
+                                            IconButton(
+                                                onClick = { viewModel.moveTrackInPlaylist(activeName, index, index - 1) },
+                                                enabled = index > 0,
+                                                modifier = Modifier.size(36.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(18.dp))
+                                            }
+                                            IconButton(
+                                                onClick = { viewModel.moveTrackInPlaylist(activeName, index, index + 1) },
+                                                enabled = index < tracks.lastIndex,
+                                                modifier = Modifier.size(36.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(18.dp))
+                                            }
+                                            IconButton(
+                                                onClick = { viewModel.removeTrackFromPlaylist(activeName, index) },
+                                                modifier = Modifier.size(36.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                            }
                                         }
                                     }
                                 }

@@ -74,6 +74,8 @@ data class PlayerSettings(
     val resumeEnabled: Boolean = true,
     val autoplayNext: Boolean = true,
     val defaultSpeed: Float = 1f,
+    val videoSpeed: Float = 1f,
+    val audioSpeed: Float = 1f,
     val captionScale: Float = 1f,
     val captionTextColor: CaptionTextColor = CaptionTextColor.White,
     val captionBackground: CaptionBackground = CaptionBackground.Translucent,
@@ -85,6 +87,11 @@ data class PlayerSettings(
     val dynamicColor: Boolean = false,
     val videoSort: String = "date",
     val audioSort: String = "name",
+    val liteMode: Boolean = false,
+    val privateAutoLockMinutes: Int = 0,
+    val highQualityThumbnails: Boolean = true,
+    val scanAllFolders: Boolean = true,
+    val includedScanFolders: Set<String> = emptySet(),
 ) {
     companion object {
         val DEFAULT_EQ_LEVELS = listOf(0.5f, 0.5f, 0.5f, 0.5f, 0.5f)
@@ -139,12 +146,19 @@ class PlayerPrefs(context: Context) {
             resumeEnabled = prefs[Keys.resume] ?: true,
             autoplayNext = prefs[Keys.autoplay] ?: true,
             defaultSpeed = prefs[Keys.speed] ?: 1f,
+            videoSpeed = prefs[Keys.videoSpeed] ?: prefs[Keys.speed] ?: 1f,
+            audioSpeed = prefs[Keys.audioSpeed] ?: prefs[Keys.speed] ?: 1f,
             captionScale = prefs[Keys.captionScale] ?: 1f,
             captionTextColor = prefs[Keys.captionTextColor]?.let { name -> CaptionTextColor.entries.firstOrNull { it.name == name } } ?: CaptionTextColor.White,
             captionBackground = prefs[Keys.captionBackground]?.let { name -> CaptionBackground.entries.firstOrNull { it.name == name } } ?: CaptionBackground.Translucent,
             dynamicColor = prefs[Keys.dynamicColor] ?: false,
             videoSort = prefs[Keys.videoSort] ?: "date",
             audioSort = prefs[Keys.audioSort] ?: "name",
+            liteMode = prefs[Keys.liteMode] ?: false,
+            privateAutoLockMinutes = (prefs[Keys.privateAutoLockMinutes] ?: 0).coerceIn(0, 60),
+            highQualityThumbnails = prefs[Keys.highQualityThumbnails] ?: true,
+            scanAllFolders = prefs[Keys.scanAllFolders] ?: true,
+            includedScanFolders = decodeIdSet(prefs[Keys.includedScanFolders]),
             eqEnabled = prefs[Keys.eqEnabled] ?: false,
             eqLevels = prefs[Keys.eqLevels]
                 ?.split(',')
@@ -201,7 +215,40 @@ class PlayerPrefs(context: Context) {
     suspend fun setVideoSort(sort: String) = safeEdit { it[Keys.videoSort] = sort }
 
     suspend fun setAudioSort(sort: String) = safeEdit { it[Keys.audioSort] = sort }
+
+    suspend fun setLiteMode(enabled: Boolean) = safeEdit { it[Keys.liteMode] = enabled }
+
+    suspend fun setPrivateAutoLockMinutes(minutes: Int) = safeEdit { it[Keys.privateAutoLockMinutes] = minutes.coerceIn(0, 60) }
+
+    suspend fun setHighQualityThumbnails(enabled: Boolean) = safeEdit { it[Keys.highQualityThumbnails] = enabled }
+    suspend fun setScanAllFolders(enabled: Boolean) = safeEdit { it[Keys.scanAllFolders] = enabled }
+    suspend fun setIncludedScanFolders(folders: Set<String>) = safeEdit { it[Keys.includedScanFolders] = folders.joinToString("\n") }
     suspend fun setDefaultSpeed(speed: Float) = safeEdit { it[Keys.speed] = speed }
+    suspend fun setVideoSpeed(speed: Float) = safeEdit { it[Keys.videoSpeed] = speed }
+    suspend fun setAudioSpeed(speed: Float) = safeEdit { it[Keys.audioSpeed] = speed }
+
+    suspend fun saveTrackChoice(mediaId: String, type: String, value: String) {
+        if (mediaId.isBlank()) return
+        safeEdit { prefs ->
+            val key = if (type == "audio") Keys.audioTrackChoices else Keys.textTrackChoices
+            val map = decodeStringMap(prefs[key]).toMutableMap()
+            map[mediaId] = value
+            // keep bounded
+            while (map.size > 300) {
+                val first = map.keys.firstOrNull() ?: break
+                map.remove(first)
+            }
+            prefs[key] = encodeStringMap(map)
+        }
+    }
+
+    suspend fun getTrackChoice(mediaId: String, type: String): String? {
+        if (mediaId.isBlank()) return null
+        val prefs = dataStore.data.first()
+        val key = if (type == "audio") Keys.audioTrackChoices else Keys.textTrackChoices
+        return decodeStringMap(prefs[key])[mediaId]
+    }
+
     suspend fun setCaptionScale(scale: Float) = safeEdit { it[Keys.captionScale] = scale }
     suspend fun setCaptionTextColor(color: CaptionTextColor) = safeEdit { it[Keys.captionTextColor] = color.name }
     suspend fun setCaptionBackground(background: CaptionBackground) = safeEdit { it[Keys.captionBackground] = background.name }
@@ -696,7 +743,16 @@ class PlayerPrefs(context: Context) {
         val dynamicColor = booleanPreferencesKey("dynamic_color")
         val videoSort = stringPreferencesKey("video_sort")
         val audioSort = stringPreferencesKey("audio_sort")
+        val liteMode = booleanPreferencesKey("lite_mode")
+        val privateAutoLockMinutes = intPreferencesKey("private_auto_lock_minutes")
+        val highQualityThumbnails = booleanPreferencesKey("high_quality_thumbnails")
+        val scanAllFolders = booleanPreferencesKey("scan_all_folders")
+        val includedScanFolders = stringPreferencesKey("included_scan_folders")
         val speed = floatPreferencesKey("speed")
+        val videoSpeed = floatPreferencesKey("video_speed")
+        val audioSpeed = floatPreferencesKey("audio_speed")
+        val audioTrackChoices = stringPreferencesKey("audio_track_choices")
+        val textTrackChoices = stringPreferencesKey("text_track_choices")
         val captionScale = floatPreferencesKey("caption_scale")
         val captionTextColor = stringPreferencesKey("caption_text_color")
         val captionBackground = stringPreferencesKey("caption_background")

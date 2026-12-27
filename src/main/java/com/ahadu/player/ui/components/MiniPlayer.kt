@@ -46,11 +46,12 @@ fun MiniPlayer(
     if (!state.hasMedia || state.title.isNullOrBlank()) return
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
+    val lite = UiPerf.liteMode
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (lite) 1f else 0.96f),
         shape = RoundedCornerShape(24.dp),
-        tonalElevation = 4.dp,
-        shadowElevation = 10.dp,
+        tonalElevation = if (lite) 1.dp else 4.dp,
+        shadowElevation = if (lite) 2.dp else 10.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = modifier.fillMaxWidth(),
     ) {
