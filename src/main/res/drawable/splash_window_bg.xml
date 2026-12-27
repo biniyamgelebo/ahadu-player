@@ -9,10 +9,5 @@
         android:width="112dp"
         android:height="112dp"
         android:gravity="center"
-        android:drawable="@drawable/ic_launcher_background" />
-    <item
-        android:width="112dp"
-        android:height="112dp"
-        android:gravity="center"
-        android:drawable="@drawable/ic_launcher_foreground" />
+        android:drawable="@drawable/splash_icon" />
 </layer-list>
