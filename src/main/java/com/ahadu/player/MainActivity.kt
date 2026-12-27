@@ -81,8 +81,10 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-        requestNotificationPermissionIfNeeded()
-        requestWritePermissionIfNeeded()
+        window.decorView.post {
+            requestNotificationPermissionIfNeeded()
+            requestWritePermissionIfNeeded()
+        }
         if (savedInstanceState == null) handleIntent(intent)
     }
 
