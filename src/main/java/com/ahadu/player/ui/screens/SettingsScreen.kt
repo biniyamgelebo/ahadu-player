@@ -838,13 +838,12 @@ private fun SettingsCard(
             )
         }
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colors.surface,
-            tonalElevation = 1.dp,
-            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), content = content)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), content = content)
         }
     }
 }
@@ -885,12 +884,12 @@ private fun SettingIcon(icon: ImageVector) {
 private fun ValuePill(value: String) {
     Surface(
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
     ) {
         Text(
             value,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
     }

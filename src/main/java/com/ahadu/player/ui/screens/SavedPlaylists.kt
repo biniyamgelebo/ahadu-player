@@ -115,19 +115,25 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
         Modifier.padding(top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        com.ahadu.player.ui.components.PillChip(
-            selected = false,
-            enabled = canSave,
+        FilledTonalButton(
             onClick = { name = ""; savingQueue = true },
-            leadingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-            label = { Text("Save playlist") },
-        )
-        com.ahadu.player.ui.components.PillChip(
-            selected = false,
+            enabled = canSave,
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Save playlist")
+        }
+        FilledTonalButton(
             onClick = { browsing = true },
-            leadingIcon = Icons.AutoMirrored.Rounded.QueueMusic,
-            label = { Text("My playlists") },
-        )
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("My playlists")
+        }
     }
 
     if (savingQueue) {

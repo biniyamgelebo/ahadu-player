@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -659,7 +660,7 @@ private fun SheetHeader(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -715,13 +716,12 @@ private fun PlayerSheetCard(
             )
         }
         Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = colors.surface,
-            tonalElevation = 1.dp,
-            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), content = content)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), content = content)
         }
     }
 }

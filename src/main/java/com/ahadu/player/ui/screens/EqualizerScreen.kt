@@ -125,33 +125,23 @@ fun EqualizerScreen(
     )
 
     Column(modifier.fillMaxSize()) {
-        // Pinned header keeps status bar icons clean & readable while scrolling.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .background(colors.background.copy(alpha = 0.96f))
-                .padding(horizontal = 20.dp),
-        ) {
-            SubScreenHeader("Equalizer", onBack, subtitle = "Studio sound shaping & enhancements")
-        }
-        HorizontalDivider(color = colors.outline.copy(alpha = 0.10f))
-
         Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            SubScreenHeader("Equalizer", onBack, subtitle = "Shape your sound")
             // Master status + power card
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = colors.surface,
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.92f),
                 border = BorderStroke(
                     1.dp,
-                    if (settings.eqEnabled) colors.primary.copy(alpha = 0.28f)
-                    else colors.outline.copy(alpha = 0.14f),
+                    if (settings.eqEnabled) colors.primary.copy(alpha = 0.24f)
+                    else colors.outline.copy(alpha = 0.10f),
                 ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -235,9 +225,9 @@ fun EqualizerScreen(
 
             // Studio curve + 5-band mixer console
             Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.12f)),
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
@@ -329,14 +319,15 @@ fun EqualizerScreen(
 
             // Presets card
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.12f)),
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("Presets", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(10.dp))
+                    Text("Presets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Quick sound profiles", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Spacer(Modifier.height(12.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -359,16 +350,17 @@ fun EqualizerScreen(
 
             // Audio enhancements card with sleek modern gradient sliders
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.12f)),
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text("Audio enhancements", style = MaterialTheme.typography.titleMedium)
+                    Text("Audio enhancements", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Fine-tune your listening", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 
                     EnhancementSlider(
                         icon = Icons.Rounded.Speaker,

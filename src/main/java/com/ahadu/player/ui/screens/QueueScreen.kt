@@ -104,31 +104,38 @@ fun QueueScreen(
 
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(16.dp))
-        Row(
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("Playlist", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "${queue.items.size} items · saved for next time",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Playlist", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(
+                        "${queue.items.size} items · saved for next time",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                PillChip(
+                    selected = undoDepth > 0,
+                    onClick = viewModel::undoQueue,
+                    leadingIcon = Icons.AutoMirrored.Rounded.Undo,
+                    label = { Text("Undo") },
+                )
+                Spacer(Modifier.width(6.dp))
+                PillChip(
+                    selected = redoDepth > 0,
+                    onClick = viewModel::redoQueue,
+                    leadingIcon = Icons.AutoMirrored.Rounded.Redo,
+                    label = { Text("Redo") },
                 )
             }
-            PillChip(
-                selected = undoDepth > 0,
-                onClick = viewModel::undoQueue,
-                leadingIcon = Icons.AutoMirrored.Rounded.Undo,
-                label = { Text("Undo") },
-            )
-            Spacer(Modifier.width(6.dp))
-            PillChip(
-                selected = redoDepth > 0,
-                onClick = viewModel::redoQueue,
-                leadingIcon = Icons.AutoMirrored.Rounded.Redo,
-                label = { Text("Redo") },
-            )
         }
 
         Row(

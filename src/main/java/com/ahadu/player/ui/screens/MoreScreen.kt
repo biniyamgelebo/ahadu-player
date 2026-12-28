@@ -513,8 +513,8 @@ private fun StatsDialog(
 private fun StatTile(label: String, value: Int, accent: Color, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)),
         modifier = modifier,
     ) {
         Row(
@@ -654,7 +654,7 @@ fun SubScreenHeader(title: String, onBack: () -> Unit, subtitle: String? = null)
         }
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             subtitle?.let {
                 Text(
                     it,

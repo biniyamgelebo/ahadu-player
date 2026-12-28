@@ -84,8 +84,8 @@ class MainActivity : FragmentActivity() {
         window.decorView.post {
             requestNotificationPermissionIfNeeded()
             requestWritePermissionIfNeeded()
+            if (savedInstanceState == null) handleIntent(intent)
         }
-        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
