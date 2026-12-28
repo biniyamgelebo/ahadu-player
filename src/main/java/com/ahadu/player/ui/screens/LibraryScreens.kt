@@ -1448,11 +1448,16 @@ private fun MusicRow(
     val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = if (isCurrent) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        } else {
-            MaterialTheme.colorScheme.surface
+        color = when {
+            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+            else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
         },
+        border = BorderStroke(
+            1.dp,
+            if (selected || isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -2204,12 +2209,13 @@ private fun PermissionCard(onGrant: () -> Unit) {
     val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(20.dp)) {
             Surface(
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                 contentColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(52.dp),
@@ -2253,7 +2259,8 @@ private fun EmptyHint(
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

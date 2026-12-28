@@ -135,9 +135,9 @@ fun ThemeStoreScreen(
                         modifier = Modifier.size(34.dp),
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text("Couldn't reach the theme store", style = MaterialTheme.typography.titleMedium)
+                    Text("Can't load themes right now", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        store.error ?: "",
+                        "Check your internet connection and try again.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -215,8 +215,8 @@ private fun ThemeCard(theme: OnlineTheme, applied: Boolean, onApply: () -> Unit)
     val secondary = parseHexColor(theme.secondary) ?: colors.secondary
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
+        color = if (applied) colors.primary.copy(alpha = 0.08f) else colors.surfaceContainerLow.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, if (applied) colors.primary.copy(alpha = 0.24f) else colors.outline.copy(alpha = 0.10f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

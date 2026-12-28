@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -143,9 +144,52 @@ fun PlayerSettingsSheet(
             SheetHeader(
                 icon = Icons.Rounded.Tune,
                 title = "Player settings",
-                subtitle = "${if (state.hasVideo) "Video" else "Audio"} · ${state.title ?: "Now playing"}",
+                subtitle = "${if (state.hasVideo) "Video" else "Audio"} settings",
                 onClose = onDismiss,
             )
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.95f),
+                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.08f)),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.primary.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (state.hasVideo) Icons.Rounded.Movie else Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            state.title ?: "Now playing",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (state.hasVideo) "Video playback" else "Audio playback",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    SheetValuePill(value = if (state.hasVideo) "Video" else "Audio", highlighted = true)
+                }
+            }
 
             // ---------- Speed ----------
             PlayerSheetCard("Playback speed", Icons.Rounded.Speed) {
@@ -641,13 +685,31 @@ private fun SheetHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = 2.dp),
+            .padding(bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onClose != null) {
+            Surface(
+                onClick = onClose,
+                shape = CircleShape,
+                color = colors.surfaceContainerHigh.copy(alpha = 0.9f),
+                contentColor = colors.onSurface,
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+        }
         Box(
             Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(15.dp))
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
             contentAlignment = Alignment.Center,
         ) {
@@ -655,7 +717,7 @@ private fun SheetHeader(
                 icon,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -669,24 +731,6 @@ private fun SheetHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (onClose != null) {
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                onClick = onClose,
-                shape = CircleShape,
-                color = colors.surfaceVariant.copy(alpha = 0.7f),
-                contentColor = colors.onSurfaceVariant,
-                modifier = Modifier.size(40.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "Close settings",
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -699,26 +743,30 @@ private fun PlayerSheetCard(
     val colors = MaterialTheme.colorScheme
     Column(Modifier.padding(top = 18.dp)) {
         Row(
-            Modifier.padding(start = 4.dp, bottom = 8.dp),
+            Modifier.padding(start = 2.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(7.dp))
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(colors.primary.copy(alpha = 0.10f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+            }
+            Spacer(Modifier.width(10.dp))
             Text(
-                title.uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
-                color = colors.onSurfaceVariant,
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface,
             )
         }
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
-            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surfaceContainerLow.copy(alpha = 0.95f),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.08f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), content = content)
@@ -765,11 +813,7 @@ private fun SheetIcon(icon: ImageVector) {
         Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.10f))
-                )
-            ),
+            .background(tint.copy(alpha = 0.10f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

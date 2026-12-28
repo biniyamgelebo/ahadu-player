@@ -107,6 +107,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     var tab by rememberSaveable { mutableStateOf(Tab.Videos) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var overlay by rememberSaveable { mutableStateOf<Overlay?>(null) }
+    var reopenPlayerAfterOverlay by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     var privateMoveToken by rememberSaveable { mutableStateOf<String?>(null) }
@@ -217,6 +218,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                     inPip = false,
                     onBack = { playerOpen = false },
                     onOpenEqualizer = {
+                        reopenPlayerAfterOverlay = true
                         playerOpen = false
                         overlay = Overlay.Equalizer
                     },
@@ -228,7 +230,13 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     }
 
     overlay?.let { route ->
-        BackHandler { overlay = null }
+        val closeOverlay = {
+            val reopenPlayer = reopenPlayerAfterOverlay && route == Overlay.Equalizer
+            overlay = null
+            reopenPlayerAfterOverlay = false
+            if (reopenPlayer) playerOpen = true
+        }
+        BackHandler { closeOverlay() }
         AppBackground {
             Box(Modifier.fillMaxSize()) {
             when (route) {
@@ -249,7 +257,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                 )
                 Overlay.Equalizer -> EqualizerScreen(
                     viewModel = viewModel,
-                    onBack = { overlay = null },
+                    onBack = { closeOverlay() },
                     modifier = Modifier.fillMaxSize(),
                 )
                 Overlay.Private -> PrivateScreen(

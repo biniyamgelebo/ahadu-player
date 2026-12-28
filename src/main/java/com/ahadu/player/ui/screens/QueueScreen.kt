@@ -392,15 +392,15 @@ private fun QueueRow(
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = if (isCurrent) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
         } else {
-            MaterialTheme.colorScheme.surface
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
         },
-        border = if (isCurrent) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-        } else {
-            null
-        },
+        border = BorderStroke(
+            1.dp,
+            if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
