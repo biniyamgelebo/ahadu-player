@@ -548,6 +548,11 @@ class PlayerPrefs(context: Context) {
         )
     }
 
+    suspend fun hideTracks(ids: Collection<String>) = safeEdit { prefs ->
+        if (ids.isEmpty()) return@safeEdit
+        prefs[Keys.privateIds] = (decodeIdSet(prefs[Keys.privateIds]) + ids).joinToString("\n")
+    }
+
     /** Saves app-private copies atomically and updates references sharing their stable ids. */
     suspend fun storePrivateTrack(track: MediaTrack) = storePrivateTracks(listOf(track))
 

@@ -1048,6 +1048,7 @@ fun MusicLibraryScreen(
     val songs = remember(device.audio, localTracks) {
         (device.audio + localTracks.filter { it.kind != MediaKind.Video })
             .distinctBy { canonicalMediaId(it.id) }
+            .distinctBy { it.uri }
     }
     val folders = remember(songs, privateIds) {
         songs.filterNot { it.id in privateIds }.mapNotNull { it.folder }.distinct().sorted()

@@ -2583,19 +2583,32 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             privateMoveMutex.withLock {
+                val hiddenNow = mutableListOf<String>()
                 val staged = mutableListOf<Pair<MediaTrack, File>>()
                 var failed = 0
-                for (sourceTrack in uris.distinct().map(::trackForUri)) {
+                val known = (deviceMedia.value.videos + deviceMedia.value.audio + localTracks.value)
+                for (sourceUri in uris.distinct()) {
+                    val resolvedUri = resolveMediaStoreUri(sourceUri) ?: sourceUri
+                    val sourceTrack = trackForUri(resolvedUri)
+                    val existing = known.firstOrNull {
+                        it.uri == sourceTrack.uri || it.id == sourceTrack.id ||
+                        it.uri == sourceUri.toString() || it.id == sourceUri.toString()
+                    }
                     try {
-                        // Add imports a private copy and does not delete the
-                        // original document; read-only cloud providers work too.
-                        val (privateTrack, privateFile) = copyIntoPrivateStorage(sourceTrack)
-                        try {
-                            writePrivateMoveJournal(Uri.parse(sourceTrack.uri), privateTrack, copyOnly = true)
-                            staged += privateTrack to privateFile
-                        } catch (error: Throwable) {
-                            withContext(Dispatchers.IO) { privateFile.delete() }
-                            throw error
+                        if (existing != null) {
+                            // Hide existing library item directly (no duplicate copy).
+                            prefs.hideTracks(setOf(existing.id))
+                            hiddenNow += existing.id
+                        } else {
+                            // External file: copy into app-private storage and mark as private.
+                            val (privateTrack, privateFile) = copyIntoPrivateStorage(sourceTrack)
+                            try {
+                                writePrivateMoveJournal(Uri.parse(sourceTrack.uri), privateTrack, copyOnly = true)
+                                staged += privateTrack to privateFile
+                            } catch (error: Throwable) {
+                                withContext(Dispatchers.IO) { privateFile.delete() }
+                                throw error
+                            }
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -2603,26 +2616,52 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         failed++
                     }
                 }
+                if (hiddenNow.isNotEmpty()) {
+                    removeFromQueues(hiddenNow.toSet())
+                    refreshDeviceMedia()
+                }
                 if (staged.isNotEmpty()) {
                     try {
                         savePrivateTracks(
                             staged.map { it.first },
-                            successMessage = if (staged.size == 1) "Added a copy to Private"
-                            else "Added ${staged.size} copies to Private",
+                            successMessage = null,
                         )
                         staged.forEach { clearPrivateMoveJournal(it.first) }
                     } catch (cancelled: CancellationException) {
-                        // Journaled copies are retained for startup recovery.
                         throw cancelled
                     } catch (_: Exception) {
-                        _messages.tryEmit("Couldn't finish saving imported files. The originals are unchanged; recovery will retry.")
+                        _messages.tryEmit("Couldn't finish saving imported files. Please try again.")
                     }
                 }
+                val total = hiddenNow.size + staged.size
+                if (total > 0) {
+                    _messages.tryEmit(if (total == 1) "Added to Private" else "Added $total items to Private")
+                }
                 if (failed > 0) {
-                    _messages.tryEmit(if (staged.isEmpty()) "Couldn't import the selected files" else "$failed file(s) couldn't be imported")
+                    _messages.tryEmit(if (total == 0) "Couldn't add the selected files" else "$failed file(s) couldn't be added")
                 }
             }
         }
+    }
+
+    private fun resolveMediaStoreUri(uri: Uri): Uri? {
+        return runCatching {
+            if (uri.authority == "com.android.providers.media.documents") {
+                val docId = android.provider.DocumentsContract.getDocumentId(uri)
+                val parts = docId.split(":")
+                if (parts.size == 2) {
+                    val type = parts[0]
+                    val id = parts[1].toLongOrNull() ?: return@runCatching null
+                    val base = when (type.lowercase()) {
+                        "video" -> android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        "audio" -> android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                        else -> return@runCatching null
+                    }
+                    return@runCatching android.content.ContentUris.withAppendedId(base, id)
+                }
+            }
+            null
+        }.getOrNull()
     }
 
     fun importLocalFiles(uris: List<Uri>) {
