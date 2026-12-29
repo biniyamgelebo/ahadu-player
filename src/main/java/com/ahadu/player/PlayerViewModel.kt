@@ -375,11 +375,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun requestDeviceMediaLoad() {
         val generation = ++deviceMediaLoadGeneration
-        _deviceMediaLoading.value = true
+        val hasExisting = rawDeviceMedia.videos.isNotEmpty() || rawDeviceMedia.audio.isNotEmpty()
+        _deviceMediaLoading.value = !hasExisting
         deviceMediaLoadJob = viewModelScope.launch {
             try {
-                rawDeviceMedia = deviceMediaRepository.load()
+                val loaded = deviceMediaRepository.load()
                 if (generation == deviceMediaLoadGeneration) {
+                    rawDeviceMedia = loaded
                     applyDeviceMediaFilter()
                     deviceMediaLoaded = true
                 }

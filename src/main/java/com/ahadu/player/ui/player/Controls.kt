@@ -869,7 +869,7 @@ fun AudioTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { tick(); onBack() }) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = tint)
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Back", tint = tint)
         }
         Spacer(Modifier.weight(1f))
         if (onLyrics != null) {

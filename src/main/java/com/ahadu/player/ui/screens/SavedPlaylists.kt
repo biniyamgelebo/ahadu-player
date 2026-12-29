@@ -112,27 +112,26 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
     var name by remember { mutableStateOf("") }
 
     Row(
-        Modifier.padding(top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FilledTonalButton(
             onClick = { name = ""; savingQueue = true },
             enabled = canSave,
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Save playlist")
+            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Save", style = MaterialTheme.typography.labelMedium)
         }
         FilledTonalButton(
             onClick = { browsing = true },
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("My playlists")
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("My playlists", style = MaterialTheme.typography.labelMedium)
         }
     }
 

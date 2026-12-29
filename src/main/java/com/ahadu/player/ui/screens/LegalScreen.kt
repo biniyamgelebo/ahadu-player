@@ -42,7 +42,7 @@ fun LegalScreen(
     ) {
         SubScreenHeader(document.title, onBack, subtitle = document.subtitle)
         Text(
-            "Last updated 27 December 2026",
+            "Last updated 29 December 2026",
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
         )

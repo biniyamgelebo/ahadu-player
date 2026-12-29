@@ -109,6 +109,8 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     var overlay by rememberSaveable { mutableStateOf<Overlay?>(null) }
     var reopenPlayerAfterOverlay by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    val videoGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val musicListState = androidx.compose.foundation.lazy.rememberLazyListState()
 
     var privateMoveToken by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingPrivateMove by viewModel.privateMoveRequest.collectAsStateWithLifecycle()
@@ -333,6 +335,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                             currentMediaId = mediaId,
                             isPlaying = isPlaying,
                             modifier = Modifier.padding(padding),
+                            gridState = videoGridState,
                         )
                     }
                     Tab.Music -> {
@@ -347,6 +350,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                             currentMediaId = mediaId,
                             isPlaying = isPlaying,
                             modifier = Modifier.padding(padding),
+                            listState = musicListState,
                         )
                     }
                     Tab.Queue -> QueueScreen(

@@ -8,6 +8,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +26,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -85,6 +89,7 @@ fun QueueScreen(
     val undoDepth by viewModel.undoDepth.collectAsStateWithLifecycle()
     val redoDepth by viewModel.redoDepth.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     val visible = remember(queue.items, query) {
         queue.items.withIndex()
             .filter { (_, track) ->
@@ -122,41 +127,28 @@ fun QueueScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                PillChip(
-                    selected = undoDepth > 0,
-                    onClick = viewModel::undoQueue,
-                    leadingIcon = Icons.AutoMirrored.Rounded.Undo,
-                    label = { Text("Undo") },
-                )
-                Spacer(Modifier.width(6.dp))
-                PillChip(
-                    selected = redoDepth > 0,
-                    onClick = viewModel::redoQueue,
-                    leadingIcon = Icons.AutoMirrored.Rounded.Redo,
-                    label = { Text("Redo") },
-                )
             }
         }
 
         Row(
-            Modifier.padding(top = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            SavedPlaylists(viewModel, canSave = queue.items.isNotEmpty())
             PillChip(
-                selected = state.shuffle,
-                onClick = viewModel::toggleShuffle,
-                leadingIcon = Icons.Rounded.Shuffle,
-                label = { Text(if (state.shuffle) "Shuffle on" else "Shuffle off") },
+                selected = undoDepth > 0,
+                onClick = viewModel::undoQueue,
+                leadingIcon = Icons.AutoMirrored.Rounded.Undo,
+                label = { Text("Undo") },
             )
             PillChip(
-                selected = state.repeatMode != Player.REPEAT_MODE_OFF,
-                onClick = viewModel::cycleRepeat,
-                leadingIcon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                label = { Text(repeatLabel) },
+                selected = redoDepth > 0,
+                onClick = viewModel::redoQueue,
+                leadingIcon = Icons.AutoMirrored.Rounded.Redo,
+                label = { Text("Redo") },
             )
         }
-
-        SavedPlaylists(viewModel, canSave = queue.items.isNotEmpty())
 
         queue.current?.let { current ->
             Surface(
@@ -316,30 +308,45 @@ fun QueueScreen(
                 }
             }
         } else {
-            LibrarySearchField(
-                query = query,
-                onQueryChange = { query = it },
-                placeholder = "Search playlist",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    if (query.isBlank()) {
-                        "${queue.items.size} in playlist"
-                    } else {
-                        "${visible.size} of ${queue.items.size} in playlist"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
+                if (searchOpen || query.isNotBlank()) {
+                    LibrarySearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = "Search playlist",
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { searchOpen = false; query = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close search")
+                    }
+                } else {
+                    Text(
+                        if (query.isBlank()) {
+                            "${queue.items.size} in playlist"
+                        } else {
+                            "${visible.size} of ${queue.items.size} in playlist"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        onClick = { searchOpen = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
                 TextButton(onClick = viewModel::clearQueue) { Text("Clear all") }
             }
 
@@ -390,7 +397,7 @@ private fun QueueRow(
     val haptics = LocalHapticFeedback.current
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(50),
         color = if (isCurrent) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
         } else {
@@ -427,7 +434,7 @@ private fun QueueRow(
             if (track.kind == MediaKind.Video) {
                 VideoThumbnail(
                     uri = track.uri,
-                    modifier = Modifier.size(width = 64.dp, height = 42.dp),
+                    modifier = Modifier.size(width = 60.dp, height = 40.dp),
                     corner = 10.dp,
                 )
             } else {

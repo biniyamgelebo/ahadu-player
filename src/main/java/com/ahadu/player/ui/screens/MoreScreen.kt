@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -37,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +67,7 @@ import com.ahadu.player.BuildConfig
 import com.ahadu.player.PlayerViewModel
 import com.ahadu.player.playback.PlaybackAnalytics
 import com.ahadu.player.playback.PlaybackCounters
+import kotlinx.coroutines.launch
 
 @Composable
 fun MoreScreen(
@@ -79,7 +83,7 @@ fun MoreScreen(
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
     var showFormats by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
-    var showStats by remember { mutableStateOf(false) }
+    var showConverter by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -124,12 +128,12 @@ fun MoreScreen(
                 onClick = onOpenPrivate,
             )
             FeatureCard(
-                title = "Stats",
-                subtitle = if (counters.plays == 1) "1 play so far" else "${counters.plays} plays so far",
-                icon = Icons.Rounded.Insights,
+                title = "Video to audio",
+                subtitle = "Extract audio from video",
+                icon = Icons.Rounded.Movie,
                 colors = listOf(Color(0xFF8B5CF6), Color(0xFF3B82F6)),
                 modifier = Modifier.weight(1f),
-                onClick = { showStats = true },
+                onClick = { showConverter = true },
             )
         }
 
@@ -177,11 +181,10 @@ fun MoreScreen(
         AboutDialog(onDismiss = { showAbout = false })
     }
 
-    if (showStats) {
-        StatsDialog(
-            counters = counters,
-            onReset = { PlaybackAnalytics.reset() },
-            onDismiss = { showStats = false },
+    if (showConverter) {
+        VideoToAudioDialog(
+            viewModel = viewModel,
+            onDismiss = { showConverter = false },
         )
     }
 }
@@ -353,6 +356,363 @@ private fun AboutDialog(onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text("Close") }
         },
     )
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun VideoToAudioDialog(
+    viewModel: com.ahadu.player.PlayerViewModel,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val device by viewModel.deviceMedia.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
+    val videos = remember(device.videos, query) {
+        val q = query.trim()
+        if (q.isBlank()) device.videos else device.videos.filter { it.title.contains(q, true) }
+    }
+    var converting by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var pendingVideo by remember { mutableStateOf<com.ahadu.player.data.MediaTrack?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (converting == null) onDismiss() },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Video to audio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Create an audio file from your video", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        text = {
+            Column {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Audio is saved as M4A in Music/AhaduConverter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+
+                if (converting != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Converting ${converting}…", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                message?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth()) {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(12.dp))
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search videos") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Spacer(Modifier.height(10.dp))
+                Text("Select a video", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                if (videos.isEmpty()) {
+                    Text("No videos found.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        videos.take(60).forEach { v ->
+                            item {
+                                Surface(
+                                    onClick = {
+                                        if (converting != null) return@Surface
+                                        pendingVideo = v
+                                    },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Rounded.Movie, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(v.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            val d = v.durationMs ?: 0L
+                                            val mins = d / 60000
+                                            val secs = (d / 1000) % 60
+                                            Text(if (d > 0) "%d:%02d".format(mins, secs) else "Video file", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)) {
+                                            Text("Convert", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, enabled = converting == null) { Text("Close") } },
+    )
+
+    pendingVideo?.let { v ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (converting == null) pendingVideo = null },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Column {
+                    Text("Choose audio format", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(v.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        onClick = {
+                            val video = v
+                            pendingVideo = null
+                            converting = video.title
+                            message = null
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val result = extractAudio(context, video.uri, video.title, "m4a")
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    converting = null
+                                    message = result
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("M4A", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("Fast and recommended", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("Best", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            val video = v
+                            pendingVideo = null
+                            converting = video.title
+                            message = null
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val result = extractAudio(context, video.uri, video.title, "wav")
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    converting = null
+                                    message = result
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("WAV", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("Compatible, larger file", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pendingVideo = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun extractAudioToM4a(context: android.content.Context, videoUri: String, title: String): String {
+    return extractAudio(context, videoUri, title, "m4a")
+}
+
+private fun extractAudio(context: android.content.Context, videoUri: String, title: String, formatChoice: String): String {
+    return runCatching {
+        val resolver = context.contentResolver
+        val inputUri = android.net.Uri.parse(videoUri)
+        val extractor = android.media.MediaExtractor()
+        extractor.setDataSource(context, inputUri, null)
+        var audioIndex = -1
+        var format: android.media.MediaFormat? = null
+        for (i in 0 until extractor.trackCount) {
+            val f = extractor.getTrackFormat(i)
+            val mime = f.getString(android.media.MediaFormat.KEY_MIME) ?: ""
+            if (mime.startsWith("audio/")) { audioIndex = i; format = f; break }
+        }
+        if (audioIndex < 0 || format == null) {
+            extractor.release()
+            return "No audio track found in this video."
+        }
+        extractor.selectTrack(audioIndex)
+        val safeBase = title.replace(Regex("[\\/:*?\"<>|]"), "_").trim().ifBlank { "audio" }
+        val isWav = formatChoice == "wav"
+        val ext = if (isWav) "wav" else "m4a"
+        val mimeOut = if (isWav) "audio/wav" else "audio/mp4"
+        val safeName = "$safeBase.$ext"
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, safeName)
+            put(android.provider.MediaStore.Audio.Media.MIME_TYPE, mimeOut)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Music/AhaduConverter")
+                put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+        }
+        val outUri = resolver.insert(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+            ?: run { extractor.release(); return "Couldn't create output file." }
+        resolver.openFileDescriptor(outUri, "w")?.use { pfd ->
+            if (isWav) {
+                writeWavFromAudioTrack(extractor, format, pfd.fileDescriptor)
+            } else {
+                val muxer = android.media.MediaMuxer(pfd.fileDescriptor, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val dstTrack = muxer.addTrack(format)
+                muxer.start()
+                val buffer = java.nio.ByteBuffer.allocate(1024 * 1024)
+                val info = android.media.MediaCodec.BufferInfo()
+                while (true) {
+                    info.offset = 0
+                    info.size = extractor.readSampleData(buffer, 0)
+                    if (info.size < 0) break
+                    info.presentationTimeUs = extractor.sampleTime
+                    val flags = extractor.sampleFlags
+                    info.flags = if ((flags and android.media.MediaExtractor.SAMPLE_FLAG_SYNC) != 0) android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                    muxer.writeSampleData(dstTrack, buffer, info)
+                    extractor.advance()
+                }
+                muxer.stop()
+                muxer.release()
+            }
+        } ?: run { extractor.release(); return "Couldn't open output file." }
+        extractor.release()
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            values.clear(); values.put(android.provider.MediaStore.Audio.Media.IS_PENDING, 0)
+            resolver.update(outUri, values, null, null)
+        }
+        "Saved: Music/AhaduConverter/$safeName"
+    }.getOrElse { "Couldn't convert: ${it.message ?: "unknown error"}" }
+}
+
+private fun writeWavFromAudioTrack(extractor: android.media.MediaExtractor, format: android.media.MediaFormat, fd: java.io.FileDescriptor) {
+    val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: error("Missing audio mime")
+    val codec = android.media.MediaCodec.createDecoderByType(mime)
+    codec.configure(format, null, null, 0)
+    codec.start()
+    val out = java.io.FileOutputStream(fd).channel
+    // write placeholder WAV header (44 bytes)
+    out.write(java.nio.ByteBuffer.allocate(44))
+    var totalPcmBytes = 0L
+    var sampleRate = format.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+    var channels = if (format.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT) else 2
+    val info = android.media.MediaCodec.BufferInfo()
+    var sawInputEos = false
+    var sawOutputEos = false
+    while (!sawOutputEos) {
+        if (!sawInputEos) {
+            val inIndex = codec.dequeueInputBuffer(10000)
+            if (inIndex >= 0) {
+                val inputBuffer = codec.getInputBuffer(inIndex)!!
+                val size = extractor.readSampleData(inputBuffer, 0)
+                if (size < 0) {
+                    codec.queueInputBuffer(inIndex, 0, 0, 0L, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    sawInputEos = true
+                } else {
+                    codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
+                    extractor.advance()
+                }
+            }
+        }
+        val outIndex = codec.dequeueOutputBuffer(info, 10000)
+        when {
+            outIndex >= 0 -> {
+                val outBuf = codec.getOutputBuffer(outIndex)!!
+                if (info.size > 0) {
+                    val chunk = java.nio.ByteBuffer.allocate(info.size)
+                    outBuf.position(info.offset)
+                    outBuf.limit(info.offset + info.size)
+                    chunk.put(outBuf)
+                    chunk.flip()
+                    while (chunk.hasRemaining()) out.write(chunk)
+                    totalPcmBytes += info.size
+                }
+                codec.releaseOutputBuffer(outIndex, false)
+                if ((info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) sawOutputEos = true
+            }
+            outIndex == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                val outFormat = codec.outputFormat
+                sampleRate = if (outFormat.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) outFormat.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE) else sampleRate
+                channels = if (outFormat.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) outFormat.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT) else channels
+            }
+        }
+    }
+    codec.stop(); codec.release()
+    // write WAV header
+    val byteRate = sampleRate * channels * 16 / 8
+    val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    header.put("RIFF".toByteArray())
+    header.putInt((36 + totalPcmBytes).toInt())
+    header.put("WAVE".toByteArray())
+    header.put("fmt ".toByteArray())
+    header.putInt(16)
+    header.putShort(1) // PCM
+    header.putShort(channels.toShort())
+    header.putInt(sampleRate)
+    header.putInt(byteRate)
+    header.putShort((channels * 16 / 8).toShort())
+    header.putShort(16)
+    header.put("data".toByteArray())
+    header.putInt(totalPcmBytes.toInt())
+    header.flip()
+    out.position(0)
+    out.write(header)
+    out.force(false)
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
