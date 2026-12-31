@@ -2056,57 +2056,73 @@ private fun MediaFilterRow(
     selectedFolder: String? = null,
     onFolderChange: (String?) -> Unit = {},
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerLow.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            SectionLabel(
-                title = "Browse",
-                icon = Icons.Rounded.FilterList,
-                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PillChip(
-                    selected = !favoritesOnly && selectedFolder == null,
-                    onClick = {
-                        onFavoritesOnlyChange(false)
-                        onFolderChange(null)
-                    },
-                    label = { Text("All") },
-                )
-                PillChip(
-                    selected = favoritesOnly,
-                    onClick = {
-                        onFavoritesOnlyChange(true)
-                        onFolderChange(null)
-                    },
-                    leadingIcon = if (favoritesOnly) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    label = { Text("Favorites") },
-                )
-                if (folders.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .padding(horizontal = 2.dp)
-                            .size(width = 1.dp, height = 20.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                    )
-                    folders.forEach { name ->
-                        PillChip(
-                            selected = selectedFolder == name,
-                            onClick = {
-                                val next = if (selectedFolder == name) null else name
-                                onFolderChange(next)
-                                if (next != null) onFavoritesOnlyChange(false)
-                            },
-                            label = { Text(name) },
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            colors.primary.copy(alpha = 0.10f),
+                            colors.secondary.copy(alpha = 0.04f),
+                            colors.surfaceContainerLow.copy(alpha = 0f),
                         )
+                    )
+                ),
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+                SectionLabel(
+                    title = "Browse",
+                    icon = Icons.Rounded.FilterList,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PillChip(
+                        selected = !favoritesOnly && selectedFolder == null,
+                        onClick = {
+                            onFavoritesOnlyChange(false)
+                            onFolderChange(null)
+                        },
+                        label = { Text("All") },
+                    )
+                    PillChip(
+                        selected = favoritesOnly,
+                        onClick = {
+                            onFavoritesOnlyChange(true)
+                            onFolderChange(null)
+                        },
+                        leadingIcon = if (favoritesOnly) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        label = { Text("Favorites") },
+                    )
+                    if (folders.isNotEmpty()) {
+                        Box(
+                            Modifier
+                                .padding(horizontal = 2.dp)
+                                .size(width = 1.dp, height = 24.dp)
+                                .background(colors.outline.copy(alpha = 0.20f))
+                        )
+                        folders.forEach { name ->
+                            PillChip(
+                                selected = selectedFolder == name,
+                                onClick = {
+                                    val next = if (selectedFolder == name) null else name
+                                    onFolderChange(next)
+                                    if (next != null) onFavoritesOnlyChange(false)
+                                },
+                                leadingIcon = Icons.Rounded.FolderOpen,
+                                label = { Text(name) },
+                            )
+                        }
                     }
                 }
             }

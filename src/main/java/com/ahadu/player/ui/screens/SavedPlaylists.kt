@@ -80,6 +80,7 @@ import com.ahadu.player.data.MediaTrack
 import com.ahadu.player.data.cleanTag
 import com.ahadu.player.ui.components.Artwork
 import com.ahadu.player.ui.components.ModernDropdownMenu
+import com.ahadu.player.ui.components.PillChip
 import com.ahadu.player.ui.components.VideoThumbnail
 
 /**
@@ -127,38 +128,21 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        GradientActionButton(
+        PillChip(
+            selected = canSave,
             onClick = { name = ""; savingQueue = true },
             enabled = canSave,
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp),
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(5.dp))
-            Text("Save", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-        }
-        Surface(
+            leadingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+            label = { Text("Save") },
+        )
+        PillChip(
+            selected = false,
             onClick = { browsing = true },
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(5.dp))
-                Text("My playlists", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-            }
-        }
+            leadingIcon = Icons.AutoMirrored.Rounded.QueueMusic,
+            label = { Text("My playlists") },
+        )
     }
 
     if (savingQueue) {
