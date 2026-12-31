@@ -189,25 +189,40 @@ fun QueueScreen(
 
         queue.current?.let { current ->
             Surface(
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
             ) {
-                Column(
+                Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(28.dp))
                         .background(
                             Brush.linearGradient(
                                 listOf(
                                     MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.secondary,
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.95f),
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.88f),
                                 )
                             )
                         )
-                        .padding(16.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.22f),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(220f, 40f),
+                                    radius = 520f,
+                                )
+                            )
+                    )
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                         if (current.kind == MediaKind.Video) {
                             VideoThumbnail(
                                 uri = current.uri,
@@ -277,6 +292,7 @@ fun QueueScreen(
                     }
                 }
             }
+        }
         }
 
         if (lastCleared != null) {

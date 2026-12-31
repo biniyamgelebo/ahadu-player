@@ -105,7 +105,11 @@ fun MoreScreen(
                     settings.themeMode.name.lowercase().replaceFirstChar { it.uppercase() }
                 },
                 icon = Icons.Rounded.Palette,
-                colors = listOf(featureColors.primary, featureColors.secondary),
+                colors = listOf(
+                    featureColors.primary,
+                    featureColors.secondary,
+                    featureColors.tertiary.copy(alpha = 0.92f),
+                ),
                 modifier = Modifier.weight(1f),
                 onClick = onOpenAppearance,
             )
@@ -113,7 +117,11 @@ fun MoreScreen(
                 title = "Equalizer",
                 subtitle = if (settings.eqEnabled) "On · bass to treble" else "Off · bass to treble",
                 icon = Icons.Rounded.Equalizer,
-                colors = listOf(featureColors.secondary, featureColors.tertiary),
+                colors = listOf(
+                    featureColors.secondary,
+                    featureColors.primary.copy(alpha = 0.96f),
+                    featureColors.tertiary.copy(alpha = 0.90f),
+                ),
                 modifier = Modifier.weight(1f),
                 onClick = onOpenEqualizer,
             )
@@ -124,7 +132,11 @@ fun MoreScreen(
                 title = "Private",
                 subtitle = "${privateIds.size} hidden",
                 icon = Icons.Rounded.VisibilityOff,
-                colors = listOf(featureColors.tertiary, featureColors.primary),
+                colors = listOf(
+                    featureColors.tertiary,
+                    featureColors.primary.copy(alpha = 0.94f),
+                    featureColors.secondary.copy(alpha = 0.88f),
+                ),
                 modifier = Modifier.weight(1f),
                 onClick = onOpenPrivate,
             )
@@ -132,7 +144,11 @@ fun MoreScreen(
                 title = "Video to audio",
                 subtitle = "Extract audio from video",
                 icon = Icons.Rounded.Movie,
-                colors = listOf(featureColors.primary, featureColors.tertiary),
+                colors = listOf(
+                    featureColors.primary.copy(alpha = 0.95f),
+                    featureColors.tertiary,
+                    featureColors.secondary.copy(alpha = 0.90f),
+                ),
                 modifier = Modifier.weight(1f),
                 onClick = { showConverter = true },
             )
@@ -1044,32 +1060,47 @@ private fun FeatureCard(
 ) {
     Box(
         modifier
-            .height(112.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .height(118.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(colors))
-            .clickable(onClick = onClick)
-            .padding(14.dp),
+            .clickable(onClick = onClick),
     ) {
-        Column {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.20f),
+                            Color.Transparent,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(90f, 30f),
+                        radius = 320f,
+                    )
+                )
+        )
+        Column(Modifier.padding(15.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
             )
+            Spacer(Modifier.height(2.dp))
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.90f),
+                color = Color.White.copy(alpha = 0.92f),
             )
         }
         Icon(
             icon,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.30f),
+            tint = Color.White.copy(alpha = 0.26f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .size(44.dp),
+                .padding(12.dp)
+                .size(46.dp),
         )
     }
 }
