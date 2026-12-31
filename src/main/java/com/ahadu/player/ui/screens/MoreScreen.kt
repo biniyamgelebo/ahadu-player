@@ -1045,27 +1045,35 @@ private fun FeatureCard(
     Box(
         modifier
             .height(112.dp)
-            .background(
-                brush = Brush.linearGradient(colors),
-                shape = RoundedCornerShape(22.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(14.dp),
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(colors))
+            .clickable(onClick = onClick),
     ) {
-        Column {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Color.Black.copy(alpha = 0.18f))
+        )
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+            )
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f),
+                color = Color.White.copy(alpha = 0.92f),
             )
         }
         Icon(
             icon,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.35f),
+            tint = Color.White.copy(alpha = 0.28f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .padding(10.dp)
                 .size(44.dp),
         )
     }

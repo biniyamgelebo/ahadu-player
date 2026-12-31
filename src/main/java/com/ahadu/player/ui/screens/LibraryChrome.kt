@@ -135,7 +135,7 @@ internal fun GradientActionButton(
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else 0.38f
     CompositionLocalProvider(
-        LocalContentColor provides Color.White.copy(alpha = if (enabled) 1f else 0.82f)
+        LocalContentColor provides Color.White.copy(alpha = if (enabled) 1f else 0.9f)
     ) {
         Box(
             modifier = modifier
@@ -149,11 +149,16 @@ internal fun GradientActionButton(
                     ),
                     shape,
                 )
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(contentPadding),
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = if (enabled) 0.12f else 0.06f))
+            )
             Row(
+                modifier = Modifier.padding(contentPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 content = content,
