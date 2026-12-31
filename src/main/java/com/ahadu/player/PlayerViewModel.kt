@@ -310,6 +310,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var refreshJob: Job? = null
 
     /** Reloads the library shortly after files are added, renamed or deleted. */
+    private var libraryObserverRegistered = false
     private val libraryObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             if (!libraryLoaded) return
@@ -319,8 +320,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 refreshDeviceMedia()
             }
         }
-    }.also {
-        application.contentResolver.registerContentObserver(MediaStore.Files.getContentUri("external"), true, it)
+    }
+
+    private fun ensureLibraryObserverRegistered() {
+        if (libraryObserverRegistered) return
+        app.contentResolver.registerContentObserver(
+            MediaStore.Files.getContentUri("external"),
+            true,
+            libraryObserver,
+        )
+        libraryObserverRegistered = true
     }
 
     fun loadDeviceMedia() {
@@ -329,6 +338,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         libraryLoaded = true
+        ensureLibraryObserverRegistered()
         if (deviceMediaLoaded || deviceMediaLoadJob?.isActive == true) return
         requestDeviceMediaLoad()
     }
@@ -339,6 +349,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         libraryLoaded = true
+        ensureLibraryObserverRegistered()
         if (deviceMediaLoadJob?.isActive == true) return
         deviceMediaLoaded = false
         requestDeviceMediaLoad()
@@ -3079,7 +3090,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
-        app.contentResolver.unregisterContentObserver(libraryObserver)
+        if (libraryObserverRegistered) {
+            runCatching { app.contentResolver.unregisterContentObserver(libraryObserver) }
+        }
         runCatching { app.contentResolver.unregisterContentObserver(volumeObserver) }
         connectedController?.removeListener(playerListener)
         connectedController = null

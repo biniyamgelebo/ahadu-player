@@ -193,8 +193,13 @@ private fun rememberMediaAccess(viewModel: PlayerViewModel): MediaAccess {
         }
     }
     LaunchedEffect(granted) {
-        if (granted) viewModel.loadDeviceMedia()
-        else if (previousGranted) viewModel.onMediaAccessRevoked()
+        if (granted) {
+            // Let the first library frame render before scanning MediaStore.
+            kotlinx.coroutines.delay(120)
+            viewModel.loadDeviceMedia()
+        } else if (previousGranted) {
+            viewModel.onMediaAccessRevoked()
+        }
         previousGranted = granted
     }
     // Picks up access granted from the system settings screen.

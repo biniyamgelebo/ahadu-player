@@ -174,7 +174,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
 
     LaunchedEffect(Unit) {
         // Defer playback service connection so first frame/library UI renders faster.
-        kotlinx.coroutines.delay(1200)
+        kotlinx.coroutines.delay(1800)
         viewModel.initializePlaybackController()
     }
     LaunchedEffect(Unit) {

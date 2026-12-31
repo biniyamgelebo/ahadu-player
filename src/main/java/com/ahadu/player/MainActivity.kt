@@ -72,7 +72,7 @@ class MainActivity : FragmentActivity() {
             ) {
                 AhaduPlayerRoot(viewModel = viewModel, inPip = inPip)
             }
-            androidx.compose.runtime.SideEffect {
+            androidx.compose.runtime.LaunchedEffect(dark) {
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !dark
                     isAppearanceLightNavigationBars = !dark
@@ -86,11 +86,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-        window.decorView.post {
-            requestNotificationPermissionIfNeeded()
-            requestWritePermissionIfNeeded()
+        window.decorView.postDelayed({
             if (savedInstanceState == null) handleIntent(intent)
-        }
+            requestWritePermissionIfNeeded()
+            requestNotificationPermissionIfNeeded()
+        }, 900)
     }
 
     override fun onNewIntent(intent: Intent) {
