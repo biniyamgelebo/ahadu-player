@@ -1,11 +1,9 @@
 package com.ahadu.player.ui.screens
 
-import androidx.compose.ui.platform.LocalContext
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import android.content.Intent
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -32,49 +31,45 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,10 +82,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,6 +101,7 @@ import com.ahadu.player.data.CaptionBackground
 import com.ahadu.player.data.CaptionTextColor
 import com.ahadu.player.data.ThemeMode
 import com.ahadu.player.playback.PlaybackAnalytics
+import com.ahadu.player.ui.components.GradientSlider
 import com.ahadu.player.ui.theme.accentColors
 import com.ahadu.player.util.formatSpeed
 import kotlin.math.roundToInt
@@ -159,7 +157,7 @@ fun SettingsScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(colors.background.copy(alpha = 0.96f))
+                .background(colors.background.copy(alpha = 0.94f))
                 .padding(horizontal = 20.dp),
         ) {
             if (onBack != null) {
@@ -169,17 +167,45 @@ fun SettingsScreen(
                     subtitle = if (appearanceOnly) "Theme, colors & accents" else "Personalize your player",
                 )
             } else {
-                Column(Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 12.dp)) {
-                    Text("Settings", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "Personalize your player",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Settings",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Personalize your player",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }
-        HorizontalDivider(color = colors.outline.copy(alpha = 0.10f))
+        HorizontalDivider(color = colors.outline.copy(alpha = 0.08f))
 
         Column(
             modifier = Modifier
@@ -204,54 +230,48 @@ fun SettingsScreen(
                     SettingIcon(Icons.Rounded.Palette)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Accent color", style = MaterialTheme.typography.bodyLarge)
+                        Text("Accent color", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(
                             "Highlights, controls and sliders",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        settings.accent.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant,
-                    )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Accent.entries.chunked(4).forEach { rowAccents ->
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             rowAccents.forEach { accent ->
                                 val selected = accent == settings.accent
                                 val (primary, secondary) = accentColors(accent)
-                                val shape = RoundedCornerShape(16.dp)
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(shape)
+                                        .clip(RoundedCornerShape(14.dp))
                                         .selectable(
                                             selected = selected,
                                             role = Role.RadioButton,
                                             onClick = { viewModel.setAccent(accent) },
-                                        ),
+                                        )
+                                        .padding(vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Box(
                                         Modifier
-                                            .fillMaxWidth()
-                                            .height(44.dp)
-                                            .clip(shape)
-                                            .background(Brush.linearGradient(listOf(primary, secondary)))
-                                            .then(
-                                                if (selected) {
-                                                    Modifier.border(2.5.dp, Color.White, shape)
-                                                } else {
-                                                    Modifier
-                                                }
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = 2.dp,
+                                                color = if (selected) colors.primary else colors.outline.copy(alpha = 0.22f),
+                                                shape = CircleShape,
                                             )
+                                            .padding(3.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.linearGradient(listOf(primary, secondary)))
                                             .semantics { contentDescription = "${accent.label} accent" },
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -260,11 +280,11 @@ fun SettingsScreen(
                                                 Icons.Rounded.Check,
                                                 contentDescription = null,
                                                 tint = Color.White,
-                                                modifier = Modifier.size(20.dp),
+                                                modifier = Modifier.size(19.dp),
                                             )
                                         }
                                     }
-                                    Spacer(Modifier.height(4.dp))
+                                    Spacer(Modifier.height(6.dp))
                                     Text(
                                         accent.label,
                                         style = MaterialTheme.typography.labelSmall.copy(
@@ -333,7 +353,7 @@ fun SettingsScreen(
             )
             RowDivider()
             SwitchRow(
-                icon = Icons.Rounded.Speed,
+                icon = Icons.Rounded.Bolt,
                 title = "Lite mode",
                 description = "Reduce animations and visual effects for smoother performance on slower phones.",
                 checked = settings.liteMode,
@@ -341,7 +361,7 @@ fun SettingsScreen(
             )
             RowDivider()
             SwitchRow(
-                icon = Icons.Rounded.Restore,
+                icon = Icons.Rounded.HighQuality,
                 title = "High quality thumbnails",
                 description = "Show sharper video thumbnails (turn off to save memory on slower phones).",
                 checked = settings.highQualityThumbnails,
@@ -349,7 +369,7 @@ fun SettingsScreen(
             )
             RowDivider()
             SwitchRow(
-                icon = Icons.Rounded.Restore,
+                icon = Icons.Rounded.FolderOpen,
                 title = "Scan all folders",
                 description = "Include media from every folder on your device.",
                 checked = settings.scanAllFolders,
@@ -358,16 +378,16 @@ fun SettingsScreen(
             if (!settings.scanAllFolders) {
                 RowDivider()
                 SettingRow(
-                    icon = Icons.Rounded.Restore,
+                    icon = Icons.Rounded.Folder,
                     title = "Folders to scan",
                     subtitle = "Choose which folders appear in your library",
-                    value = if (settings.includedScanFolders.isEmpty()) "None selected" else "${settings.includedScanFolders.size} selected",
+                    value = if (settings.includedScanFolders.isEmpty()) "None" else "${settings.includedScanFolders.size} selected",
                     onClick = { dialog = SettingsDialog.ScanFolders },
                 )
             }
             RowDivider()
             SettingRow(
-                icon = Icons.Rounded.History,
+                icon = Icons.Rounded.Lock,
                 title = "Private auto-lock",
                 subtitle = "Lock Private after a set time",
                 value = when (settings.privateAutoLockMinutes) {
@@ -387,37 +407,29 @@ fun SettingsScreen(
                     SettingIcon(Icons.Rounded.FormatSize)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Text size", style = MaterialTheme.typography.bodyLarge)
+                        Text("Text size", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(
                             "Scale captions and external subtitles",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = colors.primary.copy(alpha = 0.14f),
-                    ) {
-                        Text(
-                            "${(scale * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        )
-                    }
+                    Spacer(Modifier.width(8.dp))
+                    ValuePill("${(scale * 100).roundToInt()}%")
                 }
-                Slider(
+                Spacer(Modifier.height(4.dp))
+                GradientSlider(
                     value = scale,
                     onValueChange = { scale = it },
                     valueRange = 0.75f..2f,
                     onValueChangeFinished = { viewModel.setCaptionScale(scale) },
-                    colors = SliderDefaults.colors(
-                        thumbColor = colors.primary,
-                        activeTrackColor = colors.primary,
-                        inactiveTrackColor = colors.primary.copy(alpha = 0.18f),
-                    ),
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp),
+                    trackHeight = 6.dp,
+                    contentDescription = "Subtitle text size",
                 )
+                Spacer(Modifier.height(4.dp))
             }
 
             // Live caption preview
@@ -434,15 +446,16 @@ fun SettingsScreen(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .height(96.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(
                         if (colors.background.luminance() < 0.5f) {
-                            Brush.verticalGradient(listOf(Color(0xFF171A26), Color(0xFF090A10)))
+                            Brush.verticalGradient(listOf(Color(0xFF1A1E2E), Color(0xFF090A10)))
                         } else {
                             Brush.verticalGradient(listOf(colors.surfaceVariant, colors.surface))
                         }
-                    ),
+                    )
+                    .border(1.dp, colors.outline.copy(alpha = 0.10f), RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -460,7 +473,7 @@ fun SettingsScreen(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             RowDivider()
             SettingRow(
                 icon = Icons.Rounded.FormatColorText,
@@ -488,7 +501,7 @@ fun SettingsScreen(
             if (damaged != null) {
                 RowDivider()
                 SettingRow(
-                    icon = Icons.Rounded.Restore,
+                    icon = Icons.Rounded.BugReport,
                     title = "Save unreadable data",
                     subtitle = "Export saved data the app could not read",
                     onClick = { damagedLauncher.launch("ahadu-recovery.txt") },
@@ -508,21 +521,21 @@ fun SettingsScreen(
         // ---------- About ----------
         SettingsCard("About", Icons.Rounded.Info) {
             SettingRow(
-                icon = Icons.Rounded.Info,
+                icon = Icons.Rounded.PlayCircle,
                 title = "Ahadu Media Player",
                 subtitle = "Media player for Android",
                 value = BuildConfig.VERSION_NAME,
             )
             RowDivider()
             SettingRow(
-                icon = Icons.Rounded.Info,
+                icon = Icons.Rounded.Refresh,
                 title = "Check for updates",
                 subtitle = "Look for a newer release",
                 onClick = { viewModel.checkForUpdate() },
             )
             RowDivider()
             SettingRow(
-                icon = Icons.Rounded.BugReport,
+                icon = Icons.Rounded.Email,
                 title = "Report an issue",
                 subtitle = "Email the developer",
                 onClick = {
@@ -553,60 +566,20 @@ fun SettingsScreen(
                 subtitle = "The agreement for using Ahadu",
                 onClick = onOpenTerms,
             )
-            RowDivider()
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 12.dp),
-            ) {
-                Row(
-                    Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(listOf(colors.primary, colors.secondary))
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "BG",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Biniyam Gelebo",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            "Developer",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primary,
-                        )
-                        Text(
-                            "biniamgelebo@gmail.com",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            Text(
-                "No account, no ads. Internet is used for online themes and update checks. Made with care for the Ahadu project.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
         }
+
+        Spacer(Modifier.height(16.dp))
+        DeveloperFooter()
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "No account, no ads. Internet is used for online themes and update checks. Made with care for the Ahadu project.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant.copy(alpha = 0.85f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+        )
         Spacer(Modifier.height(28.dp))
         }
     }
@@ -658,8 +631,9 @@ fun SettingsScreen(
             var selected by remember(settings.includedScanFolders) { mutableStateOf(settings.includedScanFolders) }
             AlertDialog(
                 onDismissRequest = { dialog = null },
+                containerColor = colors.surface,
                 shape = RoundedCornerShape(28.dp),
-                title = { Text("Folders to scan") },
+                title = { Text("Folders to scan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 text = {
                     if (folders.isEmpty()) {
                         Text("No folders found yet. Open the library once so the app can scan your media.", style = MaterialTheme.typography.bodyMedium)
@@ -669,7 +643,11 @@ fun SettingsScreen(
                                 item {
                                     val checked = folder in selected
                                     Row(
-                                        Modifier.fillMaxWidth().clickable { selected = if (checked) selected - folder else selected + folder }.padding(vertical = 6.dp),
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { selected = if (checked) selected - folder else selected + folder }
+                                            .padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = { isChecked -> selected = if (isChecked) selected + folder else selected - folder })
@@ -693,13 +671,16 @@ fun SettingsScreen(
     confirm?.let { action ->
         AlertDialog(
             onDismissRequest = { confirm = null },
+            containerColor = colors.surface,
             shape = RoundedCornerShape(28.dp),
             title = {
                 Text(
                     when (action) {
                         SettingsConfirm.ClearPositions -> "Clear saved positions?"
                         SettingsConfirm.ResetStats -> "Reset playback stats?"
-                    }
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                 )
             },
             text = {
@@ -728,15 +709,18 @@ fun SettingsScreen(
     if (askExportPassword) {
         AlertDialog(
             onDismissRequest = { askExportPassword = false },
-            title = { Text("Protect the backup?") },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Protect the backup?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
             text = {
-                androidx.compose.material3.OutlinedTextField(
+                OutlinedTextField(
                     value = exportPassword,
                     onValueChange = { exportPassword = it },
                     singleLine = true,
                     label = { Text("Password (optional)") },
                     supportingText = { Text("Leave blank for an unprotected file; use at least 8 characters to encrypt it.") },
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(14.dp),
                 )
             },
             confirmButton = {
@@ -755,14 +739,17 @@ fun SettingsScreen(
     lockedBackup?.let { uri ->
         AlertDialog(
             onDismissRequest = { lockedBackup = null; importPassword = "" },
-            title = { Text("Backup password") },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Backup password", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
             text = {
-                androidx.compose.material3.OutlinedTextField(
+                OutlinedTextField(
                     value = importPassword,
                     onValueChange = { importPassword = it },
                     singleLine = true,
                     label = { Text("Password") },
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(14.dp),
                 )
             },
             confirmButton = {
@@ -783,8 +770,9 @@ fun SettingsScreen(
     pendingBackup?.let { backup ->
         AlertDialog(
             onDismissRequest = { pendingBackup = null },
+            containerColor = colors.surface,
             shape = RoundedCornerShape(28.dp),
-            title = { Text("Restore backup?") },
+            title = { Text("Restore backup?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Found ${backup.playlists.size} playlists (${backup.playlistTrackCount} items) and ${backup.favoriteIds.size} favorites. " +
@@ -817,31 +805,50 @@ private fun SettingsCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.padding(top = 22.dp)) {
+    Column(Modifier.padding(top = 18.dp)) {
         Row(
-            Modifier.padding(start = 4.dp, bottom = 10.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, bottom = 8.dp)
+                .height(28.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(7.dp))
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                colors.primary.copy(alpha = 0.24f),
+                                colors.secondary.copy(alpha = 0.14f),
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Text(
                 title.uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.2.sp),
+                fontWeight = FontWeight.SemiBold,
                 color = colors.onSurfaceVariant,
             )
         }
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = colors.surfaceContainerLow.copy(alpha = 0.92f),
             border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), content = content)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), content = content)
         }
     }
 }
@@ -857,14 +864,17 @@ private fun RowDivider() {
 
 @Composable
 private fun SettingIcon(icon: ImageVector) {
-    val tint = MaterialTheme.colorScheme.primary
+    val colors = MaterialTheme.colorScheme
     Box(
         Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.10f))
+                    listOf(
+                        colors.primary.copy(alpha = 0.24f),
+                        colors.secondary.copy(alpha = 0.14f),
+                    )
                 )
             ),
         contentAlignment = Alignment.Center,
@@ -872,8 +882,8 @@ private fun SettingIcon(icon: ImageVector) {
         Icon(
             icon,
             contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp),
+            tint = colors.primary,
+            modifier = Modifier.size(19.dp),
         )
     }
 }
@@ -882,13 +892,17 @@ private fun SettingIcon(icon: ImageVector) {
 private fun ValuePill(value: String) {
     Surface(
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        modifier = Modifier.widthIn(max = 132.dp),
     ) {
         Text(
             value,
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -901,9 +915,11 @@ private fun SettingRow(
     value: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -911,12 +927,12 @@ private fun SettingRow(
         SettingIcon(icon)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             subtitle?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
             }
         }
@@ -929,7 +945,7 @@ private fun SettingRow(
             Icon(
                 Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -944,9 +960,11 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -954,11 +972,11 @@ private fun SwitchRow(
         SettingIcon(icon)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(
                 description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
             )
         }
         Spacer(Modifier.width(8.dp))
@@ -967,13 +985,90 @@ private fun SwitchRow(
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedTrackColor = colors.primary,
                 checkedBorderColor = Color.Transparent,
-                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                uncheckedThumbColor = colors.onSurfaceVariant,
+                uncheckedTrackColor = colors.surfaceVariant,
+                uncheckedBorderColor = colors.outline.copy(alpha = 0.4f),
             ),
         )
+    }
+}
+
+@Composable
+private fun DeveloperFooter() {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerLow.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.16f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            colors.primary.copy(alpha = 0.22f),
+                            colors.secondary.copy(alpha = 0.10f),
+                            colors.surfaceContainerLow.copy(alpha = 0f),
+                        )
+                    )
+                ),
+        ) {
+            Row(
+                Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "BG",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Biniyam Gelebo",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.primary.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                "Developer",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "biniamgelebo@gmail.com",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -985,19 +1080,20 @@ private fun <T> ChoiceDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        containerColor = colors.surface,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 options.forEach { (value, label) ->
                     val isSelected = value == selected
                     val rowColor by animateColorAsState(
                         targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            colors.primary.copy(alpha = 0.12f)
                         } else {
-                            Color.Transparent
+                            colors.surfaceVariant.copy(alpha = 0.35f)
                         },
                         label = "choiceRow",
                     )
@@ -1013,16 +1109,38 @@ private fun <T> ChoiceDialog(
                                 onSelect(value)
                                 onDismiss()
                             }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = isSelected, onClick = null)
-                        Spacer(Modifier.width(10.dp))
                         Text(
                             label,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) colors.primary else colors.onSurface,
+                            modifier = Modifier.weight(1f),
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) colors.primary else Color.Transparent)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (isSelected) Color.Transparent else colors.outline.copy(alpha = 0.6f),
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1032,48 +1150,6 @@ private fun <T> ChoiceDialog(
         },
         shape = RoundedCornerShape(30.dp),
     )
-}
-
-@Composable
-private fun Metric(label: String, value: Int, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        modifier = modifier,
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(
-                "$value",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FormatRow(label: String, value: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.width(84.dp),
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-    }
 }
 
 private val ThemeMode.friendlyLabel: String
@@ -1095,15 +1171,4 @@ private val CaptionBackground.friendlyLabel: String
         CaptionBackground.None -> "No background"
         CaptionBackground.Solid -> "Solid black"
         CaptionBackground.Translucent -> "Soft black"
-    }
-
-private val String.friendlyEvent: String
-    get() = when (this) {
-        "play" -> "Played"
-        "pause" -> "Paused"
-        "buffer" -> "Loading"
-        "seek" -> "Skipped"
-        "error" -> "Error"
-        "completed" -> "Finished"
-        else -> replaceFirstChar { it.uppercase() }
     }
