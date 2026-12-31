@@ -499,6 +499,10 @@ fun PlayerScreen(
                 },
                 onDismiss = { settingsOpen = false },
                 chapters = chapters,
+                onOpenEqualizer = {
+                    settingsOpen = false
+                    onOpenEqualizer()
+                },
             )
         }
         if (queueOpen) {

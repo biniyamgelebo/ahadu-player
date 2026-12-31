@@ -128,6 +128,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -243,7 +244,7 @@ fun VideoLibraryScreen(
     var pendingMoveTracks by remember { mutableStateOf<List<MediaTrack>?>(null) }
     var pendingFilePermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun runWithOptionalAllFilesAccess(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !StorageAccess.hasAllFilesAccess()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !StorageAccess.hasSilentFileAccess(context)) {
             pendingFilePermissionAction = action
         } else {
             action()
@@ -295,7 +296,7 @@ fun VideoLibraryScreen(
             .filter { it.scheme != "content" }
             .count { !deleteMedia(context, it) }
         if (filesFailed > 0) viewModel.notifyDeleteFailed()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty() && !StorageAccess.hasAllFilesAccess()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty() && !StorageAccess.hasSilentFileAccess(context)) {
             runCatching {
                 bulkDeleteLauncher.launch(
                     IntentSenderRequest.Builder(
@@ -368,7 +369,7 @@ fun VideoLibraryScreen(
         AllFilesAccessDialog(
             onAllow = {
                 pendingFilePermissionAction = null
-                StorageAccess.openAllFilesAccessSettings(context)
+                StorageAccess.openSilentAccessSettings(context)
             },
             onUseSystemPrompt = {
                 pendingFilePermissionAction = null
@@ -1039,7 +1040,7 @@ fun MusicLibraryScreen(
     var pendingMoveTracks by remember { mutableStateOf<List<MediaTrack>?>(null) }
     var pendingFilePermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun runWithOptionalAllFilesAccess(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !StorageAccess.hasAllFilesAccess()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !StorageAccess.hasSilentFileAccess(context)) {
             pendingFilePermissionAction = action
         } else {
             action()
@@ -1088,7 +1089,7 @@ fun MusicLibraryScreen(
             .filter { it.scheme != "content" }
             .count { !deleteMedia(context, it) }
         if (filesFailed > 0) viewModel.notifyDeleteFailed()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty() && !StorageAccess.hasAllFilesAccess()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && contentUris.isNotEmpty() && !StorageAccess.hasSilentFileAccess(context)) {
             runCatching {
                 bulkDeleteLauncher.launch(
                     IntentSenderRequest.Builder(
@@ -1167,7 +1168,7 @@ fun MusicLibraryScreen(
         AllFilesAccessDialog(
             onAllow = {
                 pendingFilePermissionAction = null
-                StorageAccess.openAllFilesAccessSettings(context)
+                StorageAccess.openSilentAccessSettings(context)
             },
             onUseSystemPrompt = {
                 pendingFilePermissionAction = null
@@ -1729,6 +1730,7 @@ private fun TrackRenameDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var pendingWrite by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -1773,11 +1775,13 @@ private fun TrackRenameDialog(
                     return@TextButton
                 }
                 val uri = Uri.parse(track.uri)
-                if (StorageAccess.hasAllFilesAccess() && track.uri.startsWith("content://media/")) {
-                    if (StorageAccess.renameDirect(context, uri, withExtension(newName, track))) {
-                        viewModel.onTrackRenamed()
-                    } else {
-                        viewModel.notifyRenameFailed()
+                if (StorageAccess.hasSilentFileAccess(context) && track.uri.startsWith("content://media/")) {
+                    scope.launch {
+                        if (StorageAccess.renameDirect(context, uri, withExtension(newName, track))) {
+                            viewModel.onTrackRenamed()
+                        } else {
+                            viewModel.notifyRenameFailed()
+                        }
                     }
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                     track.uri.startsWith("content://media/")
@@ -1824,7 +1828,7 @@ private fun withExtension(name: String, track: MediaTrack): String {
 
 /** True only when something was really removed. */
 private fun deleteMedia(context: android.content.Context, uri: Uri): Boolean =
-    if (StorageAccess.hasAllFilesAccess()) {
+    if (StorageAccess.hasSilentFileAccess(context)) {
         StorageAccess.deleteDirect(context, uri)
     } else {
         runCatching {
@@ -1860,7 +1864,7 @@ private fun TrackDeleteDialog(
             TextButton(onClick = {
                 val uri = Uri.parse(track.uri)
                 onDismiss()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uri.scheme == "content" && !StorageAccess.hasAllFilesAccess()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uri.scheme == "content" && !StorageAccess.hasSilentFileAccess(context)) {
                     runCatching {
                         launcher.launch(
                             IntentSenderRequest.Builder(
@@ -2496,7 +2500,7 @@ private fun AllFilesAccessDialog(
         title = { Text("Allow file access once") },
         text = {
             Text(
-                "Grant All files access once so Ahadu can move, rename, and delete media directly without asking permission for every file."
+                "Grant media/file access once so Ahadu can move, rename, and delete media directly without asking permission for every file."
             )
         },
         confirmButton = {

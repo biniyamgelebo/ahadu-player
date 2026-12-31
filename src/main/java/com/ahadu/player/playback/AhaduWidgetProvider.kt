@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
@@ -13,9 +15,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.ahadu.player.MainActivity
 import com.ahadu.player.R
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Home screen widget showing the current track with play/pause, next, and
@@ -41,30 +41,39 @@ class AhaduWidgetProvider : AppWidgetProvider() {
 
         val appContext = context.applicationContext
         val pendingResult = goAsync()
+        val finished = AtomicBoolean(false)
+        val mainHandler = Handler(Looper.getMainLooper())
         val controllerFuture = MediaController.Builder(
             appContext,
             SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java)),
         ).buildAsync()
+        val timeout = Runnable {
+            if (finished.compareAndSet(false, true)) {
+                runCatching { MediaController.releaseFuture(controllerFuture) }
+                runCatching { pendingResult.finish() }
+            }
+        }
+        mainHandler.postDelayed(timeout, CONTROLLER_TIMEOUT_MS)
         controllerFuture.addListener({
-            CoroutineScope(Dispatchers.Main.immediate).launch {
-                try {
-                    val controller = runCatching { controllerFuture.get() }.getOrNull()
-                    if (controller != null && controller.isConnected) {
-                        when (action) {
-                            ACTION_TOGGLE -> {
-                                if (controller.playbackState == Player.STATE_IDLE) {
-                                    controller.prepare()
-                                }
-                                if (controller.playWhenReady) controller.pause() else controller.play()
+            if (!finished.compareAndSet(false, true)) return@addListener
+            mainHandler.removeCallbacks(timeout)
+            try {
+                val controller = runCatching { controllerFuture.get() }.getOrNull()
+                if (controller != null && controller.isConnected) {
+                    when (action) {
+                        ACTION_TOGGLE -> {
+                            if (controller.playbackState == Player.STATE_IDLE) {
+                                controller.prepare()
                             }
-                            ACTION_NEXT -> controller.seekToNextMediaItem()
-                            ACTION_PREVIOUS -> controller.seekToPreviousMediaItem()
+                            if (controller.playWhenReady) controller.pause() else controller.play()
                         }
+                        ACTION_NEXT -> controller.seekToNextMediaItem()
+                        ACTION_PREVIOUS -> controller.seekToPreviousMediaItem()
                     }
-                } finally {
-                    MediaController.releaseFuture(controllerFuture)
-                    pendingResult.finish()
                 }
+            } finally {
+                MediaController.releaseFuture(controllerFuture)
+                runCatching { pendingResult.finish() }
             }
         }, ContextCompat.getMainExecutor(appContext))
     }
@@ -74,6 +83,7 @@ class AhaduWidgetProvider : AppWidgetProvider() {
         const val ACTION_NEXT = "com.ahadu.player.WIDGET_NEXT"
         const val ACTION_PREVIOUS = "com.ahadu.player.WIDGET_PREVIOUS"
 
+        private const val CONTROLLER_TIMEOUT_MS = 10_000L
         private const val STATE_PREFS = "ahadu_widget_state"
         private const val KEY_TITLE = "title"
         private const val KEY_SUBTITLE = "subtitle"

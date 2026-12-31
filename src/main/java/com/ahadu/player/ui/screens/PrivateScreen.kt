@@ -415,8 +415,8 @@ fun PrivateScreen(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    if (!StorageAccess.openAllFilesAccessSettings(context)) {
-                                        error = "Open Settings → Special app access → All files access and allow Ahadu."
+                                    if (!StorageAccess.openSilentAccessSettings(context)) {
+                                        error = "Open Settings → Special app access → All files access (or Media management) and allow Ahadu."
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),

@@ -614,9 +614,7 @@ fun SettingsScreen(
     when (dialog) {
         SettingsDialog.Theme -> ChoiceDialog(
             title = "Theme",
-            options = ThemeMode.entries
-                .filterNot { it == ThemeMode.System }
-                .map { it to it.friendlyLabel },
+            options = ThemeMode.entries.map { it to it.friendlyLabel },
             selected = settings.themeMode,
             onSelect = viewModel::setThemeMode,
             onDismiss = { dialog = null },
@@ -1080,7 +1078,7 @@ private fun FormatRow(label: String, value: String) {
 
 private val ThemeMode.friendlyLabel: String
     get() = when (this) {
-        ThemeMode.System -> "Dark"
+        ThemeMode.System -> "System"
         ThemeMode.Light -> "Light"
         ThemeMode.Dark -> "Dark"
     }

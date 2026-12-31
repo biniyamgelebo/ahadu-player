@@ -53,7 +53,12 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
             val settings = settingsState.settings
-            val dark = settings.themeMode != ThemeMode.Light
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val dark = when (settings.themeMode) {
+                ThemeMode.System -> systemDark
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
+            }
             val customColors = settings.customAccent?.let { custom ->
                 val primary = parseHexColor(custom.primary) ?: return@let null
                 val secondary = parseHexColor(custom.secondary) ?: return@let null
@@ -123,12 +128,6 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        val pip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
-        if (!pip && !isChangingConfigurations) viewModel.unloadPrivateItems()
     }
 
     override fun onUserLeaveHint() {

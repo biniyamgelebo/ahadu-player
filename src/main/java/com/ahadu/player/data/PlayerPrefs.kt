@@ -106,7 +106,7 @@ class PlayerPrefs(context: Context) {
 
     val cachedThemeMode: ThemeMode
         get() = cachedThemePrefs.getString(THEME_CACHE_KEY, null)
-            ?.let { saved -> ThemeMode.entries.firstOrNull { it.name == saved && it != ThemeMode.System } }
+            ?.let { saved -> ThemeMode.entries.firstOrNull { it.name == saved } }
             ?: ThemeMode.Dark
 
     private fun cacheThemeMode(mode: ThemeMode) {
@@ -139,16 +139,16 @@ class PlayerPrefs(context: Context) {
     val settings: Flow<PlayerSettings> = dataStore.data.map { prefs ->
         PlayerSettings(
             themeMode = prefs[Keys.theme]?.let { name ->
-                ThemeMode.entries.firstOrNull { it.name == name && it != ThemeMode.System }
+                ThemeMode.entries.firstOrNull { it.name == name }
             } ?: ThemeMode.Dark,
             accent = prefs[Keys.accent]?.let { name -> Accent.entries.firstOrNull { it.name == name } } ?: Accent.Amber,
             customAccent = CustomAccent.decode(prefs[Keys.customAccent]),
             resumeEnabled = prefs[Keys.resume] ?: true,
             autoplayNext = prefs[Keys.autoplay] ?: true,
-            defaultSpeed = prefs[Keys.speed] ?: 1f,
-            videoSpeed = prefs[Keys.videoSpeed] ?: prefs[Keys.speed] ?: 1f,
-            audioSpeed = prefs[Keys.audioSpeed] ?: prefs[Keys.speed] ?: 1f,
-            captionScale = prefs[Keys.captionScale] ?: 1f,
+            defaultSpeed = (prefs[Keys.speed] ?: 1f).finiteIn(0.25f..3f, 1f),
+            videoSpeed = (prefs[Keys.videoSpeed] ?: prefs[Keys.speed] ?: 1f).finiteIn(0.25f..3f, 1f),
+            audioSpeed = (prefs[Keys.audioSpeed] ?: prefs[Keys.speed] ?: 1f).finiteIn(0.25f..3f, 1f),
+            captionScale = (prefs[Keys.captionScale] ?: 1f).finiteIn(0.75f..2f, 1f),
             captionTextColor = prefs[Keys.captionTextColor]?.let { name -> CaptionTextColor.entries.firstOrNull { it.name == name } } ?: CaptionTextColor.White,
             captionBackground = prefs[Keys.captionBackground]?.let { name -> CaptionBackground.entries.firstOrNull { it.name == name } } ?: CaptionBackground.Translucent,
             dynamicColor = prefs[Keys.dynamicColor] ?: false,
@@ -160,14 +160,10 @@ class PlayerPrefs(context: Context) {
             scanAllFolders = prefs[Keys.scanAllFolders] ?: true,
             includedScanFolders = decodeIdSet(prefs[Keys.includedScanFolders]),
             eqEnabled = prefs[Keys.eqEnabled] ?: false,
-            eqLevels = prefs[Keys.eqLevels]
-                ?.split(',')
-                ?.mapNotNull { it.toFloatOrNull() }
-                ?.takeIf { it.size == 5 }
-                ?: PlayerSettings.DEFAULT_EQ_LEVELS,
-            bassBoost = (prefs[Keys.bassBoost] ?: 0f).coerceIn(0f, 1f),
-            virtualizer = (prefs[Keys.virtualizer] ?: 0f).coerceIn(0f, 1f),
-            loudnessGain = (prefs[Keys.loudnessGain] ?: 0f).coerceIn(0f, 1f),
+            eqLevels = parseEqLevels(prefs[Keys.eqLevels]),
+            bassBoost = (prefs[Keys.bassBoost] ?: 0f).finiteIn(0f..1f, 0f),
+            virtualizer = (prefs[Keys.virtualizer] ?: 0f).finiteIn(0f..1f, 0f),
+            loudnessGain = (prefs[Keys.loudnessGain] ?: 0f).finiteIn(0f..1f, 0f),
         )
     }.onEach { cacheThemeMode(it.themeMode) }
         .distinctUntilChanged()
@@ -195,9 +191,8 @@ class PlayerPrefs(context: Context) {
     }.distinctUntilChanged()
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        val selected = if (mode == ThemeMode.System) ThemeMode.Dark else mode
-        cacheThemeMode(selected)
-        safeEdit { it[Keys.theme] = selected.name }
+        cacheThemeMode(mode)
+        safeEdit { it[Keys.theme] = mode.name }
     }
     suspend fun setAccent(accent: Accent) = safeEdit {
         it[Keys.accent] = accent.name
@@ -223,9 +218,9 @@ class PlayerPrefs(context: Context) {
     suspend fun setHighQualityThumbnails(enabled: Boolean) = safeEdit { it[Keys.highQualityThumbnails] = enabled }
     suspend fun setScanAllFolders(enabled: Boolean) = safeEdit { it[Keys.scanAllFolders] = enabled }
     suspend fun setIncludedScanFolders(folders: Set<String>) = safeEdit { it[Keys.includedScanFolders] = folders.joinToString("\n") }
-    suspend fun setDefaultSpeed(speed: Float) = safeEdit { it[Keys.speed] = speed }
-    suspend fun setVideoSpeed(speed: Float) = safeEdit { it[Keys.videoSpeed] = speed }
-    suspend fun setAudioSpeed(speed: Float) = safeEdit { it[Keys.audioSpeed] = speed }
+    suspend fun setDefaultSpeed(speed: Float) = safeEdit { it[Keys.speed] = speed.finiteIn(0.25f..3f, 1f) }
+    suspend fun setVideoSpeed(speed: Float) = safeEdit { it[Keys.videoSpeed] = speed.finiteIn(0.25f..3f, 1f) }
+    suspend fun setAudioSpeed(speed: Float) = safeEdit { it[Keys.audioSpeed] = speed.finiteIn(0.25f..3f, 1f) }
 
     suspend fun saveTrackChoice(mediaId: String, type: String, value: String) {
         if (mediaId.isBlank()) return
@@ -249,12 +244,12 @@ class PlayerPrefs(context: Context) {
         return decodeStringMap(prefs[key])[mediaId]
     }
 
-    suspend fun setCaptionScale(scale: Float) = safeEdit { it[Keys.captionScale] = scale }
+    suspend fun setCaptionScale(scale: Float) = safeEdit { it[Keys.captionScale] = scale.finiteIn(0.75f..2f, 1f) }
     suspend fun setCaptionTextColor(color: CaptionTextColor) = safeEdit { it[Keys.captionTextColor] = color.name }
     suspend fun setCaptionBackground(background: CaptionBackground) = safeEdit { it[Keys.captionBackground] = background.name }
     suspend fun setEqEnabled(enabled: Boolean) = safeEdit { it[Keys.eqEnabled] = enabled }
     suspend fun setEqLevels(levels: List<Float>) = safeEdit {
-        it[Keys.eqLevels] = levels.joinToString(",")
+        it[Keys.eqLevels] = levels.map { level -> level.finiteIn(0f..1f, 0.5f) }.joinToString(",")
     }
     suspend fun setBassBoost(strength: Float) = safeEdit {
         it[Keys.bassBoost] = strength.coerceIn(0f, 1f)
@@ -386,18 +381,29 @@ class PlayerPrefs(context: Context) {
         it[Keys.playlists] = encodePlaylists(decodePlaylists(it[Keys.playlists]) - name)
     }
 
-    private val booleanSettings = listOf(Keys.resume, Keys.autoplay, Keys.dynamicColor, Keys.eqEnabled)
-    private val floatSettings = listOf(Keys.speed, Keys.captionScale)
+    private val booleanSettings = listOf(
+        Keys.resume, Keys.autoplay, Keys.dynamicColor, Keys.eqEnabled,
+        Keys.liteMode, Keys.highQualityThumbnails, Keys.scanAllFolders,
+    )
+    private val floatSettings = listOf(
+        Keys.speed, Keys.videoSpeed, Keys.audioSpeed, Keys.captionScale,
+        Keys.bassBoost, Keys.virtualizer, Keys.loudnessGain,
+    )
     private val textSettings = listOf(
         Keys.theme, Keys.accent, Keys.customAccent, Keys.videoSort, Keys.audioSort,
         Keys.captionTextColor, Keys.captionBackground, Keys.eqLevels,
+        Keys.includedScanFolders,
     )
+    private val intSettings = listOf(Keys.privateAutoLockMinutes)
+
+    private val allSettingKeys: List<Preferences.Key<*>> =
+        booleanSettings + floatSettings + textSettings + intSettings
 
     /** Settings, history and resume positions, without anything private. */
     suspend fun backupExtras(payload: BackupPayload): BackupPayload {
         val prefs = dataStore.data.first()
         val hidden = decodeIdSet(prefs[Keys.privateIds])
-        val settings = (booleanSettings + floatSettings + textSettings)
+        val settings = allSettingKeys
             .mapNotNull { key -> prefs[key]?.let { key.name to it.toString() } }.toMap()
         return payload.copy(
             history = decodeTracks(prefs[Keys.history]).filterNot { it.id in hidden },
@@ -415,17 +421,47 @@ class PlayerPrefs(context: Context) {
 
     suspend fun restoreBackup(payload: BackupPayload, replace: Boolean) = safeEdit { prefs ->
         if (replace) {
-            booleanSettings.forEach { key -> payload.settings[key.name]?.let { prefs[key] = it.toBoolean() } }
-            floatSettings.forEach { key -> payload.settings[key.name]?.toFloatOrNull()?.let { prefs[key] = it } }
-            textSettings.forEach { key -> payload.settings[key.name]?.let { prefs[key] = it } }
+            allSettingKeys.forEach { key -> prefs.remove(key) }
+            booleanSettings.forEach { key ->
+                payload.settings[key.name]?.toBooleanStrictOrNull()?.let { prefs[key] = it }
+            }
+            floatSettings.forEach { key ->
+                payload.settings[key.name]?.let { raw ->
+                    val value = raw.toFloatOrNull()?.takeIf { it.isFinite() } ?: return@let
+                    prefs[key] = when (key) {
+                        Keys.speed, Keys.videoSpeed, Keys.audioSpeed -> value.coerceIn(0.25f, 3f)
+                        Keys.captionScale -> value.coerceIn(0.75f, 2f)
+                        Keys.bassBoost, Keys.virtualizer, Keys.loudnessGain -> value.coerceIn(0f, 1f)
+                        else -> value
+                    }
+                }
+            }
+            textSettings.forEach { key ->
+                val raw = payload.settings[key.name] ?: return@forEach
+                when (key) {
+                    Keys.theme -> ThemeMode.entries.firstOrNull { it.name == raw }?.let { prefs[key] = it.name }
+                    Keys.accent -> Accent.entries.firstOrNull { it.name == raw }?.let { prefs[key] = it.name }
+                    Keys.captionTextColor -> CaptionTextColor.entries.firstOrNull { it.name == raw }?.let { prefs[key] = it.name }
+                    Keys.captionBackground -> CaptionBackground.entries.firstOrNull { it.name == raw }?.let { prefs[key] = it.name }
+                    Keys.eqLevels -> prefs[key] = parseEqLevels(raw).joinToString(",")
+                    else -> prefs[key] = raw
+                }
+            }
+            intSettings.forEach { key ->
+                payload.settings[key.name]?.toIntOrNull()?.let { prefs[key] = it.coerceIn(0, 60) }
+            }
         }
-        if (payload.history.isNotEmpty()) {
-            val old = if (replace) emptyList() else decodeTracks(prefs[Keys.history])
-            prefs[Keys.history] = encodeTracks((old + payload.history).distinctBy { it.id }.take(MAX_HISTORY))
+        val newHistory = if (replace) payload.history else decodeTracks(prefs[Keys.history]) + payload.history
+        if (newHistory.isEmpty()) {
+            prefs.remove(Keys.history)
+        } else {
+            prefs[Keys.history] = encodeTracks(newHistory.distinctBy { it.id }.take(MAX_HISTORY))
         }
-        if (payload.positions.isNotEmpty()) {
-            val old = decodePositions(prefs[Keys.positions])
-            prefs[Keys.positions] = encodePositions(if (replace) payload.positions else payload.positions + old)
+        val newPositions = if (replace) payload.positions else payload.positions + decodePositions(prefs[Keys.positions])
+        if (newPositions.isEmpty()) {
+            prefs.remove(Keys.positions)
+        } else {
+            prefs[Keys.positions] = encodePositions(newPositions)
         }
         val newPlaylists = if (replace) {
             payload.playlists
@@ -646,6 +682,12 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.playlists] = encodePlaylists(
             decodePlaylists(prefs[Keys.playlists]).mapValues { (_, tracks) -> apply(tracks) }
         )
+        prefs[Keys.subtitled] = encodeTracks(apply(decodeTracks(prefs[Keys.subtitled])))
+        prefs[Keys.queue]?.let { raw ->
+            TrackCodec.decodeQueue(raw)?.let { queue ->
+                prefs[Keys.queue] = TrackCodec.encodeQueue(queue.copy(items = apply(queue.items)))
+            }
+        }
     }
 
     /** Forgets deleted private items completely. */
@@ -677,11 +719,17 @@ class PlayerPrefs(context: Context) {
         prefs[Keys.history] = encodeTracks(updated)
     }
 
-    suspend fun renameLocalTrack(id: String, title: String, uri: String? = null) = safeEdit { prefs ->
-        val tracks = decodeTracks(prefs[Keys.localTracks]).map {
-            if (it.id == id) it.copy(title = title, uri = uri ?: it.uri) else it
-        }
-        prefs[Keys.localTracks] = encodeTracks(tracks)
+    suspend fun renameLocalTrack(
+        id: String,
+        title: String,
+        uri: String? = null,
+        displayName: String? = null,
+    ) = updateTracks(setOf(id)) { track ->
+        track.copy(
+            title = title,
+            uri = uri ?: track.uri,
+            restoreDisplayName = displayName ?: track.restoreDisplayName,
+        )
     }
 
     suspend fun removeFromHistory(ids: Collection<String>) = safeEdit { prefs ->
@@ -738,6 +786,16 @@ class PlayerPrefs(context: Context) {
 
     private fun decodeIdSet(raw: String?): Set<String> =
         raw?.split('\n')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+    private fun parseEqLevels(raw: String?): List<Float> {
+        val values = raw?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }
+            ?: return PlayerSettings.DEFAULT_EQ_LEVELS
+        if (values.size != 5 || values.any { !it.isFinite() }) return PlayerSettings.DEFAULT_EQ_LEVELS
+        return values.map { it.coerceIn(0f, 1f) }
+    }
+
+    private fun Float.finiteIn(range: ClosedFloatingPointRange<Float>, default: Float): Float =
+        if (isFinite()) coerceIn(range) else default
 
     private object Keys {
         val theme = stringPreferencesKey("theme")

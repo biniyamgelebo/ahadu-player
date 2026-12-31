@@ -65,10 +65,24 @@ object BackupCodec {
         require(raw.isNotBlank()) { "The backup file is empty." }
         val root = prettyJson.parseToJsonElement(raw).jsonObject
         val format = root["format"]?.jsonPrimitive?.contentOrNull
-        if (format != null && format != BackupPayload.FORMAT_ID) {
+        if (format != BackupPayload.FORMAT_ID) {
             error("This file is not an Ahadu backup.")
         }
-        val version = root["version"]?.jsonPrimitive?.intOrNull ?: BackupPayload.CURRENT_VERSION
+        val versionElement = root["version"]?.jsonPrimitive
+        if (versionElement == null || versionElement.isString) {
+            error("This backup file is missing its version.")
+        }
+        val version = versionElement.intOrNull
+            ?: error("This backup file is missing its version.")
+        if (version !in 1..BackupPayload.CURRENT_VERSION) {
+            error(
+                if (version > BackupPayload.CURRENT_VERSION) {
+                    "This backup was made by a newer version of Ahadu."
+                } else {
+                    "This backup version is not supported."
+                }
+            )
+        }
         val exportedAt = root["exportedAtMs"]?.jsonPrimitive?.longOrNull ?: 0L
         val favorites = (root["favoriteIds"] as? JsonArray)
             ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) }
@@ -85,9 +99,6 @@ object BackupCodec {
                 playlists[trimmed] = tracks
             }
         }
-        if (playlists.isEmpty() && favorites.isEmpty() && format == null) {
-            error("No playlists or favorites were found in this file.")
-        }
         BackupPayload(
             version = version,
             exportedAtMs = exportedAt,
@@ -99,7 +110,9 @@ object BackupCodec {
                 }
                 .orEmpty(),
             positions = (root["positions"] as? JsonObject)
-                ?.mapNotNull { (id, value) -> value.jsonPrimitive.longOrNull?.let { id to it } }
+                ?.mapNotNull { (id, value) ->
+                    value.jsonPrimitive.longOrNull?.takeIf { it >= 0 }?.let { id to it }
+                }
                 ?.toMap().orEmpty(),
             settings = (root["settings"] as? JsonObject)
                 ?.mapNotNull { (name, value) -> value.jsonPrimitive.contentOrNull?.let { name to it } }

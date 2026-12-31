@@ -100,4 +100,22 @@ class NewFeaturesTest {
         assertTrue(BackupCodec.decode("""{"format":"other-app","version":1}""").isFailure)
         assertTrue(BackupCodec.decode("""{"unrelated":true}""").isFailure)
     }
+
+    @Test
+    fun backupRequiresSupportedVersion() {
+        assertTrue(BackupCodec.decode("""{"format":"ahadu-backup"}""").isFailure)
+        assertTrue(BackupCodec.decode("""{"format":"ahadu-backup","version":"1"}""").isFailure)
+        assertTrue(BackupCodec.decode("""{"format":"ahadu-backup","version":0}""").isFailure)
+        assertTrue(
+            BackupCodec.decode("""{"format":"ahadu-backup","version":99}""").isFailure
+        )
+    }
+
+    @Test
+    fun backupDropsNegativeResumePositions() {
+        val decoded = BackupCodec.decode(
+            """{"format":"ahadu-backup","version":1,"positions":{"a":-5,"b":120}}"""
+        ).getOrThrow()
+        assertEquals(mapOf("b" to 120L), decoded.positions)
+    }
 }
