@@ -2068,20 +2068,7 @@ private fun MediaFilterRow(
         border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            colors.primary.copy(alpha = 0.10f),
-                            colors.secondary.copy(alpha = 0.04f),
-                            colors.surfaceContainerLow.copy(alpha = 0f),
-                        )
-                    )
-                ),
-        ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
                 SectionLabel(
                     title = "Browse",
                     icon = Icons.Rounded.FilterList,
@@ -2133,7 +2120,6 @@ private fun MediaFilterRow(
             }
         }
     }
-}
 
 @Composable
 fun LibrarySearchField(
