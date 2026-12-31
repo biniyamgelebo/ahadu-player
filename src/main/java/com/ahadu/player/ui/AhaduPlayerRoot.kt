@@ -103,6 +103,7 @@ private enum class Overlay { Settings, Appearance, Equalizer, Private, ThemeStor
 fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     val context = LocalContext.current
     val queue by viewModel.queue.collectAsStateWithLifecycle()
+    var uiReady by remember { mutableStateOf(false) }
 
     var tab by rememberSaveable { mutableStateOf(Tab.Videos) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
@@ -111,6 +112,11 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     val snackbar = remember { SnackbarHostState() }
     val videoGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val musicListState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        uiReady = true
+    }
 
     var privateMoveToken by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingPrivateMove by viewModel.privateMoveRequest.collectAsStateWithLifecycle()
@@ -324,34 +330,42 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
             ) { target ->
                 when (target) {
                     Tab.Videos -> {
-                        val mediaId by remember(viewModel) {
-                            viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
-                        }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
-                        val isPlaying by remember(viewModel) {
-                            viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
-                        }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
-                        VideoLibraryScreen(
-                            viewModel = viewModel,
-                            currentMediaId = mediaId,
-                            isPlaying = isPlaying,
-                            modifier = Modifier.padding(padding),
-                            gridState = videoGridState,
-                        )
+                        if (!uiReady) {
+                            Box(Modifier.fillMaxSize().padding(padding))
+                        } else {
+                            val mediaId by remember(viewModel) {
+                                viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
+                            val isPlaying by remember(viewModel) {
+                                viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
+                            VideoLibraryScreen(
+                                viewModel = viewModel,
+                                currentMediaId = mediaId,
+                                isPlaying = isPlaying,
+                                modifier = Modifier.padding(padding),
+                                gridState = videoGridState,
+                            )
+                        }
                     }
                     Tab.Music -> {
-                        val mediaId by remember(viewModel) {
-                            viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
-                        }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
-                        val isPlaying by remember(viewModel) {
-                            viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
-                        }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
-                        MusicLibraryScreen(
-                            viewModel = viewModel,
-                            currentMediaId = mediaId,
-                            isPlaying = isPlaying,
-                            modifier = Modifier.padding(padding),
-                            listState = musicListState,
-                        )
+                        if (!uiReady) {
+                            Box(Modifier.fillMaxSize().padding(padding))
+                        } else {
+                            val mediaId by remember(viewModel) {
+                                viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
+                            val isPlaying by remember(viewModel) {
+                                viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
+                            MusicLibraryScreen(
+                                viewModel = viewModel,
+                                currentMediaId = mediaId,
+                                isPlaying = isPlaying,
+                                modifier = Modifier.padding(padding),
+                                listState = musicListState,
+                            )
+                        }
                     }
                     Tab.Queue -> QueueScreen(
                         viewModel = viewModel,
