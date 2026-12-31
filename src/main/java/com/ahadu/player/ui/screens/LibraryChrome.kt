@@ -135,7 +135,7 @@ internal fun GradientActionButton(
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else 0.38f
     CompositionLocalProvider(
-        LocalContentColor provides Color.White.copy(alpha = if (enabled) 1f else 0.88f)
+        LocalContentColor provides Color.White.copy(alpha = if (enabled) 1f else 0.82f)
     ) {
         Box(
             modifier = modifier
