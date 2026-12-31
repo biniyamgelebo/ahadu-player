@@ -1047,14 +1047,10 @@ private fun FeatureCard(
             .height(112.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.linearGradient(colors))
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(14.dp),
     ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(Color.Black.copy(alpha = 0.18f))
-        )
-        Column(Modifier.padding(14.dp)) {
+        Column {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
@@ -1064,16 +1060,15 @@ private fun FeatureCard(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.92f),
+                color = Color.White.copy(alpha = 0.90f),
             )
         }
         Icon(
             icon,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.28f),
+            tint = Color.White.copy(alpha = 0.30f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(10.dp)
                 .size(44.dp),
         )
     }
