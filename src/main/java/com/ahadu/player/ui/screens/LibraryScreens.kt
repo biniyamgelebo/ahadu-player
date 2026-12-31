@@ -182,8 +182,9 @@ private data class VideoLibraryContent(
 @Composable
 private fun rememberMediaAccess(viewModel: PlayerViewModel): MediaAccess {
     val context = LocalContext.current
-    var granted by remember { mutableStateOf(hasMediaPermission(context)) }
-    var previousGranted by remember { mutableStateOf(granted) }
+    var granted by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(false) }
+    var previousGranted by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -192,10 +193,17 @@ private fun rememberMediaAccess(viewModel: PlayerViewModel): MediaAccess {
             viewModel.loadDeviceMedia()
         }
     }
-    LaunchedEffect(granted) {
+    LaunchedEffect(Unit) {
+        // Avoid a binder permission check during the very first composition frame.
+        androidx.compose.runtime.withFrameNanos { }
+        granted = hasMediaPermission(context)
+        checked = true
+    }
+    LaunchedEffect(granted, checked) {
+        if (!checked) return@LaunchedEffect
         if (granted) {
             // Let the first library frame render before scanning MediaStore.
-            kotlinx.coroutines.delay(120)
+            kotlinx.coroutines.delay(80)
             viewModel.loadDeviceMedia()
         } else if (previousGranted) {
             viewModel.onMediaAccessRevoked()
