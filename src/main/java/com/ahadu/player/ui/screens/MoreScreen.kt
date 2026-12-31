@@ -95,6 +95,7 @@ fun MoreScreen(
         Wordmark(subtitle = "Tools for your media")
         Spacer(Modifier.height(16.dp))
 
+        val featureColors = MaterialTheme.colorScheme
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FeatureCard(
                 title = "Look & feel",
@@ -104,7 +105,7 @@ fun MoreScreen(
                     settings.themeMode.name.lowercase().replaceFirstChar { it.uppercase() }
                 },
                 icon = Icons.Rounded.Palette,
-                colors = listOf(Color(0xFF34D399), Color(0xFF0EA5A5)),
+                colors = listOf(featureColors.primary, featureColors.secondary),
                 modifier = Modifier.weight(1f),
                 onClick = onOpenAppearance,
             )
@@ -112,7 +113,7 @@ fun MoreScreen(
                 title = "Equalizer",
                 subtitle = if (settings.eqEnabled) "On · bass to treble" else "Off · bass to treble",
                 icon = Icons.Rounded.Equalizer,
-                colors = listOf(Color(0xFFFB923C), Color(0xFFF43F5E)),
+                colors = listOf(featureColors.secondary, featureColors.tertiary),
                 modifier = Modifier.weight(1f),
                 onClick = onOpenEqualizer,
             )
@@ -123,7 +124,7 @@ fun MoreScreen(
                 title = "Private",
                 subtitle = "${privateIds.size} hidden",
                 icon = Icons.Rounded.VisibilityOff,
-                colors = listOf(Color(0xFFFBBF24), Color(0xFFF59E0B)),
+                colors = listOf(featureColors.tertiary, featureColors.primary),
                 modifier = Modifier.weight(1f),
                 onClick = onOpenPrivate,
             )
@@ -131,21 +132,27 @@ fun MoreScreen(
                 title = "Video to audio",
                 subtitle = "Extract audio from video",
                 icon = Icons.Rounded.Movie,
-                colors = listOf(Color(0xFF8B5CF6), Color(0xFF3B82F6)),
+                colors = listOf(featureColors.primary, featureColors.tertiary),
                 modifier = Modifier.weight(1f),
                 onClick = { showConverter = true },
             )
         }
 
         Spacer(Modifier.height(22.dp))
-        Text("Explore", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
+        Text(
+            "EXPLORE",
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.1.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
         Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
                 MoreRow(Icons.Rounded.Settings, "Settings", "Theme, playback, subtitles", onOpenSettings)
                 MoreRow(Icons.Rounded.Movie, "Supported media", "Formats this player can open") { showFormats = true }
                 MoreRow(Icons.Rounded.Info, "About Ahadu Media Player", "Version ${BuildConfig.VERSION_NAME}") { showAbout = true }
@@ -1071,33 +1078,51 @@ private fun MoreRow(
     subtitle: String,
     onClick: (() -> Unit)?,
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 11.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(Modifier.size(16.dp))
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            colors.primary.copy(alpha = 0.20f),
+                            colors.secondary.copy(alpha = 0.12f),
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.size(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
             )
         }
         if (onClick != null) {
             Icon(
                 Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = colors.onSurfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
