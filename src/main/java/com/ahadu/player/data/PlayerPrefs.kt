@@ -89,7 +89,7 @@ data class PlayerSettings(
     val audioSort: String = "name",
     val liteMode: Boolean = false,
     val privateAutoLockMinutes: Int = 0,
-    val highQualityThumbnails: Boolean = true,
+    val highQualityThumbnails: Boolean = false,
     val scanAllFolders: Boolean = true,
     val includedScanFolders: Set<String> = emptySet(),
 ) {
@@ -156,7 +156,7 @@ class PlayerPrefs(context: Context) {
             audioSort = prefs[Keys.audioSort] ?: "name",
             liteMode = prefs[Keys.liteMode] ?: false,
             privateAutoLockMinutes = (prefs[Keys.privateAutoLockMinutes] ?: 0).coerceIn(0, 60),
-            highQualityThumbnails = prefs[Keys.highQualityThumbnails] ?: true,
+            highQualityThumbnails = prefs[Keys.highQualityThumbnails] ?: false,
             scanAllFolders = prefs[Keys.scanAllFolders] ?: true,
             includedScanFolders = decodeIdSet(prefs[Keys.includedScanFolders]),
             eqEnabled = prefs[Keys.eqEnabled] ?: false,

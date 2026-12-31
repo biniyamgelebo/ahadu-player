@@ -32,18 +32,18 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 
 object UiPerf {
-    @Volatile var highQualityThumbnails: Boolean = true
+    @Volatile var highQualityThumbnails: Boolean = false
     @Volatile var liteMode: Boolean = false
 }
 
 private val videoThumbnailCache = object : LruCache<String, Bitmap>(
-    (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceAtLeast(1024),
+    (Runtime.getRuntime().maxMemory() / 1024L / 12L).toInt().coerceAtLeast(768),
 ) {
     override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(4)
+private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(2)
 
 /** Video frame preview for library rows, loaded off the main thread. */
 @Composable
