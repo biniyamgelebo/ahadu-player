@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -84,6 +85,7 @@ fun QueueScreen(
     onBrowseVideos: () -> Unit = {},
     onBrowseMusic: () -> Unit = {},
 ) {
+    val colors = MaterialTheme.colorScheme
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lastCleared by viewModel.lastClearedQueue.collectAsStateWithLifecycle()
     val undoDepth by viewModel.undoDepth.collectAsStateWithLifecycle()
@@ -110,22 +112,57 @@ fun QueueScreen(
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(16.dp))
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+            shape = RoundedCornerShape(26.dp),
+            color = colors.surfaceContainerLow.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Playlist", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    Text(
-                        "${queue.items.size} items · saved for next time",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                colors.primary.copy(alpha = 0.24f),
+                                colors.secondary.copy(alpha = 0.10f),
+                                colors.surfaceContainerLow.copy(alpha = 0f),
+                            )
+                        )
                     )
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GradientIconTile(
+                        Icons.AutoMirrored.Rounded.QueueMusic,
+                        size = 46.dp,
+                        corner = 15.dp,
+                        iconSize = 23.dp,
+                    )
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Playlist",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        )
+                        Text(
+                            "${queue.items.size} items · saved for next time",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.primary.copy(alpha = 0.13f),
+                    ) {
+                        Text(
+                            "${queue.items.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = colors.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
         }
@@ -152,13 +189,14 @@ fun QueueScreen(
 
         queue.current?.let { current ->
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
             ) {
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(26.dp))
                         .background(
                             Brush.linearGradient(
                                 listOf(
@@ -167,7 +205,7 @@ fun QueueScreen(
                                 )
                             )
                         )
-                        .padding(14.dp),
+                        .padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (current.kind == MediaKind.Video) {
@@ -243,8 +281,9 @@ fun QueueScreen(
 
         if (lastCleared != null) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(14.dp),
+                color = colors.primary.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.18f)),
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             ) {
                 Row(
@@ -254,6 +293,7 @@ fun QueueScreen(
                     Text(
                         "Playlist cleared",
                         style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = viewModel::undoClearQueue) { Text("Undo") }
@@ -269,23 +309,20 @@ fun QueueScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(72.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.QueueMusic,
-                            contentDescription = null,
-                            modifier = Modifier.size(34.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Text("Your playlist is empty", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
+                GradientIconTile(
+                    Icons.AutoMirrored.Rounded.QueueMusic,
+                    size = 76.dp,
+                    corner = 27.dp,
+                    iconSize = 36.dp,
+                    filled = true,
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Your playlist is empty",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
+                Spacer(Modifier.height(5.dp))
                 Text(
                     "Play something from your library and it will show up here.",
                     style = MaterialTheme.typography.bodySmall,
@@ -293,17 +330,35 @@ fun QueueScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onBrowseVideos) {
+                    GradientActionButton(
+                        onClick = onBrowseVideos,
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
                         Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Browse videos")
+                        Text("Browse videos", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     }
-                    OutlinedButton(onClick = onBrowseMusic) {
-                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Browse music")
+                    Surface(
+                        onClick = onBrowseMusic,
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp), tint = colors.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Browse music",
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                color = colors.onSurface,
+                            )
+                        }
                     }
                 }
             }
@@ -337,10 +392,10 @@ fun QueueScreen(
                     )
                     Surface(
                         onClick = { searchOpen = true },
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(15.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(42.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -396,17 +451,18 @@ private fun QueueRow(
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
+    val rowColors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(22.dp),
         color = if (isCurrent) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+            rowColors.primary.copy(alpha = 0.08f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+            rowColors.surfaceContainerLow.copy(alpha = 0.92f)
         },
         border = BorderStroke(
             1.dp,
-            if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)
+            if (isCurrent) rowColors.primary.copy(alpha = 0.30f)
+            else rowColors.outline.copy(alpha = 0.10f)
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -421,53 +477,90 @@ private fun QueueRow(
                         menuOpen = true
                     },
                 )
-                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                .padding(start = 10.dp, top = 9.dp, bottom = 9.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "${index + 1}",
-                style = MaterialTheme.typography.labelMedium,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(26.dp),
-            )
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(
+                        if (isCurrent) {
+                            Modifier.background(
+                                Brush.linearGradient(
+                                    listOf(rowColors.primary, rowColors.secondary)
+                                )
+                            )
+                        } else {
+                            Modifier.background(rowColors.surfaceVariant.copy(alpha = 0.65f))
+                        }
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "${index + 1}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (isCurrent) Color.White else rowColors.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             if (track.kind == MediaKind.Video) {
                 VideoThumbnail(
                     uri = track.uri,
-                    modifier = Modifier.size(width = 60.dp, height = 40.dp),
-                    corner = 10.dp,
+                    modifier = Modifier.size(width = 68.dp, height = 44.dp),
+                    corner = 13.dp,
                 )
             } else {
                 Artwork(
                     uri = track.artworkUri,
                     title = track.title,
-                    modifier = Modifier.size(42.dp),
-                    corner = 12.dp,
+                    modifier = Modifier.size(46.dp),
+                    corner = 14.dp,
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     track.title,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isCurrent) {
+                        androidx.compose.ui.text.font.FontWeight.SemiBold
+                    } else {
+                        androidx.compose.ui.text.font.FontWeight.Medium
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    track.artist ?: track.album ?: track.folder ?: "",
+                    track.artist.cleanTag() ?: track.album.cleanTag() ?: track.folder ?: "",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isCurrent) rowColors.primary.copy(alpha = 0.85f) else rowColors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (isCurrent) {
-                Icon(
-                    Icons.Rounded.GraphicEq,
-                    contentDescription = "Now playing",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(end = 4.dp),
-                )
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(rowColors.primary, rowColors.secondary)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.GraphicEq,
+                        contentDescription = "Now playing",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {

@@ -1,6 +1,8 @@
 package com.ahadu.player.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.Icons
@@ -28,14 +34,18 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +67,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +79,7 @@ import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
 import com.ahadu.player.data.cleanTag
 import com.ahadu.player.ui.components.Artwork
+import com.ahadu.player.ui.components.ModernDropdownMenu
 import com.ahadu.player.ui.components.VideoThumbnail
 
 /**
@@ -114,24 +128,36 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilledTonalButton(
+        GradientActionButton(
             onClick = { name = ""; savingQueue = true },
             enabled = canSave,
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp),
         ) {
             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Save", style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(5.dp))
+            Text("Save", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         }
-        FilledTonalButton(
+        Surface(
             onClick = { browsing = true },
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("My playlists", style = MaterialTheme.typography.labelMedium)
+            Row(
+                Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.QueueMusic,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(5.dp))
+                Text("My playlists", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 
@@ -250,47 +276,66 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        GradientIconTile(
+                            Icons.AutoMirrored.Rounded.QueueMusic,
+                            size = 46.dp,
+                            corner = 15.dp,
+                            iconSize = 23.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("My playlists", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "My playlists",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
                             Text(
                                 "${playlists.size} saved · reorder, rename & add from library",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
                         }
-                        FilledTonalButton(
+                        GradientActionButton(
                             onClick = { name = ""; creatingNew = true },
                             shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("New")
+                            Text("New", fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Spacer(Modifier.height(14.dp))
                     if (playlists.isEmpty()) {
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = colors.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(26.dp),
+                            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                Modifier.padding(24.dp),
+                                Modifier.padding(28.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Icon(
+                                GradientIconTile(
                                     Icons.AutoMirrored.Rounded.QueueMusic,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(36.dp),
+                                    size = 64.dp,
+                                    corner = 22.dp,
+                                    iconSize = 30.dp,
+                                    filled = true,
                                 )
-                                Spacer(Modifier.height(8.dp))
-                                Text("No playlists yet", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    "No playlists yet",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(5.dp))
                                 Text(
                                     "Create a playlist or add songs from anywhere in your library.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 )
                             }
                         }
@@ -303,17 +348,39 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                         ) {
                             items(visiblePlaylists.entries.toList(), key = { it.key }) { (title, tracks) ->
                                 Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = colors.surface,
-                                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { editingPlaylist = title },
                                 ) {
                                     Row(
-                                        Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                        Modifier.padding(start = 11.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        Box(
+                                            Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(
+                                                            colors.primary.copy(alpha = 0.24f),
+                                                            colors.secondary.copy(alpha = 0.14f),
+                                                        )
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Rounded.QueueMusic,
+                                                contentDescription = null,
+                                                tint = colors.primary,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                        Spacer(Modifier.width(11.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 title,
@@ -328,31 +395,43 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                                 color = colors.onSurfaceVariant,
                                             )
                                         }
-                                        IconButton(
+                                        Surface(
                                             onClick = {
                                                 viewModel.playPlaylist(title)
                                                 browsing = false
                                             },
                                             enabled = tracks.isNotEmpty(),
+                                            shape = CircleShape,
+                                            color = if (tracks.isNotEmpty()) {
+                                                colors.primary.copy(alpha = 0.13f)
+                                            } else {
+                                                colors.surfaceVariant.copy(alpha = 0.5f)
+                                            },
+                                            modifier = Modifier.size(40.dp),
                                         ) {
-                                            Icon(
-                                                Icons.Rounded.PlayArrow,
-                                                contentDescription = "Play $title",
-                                                tint = if (tracks.isNotEmpty()) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.35f),
-                                            )
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    Icons.Rounded.PlayArrow,
+                                                    contentDescription = "Play $title",
+                                                    tint = if (tracks.isNotEmpty()) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.35f),
+                                                    modifier = Modifier.size(21.dp),
+                                                )
+                                            }
                                         }
                                         IconButton(onClick = { name = title; renamingPlaylist = title }) {
                                             Icon(
                                                 Icons.Rounded.Edit,
                                                 contentDescription = "Rename $title",
-                                                modifier = Modifier.size(20.dp),
+                                                modifier = Modifier.size(19.dp),
+                                                tint = colors.onSurfaceVariant,
                                             )
                                         }
                                         IconButton(onClick = { deletingPlaylist = title }) {
                                             Icon(
                                                 Icons.Rounded.DeleteOutline,
                                                 contentDescription = "Delete $title",
-                                                modifier = Modifier.size(20.dp),
+                                                modifier = Modifier.size(19.dp),
+                                                tint = colors.error.copy(alpha = 0.85f),
                                             )
                                         }
                                     }
@@ -375,13 +454,26 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                         .padding(bottom = 24.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { editingPlaylist = null }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to playlists")
+                        Surface(
+                            onClick = { editingPlaylist = null },
+                            shape = CircleShape,
+                            color = colors.surfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.size(42.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back to playlists",
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
                         }
+                        Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 activeName,
                                 style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -391,30 +483,51 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                 color = colors.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = { name = activeName; renamingPlaylist = activeName }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Rename playlist")
+                        Surface(
+                            onClick = { name = activeName; renamingPlaylist = activeName },
+                            shape = CircleShape,
+                            color = colors.primary.copy(alpha = 0.12f),
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Rename playlist",
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                        GradientActionButton(
                             onClick = { viewModel.playPlaylist(activeName); browsing = false },
                             enabled = tracks.isNotEmpty() && !selectionMode,
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 12.dp),
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Play all")
+                            Text("Play all", fontWeight = FontWeight.SemiBold)
                         }
-                        FilledTonalButton(
+                        Surface(
                             onClick = { pickingForPlaylist = activeName },
                             shape = RoundedCornerShape(50),
+                            color = colors.primary.copy(alpha = 0.12f),
+                            contentColor = colors.primary,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Add")
+                            Row(
+                                Modifier.padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -454,12 +567,38 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                     }
                     Spacer(Modifier.height(12.dp))
                     if (tracks.isEmpty()) {
-                        Text(
-                            "This playlist is empty. Tap \"Add tracks\" to pick songs or videos from your library.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 20.dp),
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                Modifier.padding(26.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                GradientIconTile(
+                                    Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                    size = 56.dp,
+                                    corner = 19.dp,
+                                    iconSize = 27.dp,
+                                    filled = true,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    "This playlist is empty",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Tap \"Add\" to pick songs or videos from your library.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
                     } else {
                         LazyColumn(
                             modifier = Modifier
@@ -470,13 +609,19 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                             itemsIndexed(tracks, key = { idx, t -> "$idx-${t.id}" }) { index, track ->
                                 val isSelected = index in selectedIndices
                                 val isDragging = draggingIndex == index
+                                var rowMenuOpen by remember(track.id, index) { mutableStateOf(false) }
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     color = when {
-                                        isDragging -> colors.primary.copy(alpha = 0.12f)
-                                        isSelected -> colors.secondaryContainer.copy(alpha = 0.55f)
-                                        else -> colors.surface
+                                        isDragging -> colors.primary.copy(alpha = 0.14f)
+                                        isSelected -> colors.primary.copy(alpha = 0.10f)
+                                        else -> colors.surfaceContainerLow.copy(alpha = 0.92f)
                                     },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isDragging || isSelected) colors.primary.copy(alpha = 0.28f)
+                                        else colors.outline.copy(alpha = 0.08f),
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .zIndex(if (isDragging) 1f else 0f)
@@ -523,29 +668,65 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                         },
                                 ) {
                                     Row(
-                                        Modifier.padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                                        Modifier.padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (selectionMode) {
-                                            Checkbox(
-                                                checked = isSelected,
-                                                onCheckedChange = {
-                                                    selectedIndices = if (it) selectedIndices + index else selectedIndices - index
-                                                },
+                                            Box(
+                                                Modifier
+                                                    .size(24.dp)
+                                                    .semantics {
+                                                        contentDescription = if (isSelected) "Selected" else "Not selected"
+                                                    }
+                                                    .then(
+                                                        if (isSelected) {
+                                                            Modifier.background(
+                                                                Brush.linearGradient(
+                                                                    listOf(colors.primary, colors.secondary)
+                                                                ),
+                                                                CircleShape,
+                                                            )
+                                                        } else {
+                                                            Modifier.border(
+                                                                1.6.dp,
+                                                                colors.outline.copy(alpha = 0.55f),
+                                                                CircleShape,
+                                                            )
+                                                        }
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(15.dp),
+                                                    )
+                                                }
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                        } else {
+                                            Icon(
+                                                Icons.Rounded.DragHandle,
+                                                contentDescription = "Drag to reorder",
+                                                tint = colors.onSurfaceVariant.copy(alpha = 0.55f),
+                                                modifier = Modifier.size(20.dp),
                                             )
+                                            Spacer(Modifier.width(4.dp))
                                         }
                                         if (track.kind == MediaKind.Video) {
                                             VideoThumbnail(
                                                 uri = track.uri,
-                                                modifier = Modifier.size(width = 48.dp, height = 34.dp),
-                                                corner = 8.dp,
+                                                modifier = Modifier.size(width = 54.dp, height = 36.dp),
+                                                corner = 11.dp,
                                             )
                                         } else {
                                             Artwork(
                                                 uri = track.artworkUri,
                                                 title = track.title,
-                                                modifier = Modifier.size(38.dp),
-                                                corner = 10.dp,
+                                                modifier = Modifier.size(42.dp),
+                                                corner = 12.dp,
                                             )
                                         }
                                         Spacer(Modifier.width(10.dp))
@@ -553,11 +734,15 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                             Text(
                                                 track.title,
                                                 style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
-                                                track.artist.cleanTag() ?: track.album.cleanTag() ?: "",
+                                                track.artist.cleanTag()
+                                                    ?: track.album.cleanTag()
+                                                    ?: track.folder
+                                                    ?: if (track.kind == MediaKind.Video) "Video" else "Audio",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = colors.onSurfaceVariant,
                                                 maxLines = 1,
@@ -565,25 +750,56 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                             )
                                         }
                                         if (!selectionMode) {
-                                            IconButton(
-                                                onClick = { viewModel.moveTrackInPlaylist(activeName, index, index - 1) },
-                                                enabled = index > 0,
-                                                modifier = Modifier.size(36.dp),
-                                            ) {
-                                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(18.dp))
-                                            }
-                                            IconButton(
-                                                onClick = { viewModel.moveTrackInPlaylist(activeName, index, index + 1) },
-                                                enabled = index < tracks.lastIndex,
-                                                modifier = Modifier.size(36.dp),
-                                            ) {
-                                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(18.dp))
-                                            }
-                                            IconButton(
-                                                onClick = { viewModel.removeTrackFromPlaylist(activeName, index) },
-                                                modifier = Modifier.size(36.dp),
-                                            ) {
-                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                            Box {
+                                                IconButton(
+                                                    onClick = { rowMenuOpen = true },
+                                                    modifier = Modifier.size(40.dp),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.MoreVert,
+                                                        contentDescription = "More options for ${track.title}",
+                                                        modifier = Modifier.size(20.dp),
+                                                        tint = colors.onSurfaceVariant,
+                                                    )
+                                                }
+                                                ModernDropdownMenu(
+                                                    expanded = rowMenuOpen,
+                                                    onDismissRequest = { rowMenuOpen = false },
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Move up") },
+                                                        leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
+                                                        enabled = index > 0,
+                                                        onClick = {
+                                                            rowMenuOpen = false
+                                                            viewModel.moveTrackInPlaylist(activeName, index, index - 1)
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("Move down") },
+                                                        leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
+                                                        enabled = index < tracks.lastIndex,
+                                                        onClick = {
+                                                            rowMenuOpen = false
+                                                            viewModel.moveTrackInPlaylist(activeName, index, index + 1)
+                                                        },
+                                                    )
+                                                    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                                                    DropdownMenuItem(
+                                                        text = { Text("Remove from playlist") },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                Icons.Rounded.DeleteOutline,
+                                                                contentDescription = null,
+                                                                tint = colors.error,
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            rowMenuOpen = false
+                                                            viewModel.removeTrackFromPlaylist(activeName, index)
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -618,6 +834,7 @@ private fun LibraryTrackPickerDialog(
     onAdd: (List<MediaTrack>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     var query by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     val filtered = remember(tracks, query) {
@@ -632,15 +849,21 @@ private fun LibraryTrackPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        title = { Text("Add to \"$playlistName\"") },
+        containerColor = colors.surface,
+        title = {
+            Text(
+                "Add to \"$playlistName\"",
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search library") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                LibrarySearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search library",
                 )
                 Spacer(Modifier.height(10.dp))
                 if (filtered.isEmpty()) {
@@ -654,50 +877,108 @@ private fun LibraryTrackPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 300.dp),
+                            .heightIn(max = 320.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         items(filtered, key = { it.id }) { track ->
                             val alreadyIn = track.id in existingIds
                             val checked = alreadyIn || track.id in selectedIds
-                            Row(
-                                Modifier
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = when {
+                                    checked -> colors.primary.copy(alpha = 0.10f)
+                                    alreadyIn -> colors.surfaceVariant.copy(alpha = 0.45f)
+                                    else -> colors.surfaceContainerLow.copy(alpha = 0.9f)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (checked) colors.primary.copy(alpha = 0.28f)
+                                    else colors.outline.copy(alpha = 0.08f),
+                                ),
+                                modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !alreadyIn) {
+                                    .selectable(
+                                        selected = checked,
+                                        enabled = !alreadyIn,
+                                        role = Role.Checkbox,
+                                    ) {
                                         selectedIds = if (track.id in selectedIds) {
                                             selectedIds - track.id
                                         } else {
                                             selectedIds + track.id
                                         }
-                                    }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    enabled = !alreadyIn,
-                                    onCheckedChange = {
-                                        if (!alreadyIn) {
-                                            selectedIds = if (it) selectedIds + track.id else selectedIds - track.id
-                                        }
                                     },
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        track.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        if (alreadyIn) "Already in playlist"
-                                        else track.artist.cleanTag() ?: track.album.cleanTag() ?: (if (track.kind == MediaKind.Video) "Video" else "Audio"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (track.kind == MediaKind.Video) {
+                                        VideoThumbnail(
+                                            uri = track.uri,
+                                            modifier = Modifier.size(width = 48.dp, height = 32.dp),
+                                            corner = 9.dp,
+                                        )
+                                    } else {
+                                        Artwork(
+                                            uri = track.artworkUri,
+                                            title = track.title,
+                                            modifier = Modifier.size(38.dp),
+                                            corner = 11.dp,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            track.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            if (alreadyIn) "Already in playlist"
+                                            else track.artist.cleanTag()
+                                                ?: track.album.cleanTag()
+                                                ?: (if (track.kind == MediaKind.Video) "Video" else "Audio"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        Modifier
+                                            .size(24.dp)
+                                            .then(
+                                                if (checked) {
+                                                    Modifier.background(
+                                                        Brush.linearGradient(
+                                                            listOf(colors.primary, colors.secondary)
+                                                        ),
+                                                        CircleShape,
+                                                    )
+                                                } else {
+                                                    Modifier.border(
+                                                        1.6.dp,
+                                                        colors.outline.copy(alpha = 0.5f),
+                                                        CircleShape,
+                                                    )
+                                                }
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (checked) {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -724,6 +1005,7 @@ fun AddToPlaylistDialog(
     viewModel: PlayerViewModel,
     onDismiss: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val privateIds by viewModel.privateIds.collectAsStateWithLifecycle()
     val visiblePlaylists = remember(playlists, privateIds) {
@@ -734,23 +1016,51 @@ fun AddToPlaylistDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
+        containerColor = colors.surface,
         title = {
             Text(
                 "Add to playlist",
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+                ) {
+                    Row(
+                        Modifier.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (track.kind == MediaKind.Video) {
+                            VideoThumbnail(
+                                uri = track.uri,
+                                modifier = Modifier.size(width = 48.dp, height = 32.dp),
+                                corner = 9.dp,
+                            )
+                        } else {
+                            Artwork(
+                                uri = track.artworkUri,
+                                title = track.title,
+                                modifier = Modifier.size(38.dp),
+                                corner = 11.dp,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            track.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -761,45 +1071,73 @@ fun AddToPlaylistDialog(
                         onValueChange = { newName = it.take(40) },
                         label = { Text("New playlist") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f),
                     )
-                    FilledTonalButton(
+                    GradientActionButton(
                         onClick = {
                             viewModel.addTrackToPlaylist(newName.trim(), track)
                             onDismiss()
                         },
                         enabled = newName.isNotBlank(),
-                        shape = RoundedCornerShape(50),
-                    ) { Text("Add") }
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 15.dp),
+                    ) { Text("Add", fontWeight = FontWeight.SemiBold) }
                 }
                 if (playlists.isNotEmpty()) {
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                    LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                    SectionLabel(
+                        title = "Your playlists",
+                        icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                        modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                    )
+                    LazyColumn(
+                        Modifier.heightIn(max = 240.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         items(visiblePlaylists.entries.toList(), key = { it.key }) { (title, tracks) ->
-                            Row(
-                                Modifier
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.surfaceContainerLow.copy(alpha = 0.9f),
+                                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.08f)),
+                                modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         viewModel.addTrackToPlaylist(title, track)
                                         onDismiss()
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    },
                             ) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.QueueMusic,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                Text(
-                                    "${tracks.size}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    GradientIconTile(
+                                        Icons.AutoMirrored.Rounded.QueueMusic,
+                                        size = 36.dp,
+                                        corner = 12.dp,
+                                        iconSize = 18.dp,
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = colors.primary.copy(alpha = 0.12f),
+                                    ) {
+                                        Text(
+                                            "${tracks.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

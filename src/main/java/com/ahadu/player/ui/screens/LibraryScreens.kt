@@ -24,6 +24,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -59,8 +60,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -85,6 +88,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -118,6 +122,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -513,7 +519,7 @@ fun VideoLibraryScreen(
             }
         } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ListHeader(label = "${visible.size} videos")
+                ListHeader(label = "${visible.size} videos", icon = Icons.Rounded.VideoLibrary)
             }
             itemsIndexed(visible, key = { _, track -> track.id }, contentType = { _, _ -> "video_row" }) { index, track ->
                 MusicRow(
@@ -1303,42 +1309,57 @@ fun MusicLibraryScreen(
         } else {
             if (albums.size > 1) {
                 item {
-                    Text(
-                        "Albums",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 4.dp),
+                    SectionLabel(
+                        title = "Albums",
+                        icon = Icons.Rounded.Album,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
                     )
+                    Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(albums, key = { it.name }, contentType = { "album_card" }) { album ->
-                            Column(
-                                Modifier
-                                    .width(108.dp)
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+                                modifier = Modifier
+                                    .width(124.dp)
                                     .clickable(onClickLabel = "Play ${album.name}") {
                                         viewModel.playAll(album.tracks)
-                                    }
+                                    },
                             ) {
-                                Artwork(
-                                    uri = album.artworkUri,
-                                    title = album.name,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(1f),
-                                    corner = 18.dp,
-                                )
-                                Text(
-                                    album.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
+                                Column(Modifier.padding(7.dp)) {
+                                    Artwork(
+                                        uri = album.artworkUri,
+                                        title = album.name,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f),
+                                        corner = 15.dp,
+                                    )
+                                    Spacer(Modifier.height(7.dp))
+                                    Text(
+                                        album.name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "${album.tracks.size} ${if (album.tracks.size == 1) "song" else "songs"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                }
                             }
                         }
                     }
                 }
             }
             item {
-                ListHeader(label = "${visible.size} songs")
+                ListHeader(label = "${visible.size} songs", icon = Icons.Rounded.LibraryMusic)
             }
             itemsIndexed(visible, key = { _, track -> track.id }, contentType = { _, _ -> "music_row" }) { index, track ->
                 MusicRow(
@@ -1403,17 +1424,18 @@ private fun MusicRow(
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
+    val rowColors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(22.dp),
         color = when {
-            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-            isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-            else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+            selected -> rowColors.primary.copy(alpha = 0.13f)
+            isCurrent -> rowColors.primary.copy(alpha = 0.07f)
+            else -> rowColors.surfaceContainerLow.copy(alpha = 0.92f)
         },
         border = BorderStroke(
             1.dp,
-            if (selected || isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)
+            if (selected || isCurrent) rowColors.primary.copy(alpha = 0.30f)
+            else rowColors.outline.copy(alpha = 0.10f)
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1428,34 +1450,57 @@ private fun MusicRow(
                     },
                     onClick = { if (selectionMode) onLongPress?.invoke() else onPlay() },
                 )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(start = 10.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selectionMode) {
-                Icon(
-                    if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (selected) "Selected" else "Not selected",
-                    tint = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                    },
-                    modifier = Modifier.size(24.dp),
-                )
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .semantics {
+                            contentDescription = if (selected) "Selected" else "Not selected"
+                        }
+                        .then(
+                            if (selected) {
+                                Modifier.background(
+                                    Brush.linearGradient(
+                                        listOf(rowColors.primary, rowColors.secondary)
+                                    ),
+                                    CircleShape,
+                                )
+                            } else {
+                                Modifier.border(
+                                    1.6.dp,
+                                    rowColors.outline.copy(alpha = 0.55f),
+                                    CircleShape,
+                                )
+                            }
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.width(10.dp))
             }
             if (track.kind == MediaKind.Video) {
                 VideoThumbnail(
                     uri = track.uri,
-                    modifier = Modifier.size(width = 68.dp, height = 44.dp),
-                    corner = 12.dp,
+                    modifier = Modifier.size(width = 74.dp, height = 48.dp),
+                    corner = 14.dp,
                 )
             } else {
                 Artwork(
                     uri = track.artworkUri,
                     title = track.title,
-                    modifier = Modifier.size(54.dp),
-                    corner = 14.dp,
+                    modifier = Modifier.size(52.dp),
+                    corner = 15.dp,
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -1481,25 +1526,36 @@ private fun MusicRow(
                 )
             }
             if (isCurrent) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    modifier = Modifier.size(30.dp),
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.secondary,
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
-                            contentDescription = "Now playing",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                    Icon(
+                        if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
+                        contentDescription = "Now playing",
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp),
+                    )
                 }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(6.dp))
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options for ${track.title}")
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = "More options for ${track.title}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 ModernDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
@@ -1583,22 +1639,14 @@ private fun AddMediaButton(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Surface(
+        GradientActionButton(
             onClick = { open = true },
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Add", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            }
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Add", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
         ModernDropdownMenu(
             expanded = open,
@@ -1901,19 +1949,24 @@ private fun RecentlyPlayed(
     var menuTrack by remember { mutableStateOf<MediaTrack?>(null) }
     val haptics = LocalHapticFeedback.current
     Column(Modifier.padding(top = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClear) { Text("Clear") }
-        }
+        SectionLabel(
+            title = title,
+            icon = Icons.Rounded.History,
+            trailing = {
+                TextButton(
+                    onClick = onClear,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                ) { Text("Clear") }
+            },
+        )
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(tracks, key = { it.id }, contentType = { "recent_item" }) { track ->
                 Box {
                     Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-                        tonalElevation = 1.dp,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
                         modifier = Modifier.combinedClickable(
                             onClickLabel = "Play ${track.title}",
                             onLongClickLabel = "Options for ${track.title}",
@@ -1925,26 +1978,27 @@ private fun RecentlyPlayed(
                         ),
                     ) {
                         Row(
-                            Modifier.padding(4.dp).padding(end = 12.dp),
+                            Modifier.padding(5.dp).padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (track.kind == MediaKind.Video) {
-                                VideoThumbnail(track.uri, Modifier.size(36.dp), corner = 18.dp)
+                                VideoThumbnail(track.uri, Modifier.size(42.dp), corner = 13.dp)
                             } else {
                                 Artwork(
                                     uri = track.artworkUri,
                                     title = track.title,
-                                    modifier = Modifier.size(36.dp),
-                                    corner = 18.dp,
+                                    modifier = Modifier.size(42.dp),
+                                    corner = 13.dp,
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 track.title,
                                 style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 150.dp),
+                                modifier = Modifier.widthIn(max = 140.dp),
                             )
                         }
                     }
@@ -2009,11 +2063,10 @@ private fun MediaFilterRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                "Browse",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            SectionLabel(
+                title = "Browse",
+                icon = Icons.Rounded.FilterList,
+                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
             )
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -2082,17 +2135,17 @@ fun LibrarySearchField(
         } else {
             null
         },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f),
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            unfocusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f),
             focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
             cursorColor = MaterialTheme.colorScheme.primary,
         ),
-        modifier = modifier.heightIn(min = 46.dp),
+        modifier = modifier.heightIn(min = 48.dp),
     )
 }
 
@@ -2102,14 +2155,19 @@ private fun SortMenu(sort: MediaSort, onSort: (MediaSort) -> Unit) {
     Box {
         Surface(
             onClick = { open = true },
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
             modifier = Modifier.size(48.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort by ${sort.label}", tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    Icons.AutoMirrored.Rounded.Sort,
+                    contentDescription = "Sort by ${sort.label}",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(21.dp),
+                )
             }
         }
         ModernDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -2132,43 +2190,29 @@ private fun SortMenu(sort: MediaSort, onSort: (MediaSort) -> Unit) {
 }
 
 @Composable
-private fun ListHeader(label: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-    }
+private fun ListHeader(label: String, icon: ImageVector = Icons.Rounded.Tune) {
+    SectionLabel(title = label, icon = icon)
 }
 
 @Composable
 private fun LibraryLoadingHint(label: String) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
+            Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+            GradientIconTile(
+                icon = Icons.Rounded.PlayArrow,
+                size = 48.dp,
+                corner = 16.dp,
+                iconSize = 25.dp,
+                filled = true,
+            )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -2191,26 +2235,30 @@ private fun PermissionCard(onGrant: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(52.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(24.dp))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("Your media is waiting", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
+            GradientIconTile(
+                icon = Icons.Rounded.FolderOpen,
+                size = 54.dp,
+                corner = 18.dp,
+                iconSize = 26.dp,
+                filled = true,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text("Your media is waiting", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
             Text(
                 "Allow access so Ahadu can list the videos and music already on this phone. Nothing leaves the device.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(14.dp))
-            Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) { Text("Allow media access") }
+            Spacer(Modifier.height(16.dp))
+            GradientActionButton(
+                onClick = onGrant,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(vertical = 13.dp),
+            ) {
+                Text("Allow media access", fontWeight = FontWeight.SemiBold)
+            }
             TextButton(
                 onClick = {
                     context.startActivity(
@@ -2244,19 +2292,16 @@ private fun EmptyHint(
             Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(64.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(30.dp))
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
+            GradientIconTile(
+                icon = icon,
+                size = 66.dp,
+                corner = 24.dp,
+                iconSize = 31.dp,
+                filled = true,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -2264,8 +2309,14 @@ private fun EmptyHint(
                 textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(14.dp))
-                OutlinedButton(onClick = onAction) { Text(actionLabel) }
+                Spacer(Modifier.height(16.dp))
+                GradientActionButton(
+                    onClick = onAction,
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp),
+                ) {
+                    Text(actionLabel, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -2342,72 +2393,108 @@ private fun SelectionBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceContainerHigh,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.22f)),
+        shape = RoundedCornerShape(26.dp),
+        color = colors.surfaceContainerLow.copy(alpha = 0.97f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.22f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
+        Column(Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceVariant.copy(alpha = 0.7f))
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Clear selection",
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        "$count selected",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "Choose an action",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                Surface(
+                    onClick = onSelectAll,
+                    shape = CircleShape,
+                    color = colors.primary.copy(alpha = 0.12f),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.SelectAll,
+                            contentDescription = "Select all",
+                            tint = colors.primary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "All",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primary,
+                        )
+                    }
+                }
             }
-            Column(
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    "$count selected",
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    "Choose an action",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            SelectionActionButton(
-                label = "All",
-                icon = Icons.Rounded.SelectAll,
-                contentDescription = "Select all",
-                tint = colors.primary,
-                onClick = onSelectAll,
-            )
-            SelectionActionButton(
-                label = "Share",
-                icon = Icons.Rounded.Share,
-                contentDescription = "Share selected",
-                tint = colors.primary,
-                onClick = onShare,
-            )
-            onMove?.let { move ->
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SelectionActionButton(
-                    label = "Move",
-                    icon = Icons.AutoMirrored.Rounded.DriveFileMove,
-                    contentDescription = "Move selected",
+                    label = "Share",
+                    icon = Icons.Rounded.Share,
+                    contentDescription = "Share selected",
                     tint = colors.primary,
-                    onClick = move,
+                    onClick = onShare,
+                    modifier = Modifier.weight(1f),
+                )
+                onMove?.let { move ->
+                    SelectionActionButton(
+                        label = "Move",
+                        icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                        contentDescription = "Move selected",
+                        tint = colors.primary,
+                        onClick = move,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                SelectionActionButton(
+                    label = favoriteLabel,
+                    icon = Icons.Rounded.FavoriteBorder,
+                    contentDescription = favoriteDescription,
+                    tint = colors.primary,
+                    onClick = onFavorite,
+                    modifier = Modifier.weight(1f),
+                )
+                SelectionActionButton(
+                    label = "Delete",
+                    icon = Icons.Rounded.Delete,
+                    contentDescription = "Delete selected",
+                    tint = colors.error,
+                    onClick = onDelete,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            SelectionActionButton(
-                label = favoriteLabel,
-                icon = Icons.Rounded.FavoriteBorder,
-                contentDescription = favoriteDescription,
-                tint = colors.primary,
-                onClick = onFavorite,
-            )
-            SelectionActionButton(
-                label = "Delete",
-                icon = Icons.Rounded.Delete,
-                contentDescription = "Delete selected",
-                tint = colors.error,
-                onClick = onDelete,
-            )
         }
     }
 }
@@ -2455,21 +2542,26 @@ private fun buildDeviceFolderDestinations(
 @Composable
 private fun SelectionActionButton(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String,
     tint: Color,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier.width(48.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(tint.copy(alpha = 0.10f))
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
-            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
-        }
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
             color = tint,
             maxLines = 1,
         )

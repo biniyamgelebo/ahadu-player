@@ -1,6 +1,8 @@
 package com.ahadu.player.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -33,22 +38,38 @@ fun PillChip(
     leadingIcon: ImageVector? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(50)
     Surface(
-        shape = RoundedCornerShape(50),
-        color = when {
-            selected -> colors.primary
-            else -> colors.surfaceVariant.copy(alpha = 0.6f)
-        },
+        shape = shape,
+        color = if (selected) Color.Transparent else colors.surfaceContainerLow.copy(alpha = 0.9f),
         contentColor = when {
             selected -> Color.White
             else -> colors.onSurfaceVariant
         },
-        modifier = modifier.selectable(
-            selected = selected,
-            enabled = enabled,
-            role = Role.Tab,
-            onClick = onClick,
-        ),
+        border = if (selected) {
+            null
+        } else {
+            BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f))
+        },
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.5f)
+            .clip(shape)
+            .then(
+                if (selected) {
+                    Modifier.background(
+                        Brush.linearGradient(listOf(colors.primary, colors.secondary)),
+                        shape,
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.Tab,
+                onClick = onClick,
+            ),
     ) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
