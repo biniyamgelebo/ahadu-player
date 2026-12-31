@@ -25,6 +25,10 @@ class DeviceMediaRepository(private val context: Context) {
         DeviceMedia(videos = videos.await(), audio = audio.await())
     }
 
+    suspend fun loadVideos(): List<MediaTrack> = withContext(Dispatchers.IO) { queryVideos() }
+
+    suspend fun loadAudio(): List<MediaTrack> = withContext(Dispatchers.IO) { queryAudio() }
+
     private fun queryVideos(): List<MediaTrack> {
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)

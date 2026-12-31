@@ -114,7 +114,8 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     val musicListState = androidx.compose.foundation.lazy.rememberLazyListState()
 
     LaunchedEffect(Unit) {
-        androidx.compose.runtime.withFrameNanos { }
+        // Mount heavy tab content after the shell has rendered.
+        kotlinx.coroutines.delay(250)
         uiReady = true
     }
 

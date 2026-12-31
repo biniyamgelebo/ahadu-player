@@ -392,12 +392,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _deviceMediaLoading.value = !hasExisting
         deviceMediaLoadJob = viewModelScope.launch {
             try {
-                val loaded = deviceMediaRepository.load()
-                if (generation == deviceMediaLoadGeneration) {
-                    rawDeviceMedia = loaded
-                    applyDeviceMediaFilter()
-                    deviceMediaLoaded = true
-                }
+                // Load videos first so the default Videos tab can render sooner.
+                val videos = runCatching { deviceMediaRepository.loadVideos() }.getOrDefault(emptyList())
+                if (generation != deviceMediaLoadGeneration) return@launch
+                rawDeviceMedia = rawDeviceMedia.copy(videos = videos)
+                applyDeviceMediaFilter()
+                _deviceMediaLoading.value = false
+
+                val audio = runCatching { deviceMediaRepository.loadAudio() }.getOrDefault(emptyList())
+                if (generation != deviceMediaLoadGeneration) return@launch
+                rawDeviceMedia = rawDeviceMedia.copy(audio = audio)
+                applyDeviceMediaFilter()
+                deviceMediaLoaded = true
             } finally {
                 if (generation == deviceMediaLoadGeneration) _deviceMediaLoading.value = false
             }
