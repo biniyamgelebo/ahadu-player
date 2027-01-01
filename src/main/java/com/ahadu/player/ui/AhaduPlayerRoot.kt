@@ -102,8 +102,8 @@ private enum class Overlay { Settings, Appearance, Equalizer, Private, ThemeStor
 @Composable
 fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
     val context = LocalContext.current
-    val queue by viewModel.queue.collectAsStateWithLifecycle()
     var uiReady by remember { mutableStateOf(false) }
+    val queue by viewModel.queue.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.Videos) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
@@ -115,7 +115,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
 
     LaunchedEffect(Unit) {
         // Mount heavy tab content after the shell has rendered.
-        kotlinx.coroutines.delay(250)
+        kotlinx.coroutines.delay(350)
         uiReady = true
     }
 
