@@ -13,6 +13,12 @@ import java.io.File
 private data class DeviceMediaSnapshot(
     val videos: List<MediaTrack> = emptyList(),
     val audio: List<MediaTrack> = emptyList(),
+    val scannedAtMs: Long = 0L,
+)
+
+data class CachedDeviceMedia(
+    val media: DeviceMedia,
+    val scannedAtMs: Long = 0L,
 )
 
 /** Small on-disk cache so the library can render instantly on app open. */
@@ -24,20 +30,23 @@ class DeviceMediaCache(context: Context) {
         explicitNulls = false
     }
 
-    suspend fun read(): DeviceMedia? = withContext(Dispatchers.IO) {
+    suspend fun read(): CachedDeviceMedia? = withContext(Dispatchers.IO) {
         runCatching {
             if (!file.exists()) return@runCatching null
             val snap = json.decodeFromString<DeviceMediaSnapshot>(file.readText())
-            DeviceMedia(videos = snap.videos, audio = snap.audio)
+            CachedDeviceMedia(
+                media = DeviceMedia(videos = snap.videos, audio = snap.audio),
+                scannedAtMs = snap.scannedAtMs,
+            )
         }.getOrNull()
     }
 
-    suspend fun write(media: DeviceMedia) = withContext(Dispatchers.IO) {
+    suspend fun write(media: DeviceMedia, scannedAtMs: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(
                 json.encodeToString(
-                    DeviceMediaSnapshot(videos = media.videos, audio = media.audio)
+                    DeviceMediaSnapshot(videos = media.videos, audio = media.audio, scannedAtMs = scannedAtMs)
                 )
             )
             if (!tmp.renameTo(file)) {

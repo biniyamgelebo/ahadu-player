@@ -394,10 +394,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val hasExisting = rawDeviceMedia.videos.isNotEmpty() || rawDeviceMedia.audio.isNotEmpty()
         deviceMediaLoadJob = viewModelScope.launch {
             try {
+                var cacheAgeMs = Long.MAX_VALUE
                 if (!hasExisting) {
                     val cached = runCatching { deviceMediaCache.read() }.getOrNull()
                     if (cached != null && generation == deviceMediaLoadGeneration) {
-                        rawDeviceMedia = cached
+                        rawDeviceMedia = cached.media
+                        cacheAgeMs = (System.currentTimeMillis() - cached.scannedAtMs).coerceAtLeast(0L)
                         applyDeviceMediaFilter()
                         // Show cached library immediately; refresh silently in background.
                         _deviceMediaLoading.value = false
@@ -406,6 +408,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 } else {
                     _deviceMediaLoading.value = false
+                }
+
+                // VLC-style: use cached library instantly and skip frequent rescans.
+                val shouldScan = forceRefresh || !hasExisting || cacheAgeMs > 10 * 60 * 1000L
+                if (!shouldScan) {
+                    deviceMediaLoaded = true
+                    return@launch
                 }
 
                 // Refresh from MediaStore (silent when cache already shown).
