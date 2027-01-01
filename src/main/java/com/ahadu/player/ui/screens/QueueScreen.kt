@@ -131,60 +131,64 @@ fun QueueScreen(
                     )
                     .padding(horizontal = 16.dp, vertical = 15.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GradientIconTile(
-                        Icons.AutoMirrored.Rounded.QueueMusic,
-                        size = 46.dp,
-                        corner = 15.dp,
-                        iconSize = 23.dp,
-                    )
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Playlist",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GradientIconTile(
+                            Icons.AutoMirrored.Rounded.QueueMusic,
+                            size = 46.dp,
+                            corner = 15.dp,
+                            iconSize = 23.dp,
                         )
-                        Text(
-                            "${queue.items.size} items · saved for next time",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
+                        Spacer(Modifier.width(13.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Playlist",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            )
+                            Text(
+                                "${queue.items.size} items · saved for next time",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.primary.copy(alpha = 0.13f),
+                        ) {
+                            Text(
+                                "${queue.items.size}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = colors.primary.copy(alpha = 0.13f),
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = colors.outline.copy(alpha = 0.10f))
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            "${queue.items.size}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = colors.primary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        SavedPlaylists(viewModel, canSave = queue.items.isNotEmpty())
+                        PillChip(
+                            selected = undoDepth > 0,
+                            onClick = viewModel::undoQueue,
+                            leadingIcon = Icons.AutoMirrored.Rounded.Undo,
+                            label = { Text("Undo") },
+                        )
+                        PillChip(
+                            selected = redoDepth > 0,
+                            onClick = viewModel::redoQueue,
+                            leadingIcon = Icons.AutoMirrored.Rounded.Redo,
+                            label = { Text("Redo") },
                         )
                     }
                 }
             }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SavedPlaylists(viewModel, canSave = queue.items.isNotEmpty())
-            PillChip(
-                selected = undoDepth > 0,
-                onClick = viewModel::undoQueue,
-                leadingIcon = Icons.AutoMirrored.Rounded.Undo,
-                label = { Text("Undo") },
-            )
-            PillChip(
-                selected = redoDepth > 0,
-                onClick = viewModel::redoQueue,
-                leadingIcon = Icons.AutoMirrored.Rounded.Redo,
-                label = { Text("Redo") },
-            )
         }
 
         queue.current?.let { current ->
