@@ -21,9 +21,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahadu.player.data.ThemeMode
 import com.ahadu.player.ui.AhaduPlayerRoot
@@ -51,31 +56,51 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
-            val settings = settingsState.settings
+            var ready by remember { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                ready = true
+            }
             val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-            val dark = when (settings.themeMode) {
-                ThemeMode.System -> systemDark
-                ThemeMode.Light -> false
-                ThemeMode.Dark -> true
-            }
-            val customColors = settings.customAccent?.let { custom ->
-                val primary = parseHexColor(custom.primary) ?: return@let null
-                val secondary = parseHexColor(custom.secondary) ?: return@let null
-                primary to secondary
-            }
-            AhaduPlayerTheme(
-                darkTheme = dark,
-                accent = settings.accent,
-                customColors = customColors,
-                dynamicColor = settings.dynamicColor,
-            ) {
-                AhaduPlayerRoot(viewModel = viewModel, inPip = inPip)
-            }
-            androidx.compose.runtime.LaunchedEffect(dark) {
-                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
+            if (!ready) {
+                AhaduPlayerTheme(
+                    darkTheme = systemDark,
+                    accent = com.ahadu.player.data.Accent.Violet,
+                    customColors = null,
+                    dynamicColor = true,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
+                    )
+                }
+            } else {
+                val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+                val settings = settingsState.settings
+                val dark = when (settings.themeMode) {
+                    ThemeMode.System -> systemDark
+                    ThemeMode.Light -> false
+                    ThemeMode.Dark -> true
+                }
+                val customColors = settings.customAccent?.let { custom ->
+                    val primary = parseHexColor(custom.primary) ?: return@let null
+                    val secondary = parseHexColor(custom.secondary) ?: return@let null
+                    primary to secondary
+                }
+                AhaduPlayerTheme(
+                    darkTheme = dark,
+                    accent = settings.accent,
+                    customColors = customColors,
+                    dynamicColor = settings.dynamicColor,
+                ) {
+                    AhaduPlayerRoot(viewModel = viewModel, inPip = inPip)
+                }
+                androidx.compose.runtime.LaunchedEffect(dark) {
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
                 }
             }
         }
