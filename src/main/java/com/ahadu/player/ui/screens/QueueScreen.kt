@@ -187,30 +187,25 @@ fun QueueScreen(
                             label = { Text("Redo") },
                         )
                     }
-                }
-            }
-        }
 
-        queue.current?.let { current ->
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.secondary,
+                    queue.current?.let { current ->
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = colors.outline.copy(alpha = 0.10f))
+                        Spacer(Modifier.height(12.dp))
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            MaterialTheme.colorScheme.secondary,
+                                        )
+                                    )
                                 )
-                            )
-                        )
-                        .padding(16.dp),
-                ) {
+                                .padding(14.dp),
+                        ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (current.kind == MediaKind.Video) {
                             VideoThumbnail(
@@ -278,6 +273,8 @@ fun QueueScreen(
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.White)
                         )
+                    }
+                }
                     }
                 }
             }
