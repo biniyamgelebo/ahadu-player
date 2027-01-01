@@ -248,10 +248,8 @@ fun VideoLibraryScreen(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    val sortName by remember(viewModel) {
-        viewModel.settings.map { it.videoSort }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = viewModel.settings.value.videoSort)
-    val sort = MediaSort.entries.firstOrNull { it.name.equals(sortName, true) } ?: MediaSort.Date
+    val playerSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val sort = MediaSort.entries.firstOrNull { it.name.equals(playerSettings.videoSort, true) } ?: MediaSort.Date
 
     val recent = remember(history, privateIds) { history.filter { it.kind == MediaKind.Video && it.id !in privateIds }.take(8) }
 
@@ -1044,10 +1042,8 @@ fun MusicLibraryScreen(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    val sortName by remember(viewModel) {
-        viewModel.settings.map { it.audioSort }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = viewModel.settings.value.audioSort)
-    val sort = MediaSort.entries.firstOrNull { it.name.equals(sortName, true) } ?: MediaSort.Name
+    val playerSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val sort = MediaSort.entries.firstOrNull { it.name.equals(playerSettings.audioSort, true) } ?: MediaSort.Name
 
     val recent = remember(history, privateIds) { history.filter { it.kind != MediaKind.Video && it.id !in privateIds }.take(8) }
 

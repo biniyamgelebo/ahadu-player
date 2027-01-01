@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.LibraryResult
+import androidx.media3.session.SessionError
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.google.common.collect.ImmutableList
@@ -517,7 +518,7 @@ class PlaybackService : MediaLibraryService() {
     private fun <T> libraryFuture(
         block: suspend () -> LibraryResult<T>,
     ): ListenableFuture<LibraryResult<T>> = completeFuture<LibraryResult<T>>(
-        fallback = { LibraryResult.ofError<T>(LibraryResult.RESULT_ERROR_UNKNOWN).let { it as LibraryResult<T> } },
+        fallback = { LibraryResult.ofError<T>(SessionError.ERROR_UNKNOWN).let { it as LibraryResult<T> } },
         block = block,
     )
 
@@ -565,7 +566,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<MediaItem>> {
             if (!canBrowseLibrary(session, browser)) {
                 return Futures.immediateFuture(
-                    LibraryResult.ofError<MediaItem>(LibraryResult.RESULT_ERROR_PERMISSION_DENIED)
+                    LibraryResult.ofError<MediaItem>(SessionError.ERROR_PERMISSION_DENIED)
                 )
             }
             return Futures.immediateFuture(
@@ -586,7 +587,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
             if (!canBrowseLibrary(session, browser)) {
                 return Futures.immediateFuture(
-                    LibraryResult.ofError<ImmutableList<MediaItem>>(LibraryResult.RESULT_ERROR_PERMISSION_DENIED)
+                    LibraryResult.ofError<ImmutableList<MediaItem>>(SessionError.ERROR_PERMISSION_DENIED)
                 )
             }
             return libraryFuture {
@@ -631,7 +632,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<MediaItem>> {
             if (!canBrowseLibrary(session, browser)) {
                 return Futures.immediateFuture(
-                    LibraryResult.ofError<MediaItem>(LibraryResult.RESULT_ERROR_PERMISSION_DENIED)
+                    LibraryResult.ofError<MediaItem>(SessionError.ERROR_PERMISSION_DENIED)
                 )
             }
             return libraryFuture {
@@ -639,7 +640,7 @@ class PlaybackService : MediaLibraryService() {
             if (track != null) {
                 LibraryResult.ofItem(track.toPlayableBrowserItem(), null)
             } else {
-                LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
             }
             }
         }
@@ -652,7 +653,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<Void>> {
             if (!canBrowseLibrary(session, browser)) {
                 return Futures.immediateFuture(
-                    LibraryResult.ofError<Void>(LibraryResult.RESULT_ERROR_PERMISSION_DENIED)
+                    LibraryResult.ofError<Void>(SessionError.ERROR_PERMISSION_DENIED)
                 )
             }
             return libraryFuture {
@@ -676,7 +677,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
             if (!canBrowseLibrary(session, browser)) {
                 return Futures.immediateFuture(
-                    LibraryResult.ofError<ImmutableList<MediaItem>>(LibraryResult.RESULT_ERROR_PERMISSION_DENIED)
+                    LibraryResult.ofError<ImmutableList<MediaItem>>(SessionError.ERROR_PERMISSION_DENIED)
                 )
             }
             return libraryFuture {

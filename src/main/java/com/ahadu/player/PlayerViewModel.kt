@@ -1300,19 +1300,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             }
                         }
                     }
-                } catch (recoverable: RecoverableSecurityException) {
-                    val confirmed = awaitPrivateMoveConfirmation(
-                        tracks = listOf(privateTrack),
-                        files = listOf(privateFile),
-                        sourceUris = listOf(source),
-                        retryDeleteAfterApproval = true,
-                        intentSender = recoverable.userAction.actionIntent.intentSender,
-                        announce = announce,
-                    )
-                    if (confirmed) {
-                        moved++
-                    } else if (!announce) {
-                        failed++
+                } catch (e: SecurityException) {
+                    val recoverableSender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is android.app.RecoverableSecurityException) {
+                        e.userAction.actionIntent.intentSender
+                    } else null
+                    if (recoverableSender != null) {
+                        val confirmed = awaitPrivateMoveConfirmation(
+                            tracks = listOf(privateTrack),
+                            files = listOf(privateFile),
+                            sourceUris = listOf(source),
+                            retryDeleteAfterApproval = true,
+                            intentSender = recoverableSender,
+                            announce = announce,
+                        )
+                        if (confirmed) {
+                            moved++
+                        } else if (!announce) {
+                            failed++
+                        }
+                    } else {
+                        throw e
                     }
                 }
             }
@@ -1386,19 +1393,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             if (cleaned) clearPrivateMoveJournal(track)
                             failed++
                         }
-                    } catch (recoverable: RecoverableSecurityException) {
-                        val confirmed = awaitPrivateMoveConfirmation(
-                            tracks = listOf(track),
-                            files = listOf(file),
-                            sourceUris = listOf(source),
-                            retryDeleteAfterApproval = true,
-                            intentSender = recoverable.userAction.actionIntent.intentSender,
-                            announce = announce,
-                        )
-                        if (confirmed) {
-                            moved++
-                        } else if (!announce) {
-                            failed++
+                    } catch (e: SecurityException) {
+                        val recoverableSender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is android.app.RecoverableSecurityException) {
+                            e.userAction.actionIntent.intentSender
+                        } else null
+                        if (recoverableSender != null) {
+                            val confirmed = awaitPrivateMoveConfirmation(
+                                tracks = listOf(track),
+                                files = listOf(file),
+                                sourceUris = listOf(source),
+                                retryDeleteAfterApproval = true,
+                                intentSender = recoverableSender,
+                                announce = announce,
+                            )
+                            if (confirmed) {
+                                moved++
+                            } else if (!announce) {
+                                failed++
+                            }
+                        } else {
+                            throw e
                         }
                     }
                 }
@@ -2207,8 +2221,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (recoverable: RecoverableSecurityException) {
-            throw recoverable
+        } catch (e: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is android.app.RecoverableSecurityException) throw e
+            false
         } catch (_: Exception) {
             false
         }

@@ -167,10 +167,11 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
         viewModel.dismissPrivateMovePrompt(request.token)
         runCatching {
             val intentSender = request.intentSender ?: run {
-                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    "Android could not create a media-delete permission request"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    MediaStore.createDeleteRequest(context.contentResolver, request.sourceUris).intentSender
+                } else {
+                    error("Android could not create a media-delete permission request")
                 }
-                MediaStore.createDeleteRequest(context.contentResolver, request.sourceUris).intentSender
             }
             privateMoveLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
         }.onFailure {
@@ -334,16 +335,11 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                         if (!uiReady) {
                             Box(Modifier.fillMaxSize().padding(padding))
                         } else {
-                            val mediaId by remember(viewModel) {
-                                viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
-                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
-                            val isPlaying by remember(viewModel) {
-                                viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
-                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
+                            val playerUiState by viewModel.uiState.collectAsStateWithLifecycle()
                             VideoLibraryScreen(
                                 viewModel = viewModel,
-                                currentMediaId = mediaId,
-                                isPlaying = isPlaying,
+                                currentMediaId = playerUiState.mediaId,
+                                isPlaying = playerUiState.isPlaying,
                                 modifier = Modifier.padding(padding),
                                 gridState = videoGridState,
                             )
@@ -353,16 +349,11 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                         if (!uiReady) {
                             Box(Modifier.fillMaxSize().padding(padding))
                         } else {
-                            val mediaId by remember(viewModel) {
-                                viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
-                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
-                            val isPlaying by remember(viewModel) {
-                                viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
-                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
+                            val playerUiState by viewModel.uiState.collectAsStateWithLifecycle()
                             MusicLibraryScreen(
                                 viewModel = viewModel,
-                                currentMediaId = mediaId,
-                                isPlaying = isPlaying,
+                                currentMediaId = playerUiState.mediaId,
+                                isPlaying = playerUiState.isPlaying,
                                 modifier = Modifier.padding(padding),
                                 listState = musicListState,
                             )

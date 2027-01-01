@@ -11,6 +11,7 @@ import android.os.Looper
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.ahadu.player.MainActivity
@@ -22,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * previous controls. Playback state is stored in SharedPreferences by
  * [PlaybackService] so the widget updates immediately without binding a session.
  */
+@UnstableApi
 class AhaduWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(

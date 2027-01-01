@@ -1,13 +1,12 @@
 package com.ahadu.player.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -27,35 +26,36 @@ fun EqualizerBars(
     modifier: Modifier = Modifier,
     barCount: Int = 28,
 ) {
-    val reducedMotion = rememberReducedMotion()
-    val animate = playing && !reducedMotion
-    // Do not keep an infinite animation ticking while paused or when the user
-    // has enabled reduced motion. This avoids idle frame work on the player screen.
-    val phaseState = remember { Animatable(0f) }
-    LaunchedEffect(animate) {
-        if (!animate) return@LaunchedEffect
+    // Frame-driven animation avoids Compose tween duration-scale issues and keeps
+    // the wave moving reliably while playing. Stops when paused to avoid idle work.
+    val phaseState = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        var lastFrameNs = 0L
         while (true) {
-            phaseState.animateTo(
-                targetValue = (2 * PI).toFloat(),
-                animationSpec = tween(durationMillis = 2400, easing = LinearEasing),
-            )
-            phaseState.snapTo(0f)
+            val frameNs = withFrameNanos { it }
+            if (lastFrameNs != 0L) {
+                val dtSec = ((frameNs - lastFrameNs).coerceAtMost(50_000_000L)) / 1_000_000_000f
+                val speed = (2f * PI.toFloat()) / 2.4f
+                phaseState.floatValue = (phaseState.floatValue + dtSec * speed) % (2f * PI.toFloat())
+            }
+            lastFrameNs = frameNs
         }
     }
-    val phase = phaseState.value
+
     val colors = MaterialTheme.colorScheme
     val primary = colors.primary
     val secondary = colors.secondary
-    val brush = androidx.compose.runtime.remember(primary, secondary) {
+    val brush = remember(primary, secondary) {
         Brush.horizontalGradient(listOf(primary, secondary))
     }
 
     Canvas(modifier) {
         val slot = size.width / (barCount * 1.7f)
         val barWidth = slot * 0.75f
+        val phase = if (playing) phaseState.floatValue else 0f
         repeat(barCount) { index ->
-            val wobble = if (animate) phase else 0f
-            val level = 0.2f + 0.8f * abs(sin(wobble * (1f + index % 3) + index * 0.45f))
+            val level = 0.2f + 0.8f * abs(sin(phase * (1f + index % 3) + index * 0.45f))
             val height = size.height * level * (if (playing) 1f else 0.45f)
             drawRoundRect(
                 brush = brush,
