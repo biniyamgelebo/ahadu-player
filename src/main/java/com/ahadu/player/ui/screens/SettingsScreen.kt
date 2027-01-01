@@ -87,7 +87,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -130,10 +129,6 @@ fun SettingsScreen(
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
 
-    var exportPassword by remember { mutableStateOf("") }
-    var askExportPassword by remember { mutableStateOf(false) }
-    var lockedBackup by remember { mutableStateOf<Uri?>(null) }
-    var importPassword by remember { mutableStateOf("") }
     val damaged by viewModel.damagedData.collectAsStateWithLifecycle()
     val damagedLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
@@ -141,14 +136,13 @@ fun SettingsScreen(
     val exportBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        if (uri != null) viewModel.exportBackup(uri, exportPassword)
-        exportPassword = ""
+        if (uri != null) viewModel.exportBackup(uri)
     }
     val importBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            viewModel.readBackup(uri, null, { lockedBackup = uri }) { payload -> pendingBackup = payload }
+            viewModel.readBackup(uri) { payload -> pendingBackup = payload }
         }
     }
 
@@ -496,7 +490,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Backup,
                 title = "Back up playlists & favorites",
                 subtitle = "Save ${playlists.size} playlists and ${favoriteIds.size} favorites to a file",
-                onClick = { exportPassword = ""; askExportPassword = true },
+                onClick = { exportBackupLauncher.launch("ahadu-backup-${java.time.LocalDate.now()}.json") },
             )
             if (damaged != null) {
                 RowDivider()
@@ -706,66 +700,6 @@ fun SettingsScreen(
         )
     }
 
-    if (askExportPassword) {
-        AlertDialog(
-            onDismissRequest = { askExportPassword = false },
-            containerColor = colors.surface,
-            shape = RoundedCornerShape(28.dp),
-            title = { Text("Protect the backup?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = exportPassword,
-                    onValueChange = { exportPassword = it },
-                    singleLine = true,
-                    label = { Text("Password (optional)") },
-                    supportingText = { Text("Leave blank for an unprotected file; use at least 8 characters to encrypt it.") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    shape = RoundedCornerShape(14.dp),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = exportPassword.isEmpty() || exportPassword.length >= 8,
-                    onClick = {
-                        askExportPassword = false
-                        exportBackupLauncher.launch("ahadu-backup-${java.time.LocalDate.now()}.json")
-                    },
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { askExportPassword = false }) { Text("Cancel") } },
-        )
-    }
-
-    lockedBackup?.let { uri ->
-        AlertDialog(
-            onDismissRequest = { lockedBackup = null; importPassword = "" },
-            containerColor = colors.surface,
-            shape = RoundedCornerShape(28.dp),
-            title = { Text("Backup password", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = importPassword,
-                    onValueChange = { importPassword = it },
-                    singleLine = true,
-                    label = { Text("Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    shape = RoundedCornerShape(14.dp),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.readBackup(uri, importPassword, {}) { payload ->
-                        pendingBackup = payload
-                        lockedBackup = null
-                        importPassword = ""
-                    }
-                }) { Text("Open") }
-            },
-            dismissButton = {
-                TextButton(onClick = { lockedBackup = null; importPassword = "" }) { Text("Cancel") }
-            },
-        )
-    }
 
     pendingBackup?.let { backup ->
         AlertDialog(

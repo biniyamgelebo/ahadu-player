@@ -37,7 +37,6 @@ import androidx.media3.session.SessionToken
 import com.ahadu.player.data.Accent
 import com.ahadu.player.data.BackupCodec
 import com.ahadu.player.data.BackupPayload
-import com.ahadu.player.data.BackupCrypto
 import com.ahadu.player.data.CaptionBackground
 import com.ahadu.player.data.CaptionTextColor
 import com.ahadu.player.data.DeviceMedia
@@ -2530,11 +2529,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _messages.tryEmit(if (saved) "Recovery file saved" else "Couldn't save the file")
     }
 
-    fun exportBackup(uri: Uri, password: String) = viewModelScope.launch {
+    fun exportBackup(uri: Uri) = viewModelScope.launch {
         val result = runCatching {
-            require(password.isEmpty() || password.length >= 8) {
-                "Use at least 8 characters for a protected backup password."
-            }
             val hidden = prefs.privateIds.first()
             val favorites = prefs.favoriteIds.first() - hidden
             val known = runCatching { deviceMediaRepository.load() }.getOrNull()
@@ -2545,9 +2541,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 favoriteIds = favorites,
                 favoriteTracks = known.filter { it.id in favorites }.distinctBy { it.id },
             )
-            val plain = BackupCodec.encode(prefs.backupExtras(payload))
-            val json = if (password.isEmpty()) plain
-            else withContext(Dispatchers.Default) { BackupCrypto.encrypt(plain, password) }
+            val json = BackupCodec.encode(prefs.backupExtras(payload))
             withContext(Dispatchers.IO) {
                 try {
                     val out = app.contentResolver.openOutputStream(uri, "wt")
@@ -2572,8 +2566,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun readBackup(
         uri: Uri,
-        password: String?,
-        onNeedPassword: () -> Unit,
         onLoaded: (BackupPayload) -> Unit,
     ) = viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
@@ -2591,14 +2583,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     out.toString(Charsets.UTF_8.name())
                 } ?: error("Could not open the selected file.")
-                if (!BackupCrypto.isEncrypted(raw)) BackupCodec.decode(raw).getOrThrow()
-                else if (password == null) null
-                else BackupCodec.decode(
-                    BackupCrypto.decrypt(raw, password) ?: error("Wrong password or damaged file.")
-                ).getOrThrow()
+                BackupCodec.decode(raw).getOrThrow()
             }
         }
-        result.onSuccess { if (it == null) onNeedPassword() else onLoaded(it) }
+        result.onSuccess { onLoaded(it) }
             .onFailure { _messages.tryEmit(it.message ?: "Could not read backup file") }
     }
 

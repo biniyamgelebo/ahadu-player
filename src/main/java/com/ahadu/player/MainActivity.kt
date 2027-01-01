@@ -58,6 +58,8 @@ class MainActivity : FragmentActivity() {
         setContent {
             var ready by remember { mutableStateOf(false) }
             androidx.compose.runtime.LaunchedEffect(Unit) {
+                // Let the lightweight shell paint before mounting the full UI tree.
+                androidx.compose.runtime.withFrameNanos { }
                 androidx.compose.runtime.withFrameNanos { }
                 ready = true
             }

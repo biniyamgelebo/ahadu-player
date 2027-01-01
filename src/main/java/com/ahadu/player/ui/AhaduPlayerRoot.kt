@@ -335,11 +335,18 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                         if (!uiReady) {
                             Box(Modifier.fillMaxSize().padding(padding))
                         } else {
-                            val playerUiState by viewModel.uiState.collectAsStateWithLifecycle()
+                            @Suppress("StateFlowValueCalledInComposition")
+                            val mediaId by remember(viewModel) {
+                                viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
+                            @Suppress("StateFlowValueCalledInComposition")
+                            val isPlaying by remember(viewModel) {
+                                viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
                             VideoLibraryScreen(
                                 viewModel = viewModel,
-                                currentMediaId = playerUiState.mediaId,
-                                isPlaying = playerUiState.isPlaying,
+                                currentMediaId = mediaId,
+                                isPlaying = isPlaying,
                                 modifier = Modifier.padding(padding),
                                 gridState = videoGridState,
                             )
@@ -349,11 +356,18 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
                         if (!uiReady) {
                             Box(Modifier.fillMaxSize().padding(padding))
                         } else {
-                            val playerUiState by viewModel.uiState.collectAsStateWithLifecycle()
+                            @Suppress("StateFlowValueCalledInComposition")
+                            val mediaId by remember(viewModel) {
+                                viewModel.uiState.map { it.mediaId }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.mediaId)
+                            @Suppress("StateFlowValueCalledInComposition")
+                            val isPlaying by remember(viewModel) {
+                                viewModel.uiState.map { it.isPlaying }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.isPlaying)
                             MusicLibraryScreen(
                                 viewModel = viewModel,
-                                currentMediaId = playerUiState.mediaId,
-                                isPlaying = playerUiState.isPlaying,
+                                currentMediaId = mediaId,
+                                isPlaying = isPlaying,
                                 modifier = Modifier.padding(padding),
                                 listState = musicListState,
                             )
