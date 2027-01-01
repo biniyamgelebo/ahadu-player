@@ -115,7 +115,7 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
 
     LaunchedEffect(Unit) {
         // Mount heavy tab content after the shell has rendered.
-        kotlinx.coroutines.delay(350)
+        kotlinx.coroutines.delay(120)
         uiReady = true
     }
 
