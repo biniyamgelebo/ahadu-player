@@ -42,6 +42,7 @@ import com.ahadu.player.data.CaptionBackground
 import com.ahadu.player.data.CaptionTextColor
 import com.ahadu.player.data.DeviceMedia
 import com.ahadu.player.data.CustomAccent
+import com.ahadu.player.data.DeviceMediaCache
 import com.ahadu.player.data.DeviceMediaRepository
 import com.ahadu.player.data.LocalLyricsFinder
 import com.ahadu.player.data.Lyrics
@@ -290,6 +291,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerSettings())
 
     private val deviceMediaRepository = DeviceMediaRepository(application)
+    private val deviceMediaCache = DeviceMediaCache(application)
     private val themeRepository = ThemeRepository()
 
     private val _themeStore = MutableStateFlow(ThemeStoreState())
@@ -339,8 +341,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         libraryLoaded = true
         ensureLibraryObserverRegistered()
-        if (deviceMediaLoaded || deviceMediaLoadJob?.isActive == true) return
-        requestDeviceMediaLoad()
+        if (deviceMediaLoadJob?.isActive == true) return
+        if (deviceMediaLoaded) return
+        requestDeviceMediaLoad(forceRefresh = false)
     }
 
     fun refreshDeviceMedia() {
@@ -352,7 +355,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         ensureLibraryObserverRegistered()
         if (deviceMediaLoadJob?.isActive == true) return
         deviceMediaLoaded = false
-        requestDeviceMediaLoad()
+        requestDeviceMediaLoad(forceRefresh = true)
     }
 
     private var rawDeviceMedia = DeviceMedia()
@@ -386,13 +389,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _deviceMediaLoading.value = false
     }
 
-    private fun requestDeviceMediaLoad() {
+    private fun requestDeviceMediaLoad(forceRefresh: Boolean = false) {
         val generation = ++deviceMediaLoadGeneration
         val hasExisting = rawDeviceMedia.videos.isNotEmpty() || rawDeviceMedia.audio.isNotEmpty()
-        _deviceMediaLoading.value = !hasExisting
         deviceMediaLoadJob = viewModelScope.launch {
             try {
-                // Load videos first so the default Videos tab can render sooner.
+                if (!hasExisting) {
+                    val cached = runCatching { deviceMediaCache.read() }.getOrNull()
+                    if (cached != null && generation == deviceMediaLoadGeneration) {
+                        rawDeviceMedia = cached
+                        applyDeviceMediaFilter()
+                        // Show cached library immediately; refresh silently in background.
+                        _deviceMediaLoading.value = false
+                    } else {
+                        _deviceMediaLoading.value = true
+                    }
+                } else {
+                    _deviceMediaLoading.value = false
+                }
+
+                // Refresh from MediaStore (silent when cache already shown).
                 val videos = runCatching { deviceMediaRepository.loadVideos() }.getOrDefault(emptyList())
                 if (generation != deviceMediaLoadGeneration) return@launch
                 rawDeviceMedia = rawDeviceMedia.copy(videos = videos)
@@ -404,6 +420,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 rawDeviceMedia = rawDeviceMedia.copy(audio = audio)
                 applyDeviceMediaFilter()
                 deviceMediaLoaded = true
+                deviceMediaCache.write(rawDeviceMedia)
             } finally {
                 if (generation == deviceMediaLoadGeneration) _deviceMediaLoading.value = false
             }

@@ -1,9 +1,11 @@
 package com.ahadu.player.data
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
 
 /** A named marker on the timeline, rendered on the seek bar. */
 @Immutable
+@Serializable
 data class Chapter(
     val startMs: Long,
     val title: String,
@@ -11,6 +13,7 @@ data class Chapter(
 
 /** A subtitle/caption track that is sideloaded next to the main media. */
 @Immutable
+@Serializable
 data class SubtitleSpec(
     val uri: String,
     val mimeType: String,
@@ -21,6 +24,7 @@ data class SubtitleSpec(
 
 /** Content protection configuration passed through to [androidx.media3.common.MediaItem]. */
 @Immutable
+@Serializable
 data class DrmSpec(
     val licenseUri: String,
     val uuid: String = WIDEVINE_UUID,
@@ -35,6 +39,7 @@ data class DrmSpec(
 }
 
 /** Optional hint used by the UI before a stream has been opened. */
+@Serializable
 enum class MediaKind { Video, Audio }
 
 /**
@@ -42,6 +47,7 @@ enum class MediaKind { Video, Audio }
  * can be persisted (queue, resume) and attached to the player as metadata.
  */
 @Immutable
+@Serializable
 data class MediaTrack(
     val id: String,
     val uri: String,
