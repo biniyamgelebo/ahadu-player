@@ -46,9 +46,8 @@ fun EqualizerBars(
     val colors = MaterialTheme.colorScheme
     val primary = colors.primary
     val secondary = colors.secondary
-    val tertiary = colors.tertiary
-    val brush = remember(primary, secondary, tertiary) {
-        Brush.horizontalGradient(listOf(primary, secondary, tertiary))
+    val brush = remember(primary, secondary) {
+        Brush.horizontalGradient(listOf(primary, secondary))
     }
 
     Canvas(modifier) {

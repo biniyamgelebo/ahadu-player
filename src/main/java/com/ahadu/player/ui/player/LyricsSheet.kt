@@ -1,9 +1,7 @@
 package com.ahadu.player.ui.player
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,9 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahadu.player.LyricsUiState
 import com.ahadu.player.data.LrcParser
-import com.ahadu.player.ui.theme.auroraTriBrush
-import com.ahadu.player.ui.theme.glassBorderBrush
-import com.ahadu.player.ui.theme.glassSheenBrush
 import com.ahadu.player.util.formatTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,7 +84,7 @@ fun LyricsSheet(
         sheetState = sheetState,
         containerColor = colors.background,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.outline.copy(alpha = 0.35f)) },
+        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.outline.copy(alpha = 0.45f)) },
     ) {
         Column(
             Modifier
@@ -102,8 +97,7 @@ fun LyricsSheet(
                     Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(colors.primary, colors.secondary, colors.tertiary)))
-                        .background(glassSheenBrush()),
+                        .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Lyrics, contentDescription = null, tint = Color.White)
@@ -128,14 +122,10 @@ fun LyricsSheet(
                 Surface(
                     onClick = onDismiss,
                     shape = CircleShape,
-                    color = colors.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
+                    color = colors.surfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.size(38.dp),
                 ) {
-                    Box(
-                        Modifier.background(glassSheenBrush()),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = "Close lyrics",
@@ -168,8 +158,7 @@ fun LyricsSheet(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = colors.primary.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, glassBorderBrush(0.6f)),
+                            color = colors.primary.copy(alpha = 0.12f),
                             modifier = Modifier.size(64.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -234,14 +223,10 @@ fun LyricsSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         if (isActive) colors.primary.copy(alpha = 0.12f)
                                         else Color.Transparent
-                                    )
-                                    .then(
-                                        if (isActive) Modifier.border(1.dp, glassBorderBrush(0.5f), RoundedCornerShape(16.dp))
-                                        else Modifier
                                     )
                                     .then(
                                         if (line.timeMs >= 0L) {

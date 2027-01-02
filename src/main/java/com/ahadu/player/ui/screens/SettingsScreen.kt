@@ -151,7 +151,7 @@ fun SettingsScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(colors.background)
+                .background(colors.background.copy(alpha = 0.94f))
                 .padding(horizontal = 20.dp),
         ) {
             if (onBack != null) {
@@ -186,8 +186,7 @@ fun SettingsScreen(
                         Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(com.ahadu.player.ui.theme.auroraTriBrush())
-                            .background(com.ahadu.player.ui.theme.glassSheenBrush()),
+                            .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -447,10 +446,10 @@ fun SettingsScreen(
                         if (colors.background.luminance() < 0.5f) {
                             Brush.verticalGradient(listOf(Color(0xFF1A1E2E), Color(0xFF090A10)))
                         } else {
-                            Brush.verticalGradient(listOf(colors.surfaceContainerHighest, colors.surfaceContainerLow))
+                            Brush.verticalGradient(listOf(colors.surfaceVariant, colors.surface))
                         }
                     )
-                    .border(1.dp, com.ahadu.player.ui.theme.glassBorderBrush(), RoundedCornerShape(20.dp)),
+                    .border(1.dp, colors.outline.copy(alpha = 0.10f), RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -626,7 +625,7 @@ fun SettingsScreen(
             var selected by remember(settings.includedScanFolders) { mutableStateOf(settings.includedScanFolders) }
             AlertDialog(
                 onDismissRequest = { dialog = null },
-                containerColor = colors.surfaceContainerHigh,
+                containerColor = colors.surface,
                 shape = RoundedCornerShape(28.dp),
                 title = { Text("Folders to scan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 text = {
@@ -666,7 +665,7 @@ fun SettingsScreen(
     confirm?.let { action ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            containerColor = colors.surfaceContainerHigh,
+            containerColor = colors.surface,
             shape = RoundedCornerShape(28.dp),
             title = {
                 Text(
@@ -705,7 +704,7 @@ fun SettingsScreen(
     pendingBackup?.let { backup ->
         AlertDialog(
             onDismissRequest = { pendingBackup = null },
-            containerColor = colors.surfaceContainerHigh,
+            containerColor = colors.surface,
             shape = RoundedCornerShape(28.dp),
             title = { Text("Restore backup?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
             text = {
@@ -755,12 +754,11 @@ private fun SettingsCard(
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                colors.primary.copy(alpha = 0.30f),
-                                colors.secondary.copy(alpha = 0.18f),
+                                colors.primary.copy(alpha = 0.24f),
+                                colors.secondary.copy(alpha = 0.14f),
                             )
                         )
-                    )
-                    .border(1.dp, com.ahadu.player.ui.theme.glassBorderBrush(0.6f), RoundedCornerShape(8.dp)),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -773,23 +771,18 @@ private fun SettingsCard(
             Spacer(Modifier.width(8.dp))
             Text(
                 title.uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.2.sp),
+                fontWeight = FontWeight.SemiBold,
                 color = colors.onSurfaceVariant,
             )
         }
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerLow,
-            border = BorderStroke(1.dp, com.ahadu.player.ui.theme.glassBorderBrush()),
+            shape = RoundedCornerShape(26.dp),
+            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                Modifier
-                    .background(com.ahadu.player.ui.theme.glassSheenBrush())
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                content = content,
-            )
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), content = content)
         }
     }
 }
@@ -809,16 +802,15 @@ private fun SettingIcon(icon: ImageVector) {
     Box(
         Modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
-                        colors.primary.copy(alpha = 0.28f),
-                        colors.secondary.copy(alpha = 0.16f),
+                        colors.primary.copy(alpha = 0.24f),
+                        colors.secondary.copy(alpha = 0.14f),
                     )
                 )
-            )
-            .border(1.dp, com.ahadu.player.ui.theme.glassBorderBrush(0.6f), RoundedCornerShape(13.dp)),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -832,18 +824,16 @@ private fun SettingIcon(icon: ImageVector) {
 
 @Composable
 private fun ValuePill(value: String) {
-    val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(50),
-        color = colors.primary.copy(alpha = 0.13f),
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.24f)),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
         modifier = Modifier.widthIn(max = 132.dp),
     ) {
         Text(
             value,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = colors.primary,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -932,7 +922,7 @@ private fun SwitchRow(
                 checkedTrackColor = colors.primary,
                 checkedBorderColor = Color.Transparent,
                 uncheckedThumbColor = colors.onSurfaceVariant,
-                uncheckedTrackColor = colors.surfaceContainerHighest,
+                uncheckedTrackColor = colors.surfaceVariant,
                 uncheckedBorderColor = colors.outline.copy(alpha = 0.4f),
             ),
         )
@@ -943,9 +933,9 @@ private fun SwitchRow(
 private fun DeveloperFooter() {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, com.ahadu.player.ui.theme.glassBorderBrush()),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerLow.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.16f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Box(
@@ -954,13 +944,12 @@ private fun DeveloperFooter() {
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            colors.primary.copy(alpha = 0.24f),
-                            colors.secondary.copy(alpha = 0.12f),
+                            colors.primary.copy(alpha = 0.22f),
+                            colors.secondary.copy(alpha = 0.10f),
                             colors.surfaceContainerLow.copy(alpha = 0f),
                         )
                     )
-                )
-                .background(com.ahadu.player.ui.theme.glassSheenBrush()),
+                ),
         ) {
             Row(
                 Modifier.padding(14.dp),
@@ -970,7 +959,7 @@ private fun DeveloperFooter() {
                     Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(com.ahadu.player.ui.theme.auroraTriBrush()),
+                        .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -1028,7 +1017,7 @@ private fun <T> ChoiceDialog(
     val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceContainerHigh,
+        containerColor = colors.surface,
         title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1038,7 +1027,7 @@ private fun <T> ChoiceDialog(
                         targetValue = if (isSelected) {
                             colors.primary.copy(alpha = 0.12f)
                         } else {
-                            colors.surfaceContainerHigh
+                            colors.surfaceVariant.copy(alpha = 0.35f)
                         },
                         label = "choiceRow",
                     )

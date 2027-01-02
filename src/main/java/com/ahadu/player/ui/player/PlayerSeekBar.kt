@@ -94,9 +94,8 @@ fun PlayerSeekBar(
 
     val primaryColor = colors.primary
     val secondaryColor = colors.secondary
-    val tertiaryColor = colors.tertiary
-    val progressBrush = remember(primaryColor, secondaryColor, tertiaryColor) {
-        Brush.horizontalGradient(listOf(primaryColor, secondaryColor, tertiaryColor))
+    val progressBrush = remember(primaryColor, secondaryColor) {
+        Brush.horizontalGradient(listOf(primaryColor, secondaryColor))
     }
     val chapterHeightPx = with(density) { 6.dp.toPx() }
     val chapterStrokePx = with(density) { 1.4.dp.toPx() }
@@ -196,11 +195,7 @@ fun PlayerSeekBar(
             val thumbX = size.width * playedFraction
             drawCircle(thumbGlow, thumbRadius + thumbGlowRadiusAddPx, Offset(thumbX, centerY))
             drawCircle(Color.White, thumbRadius + thumbBorderAddPx, Offset(thumbX, centerY))
-            drawCircle(
-                brush = progressBrush,
-                radius = thumbRadius - thumbInnerSubPx,
-                center = Offset(thumbX, centerY),
-            )
+            drawCircle(colors.primary, thumbRadius - thumbInnerSubPx, Offset(thumbX, centerY))
         }
 
         scrubMs?.let { preview ->

@@ -1,7 +1,6 @@
 package com.ahadu.player.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -36,8 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ahadu.player.ui.theme.glassBorderBrush
-import com.ahadu.player.ui.theme.glassSheenBrush
 
 /** Soft gradient tile used for section icons across library, queue and playlist surfaces. */
 @Composable
@@ -51,39 +47,20 @@ internal fun GradientIconTile(
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(corner)
-    val glow = if (filled && !com.ahadu.player.ui.components.UiPerf.liteMode) {
-        Modifier.shadow(
-            elevation = 10.dp,
-            shape = shape,
-            clip = false,
-            ambientColor = colors.primary.copy(alpha = 0.36f),
-            spotColor = colors.primary.copy(alpha = 0.29f),
-        )
-    } else {
-        Modifier
-    }
     Box(
         modifier = modifier
             .size(size)
-            .then(glow)
             .clip(shape)
             .background(
                 if (filled) {
-                    Brush.linearGradient(listOf(colors.primary, colors.secondary, colors.tertiary))
+                    Brush.linearGradient(listOf(colors.primary, colors.secondary))
                 } else {
                     Brush.linearGradient(
                         listOf(
-                            colors.primary.copy(alpha = 0.26f),
+                            colors.primary.copy(alpha = 0.24f),
                             colors.secondary.copy(alpha = 0.14f),
                         )
                     )
-                }
-            )
-            .then(
-                if (filled) {
-                    Modifier
-                } else {
-                    Modifier.border(1.dp, glassBorderBrush(0.7f), shape)
                 }
             ),
         contentAlignment = Alignment.Center,
@@ -157,23 +134,11 @@ internal fun GradientActionButton(
 ) {
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else 0.38f
-    val glow = if (enabled && !com.ahadu.player.ui.components.UiPerf.liteMode) {
-        Modifier.shadow(
-            elevation = 12.dp,
-            shape = shape,
-            clip = false,
-            ambientColor = colors.primary.copy(alpha = 0.36f),
-            spotColor = colors.primary.copy(alpha = 0.29f),
-        )
-    } else {
-        Modifier
-    }
     CompositionLocalProvider(
         LocalContentColor provides Color.White.copy(alpha = if (enabled) 1f else 0.82f)
     ) {
         Box(
             modifier = modifier
-                .then(glow)
                 .clip(shape)
                 .background(
                     Brush.linearGradient(
@@ -184,7 +149,6 @@ internal fun GradientActionButton(
                     ),
                     shape,
                 )
-                .background(glassSheenBrush(), shape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(contentPadding),
             contentAlignment = Alignment.Center,

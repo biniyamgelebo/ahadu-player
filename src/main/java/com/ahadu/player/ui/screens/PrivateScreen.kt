@@ -79,8 +79,6 @@ import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
 import com.ahadu.player.data.StorageAccess
 import com.ahadu.player.ui.components.Artwork
-import com.ahadu.player.ui.theme.glassBorderBrush
-import com.ahadu.player.ui.theme.glassSheenBrush
 
 /** PIN- or biometric-gated library for private app-storage copies and hidden streams. */
 @Composable
@@ -214,7 +212,7 @@ fun PrivateScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
                 .padding(horizontal = 20.dp),
         ) {
             SubScreenHeader(
@@ -240,17 +238,12 @@ fun PrivateScreen(
         ) {
 
         Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = androidx.compose.foundation.BorderStroke(1.dp, glassBorderBrush()),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                Modifier
-                    .background(glassSheenBrush())
-                    .padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(56.dp)
@@ -260,11 +253,9 @@ fun PrivateScreen(
                                 listOf(
                                     MaterialTheme.colorScheme.primary,
                                     MaterialTheme.colorScheme.secondary,
-                                    MaterialTheme.colorScheme.tertiary,
                                 )
                             )
-                        )
-                        .background(glassSheenBrush()),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -406,16 +397,11 @@ fun PrivateScreen(
             else -> Column {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !mediaManagementEnabled) {
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, glassBorderBrush()),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                     ) {
-                        Column(
-                            Modifier
-                                .background(glassSheenBrush())
-                                .padding(14.dp),
-                        ) {
+                        Column(Modifier.padding(14.dp)) {
                             Text(
                                 "Allow file access once",
                                 style = MaterialTheme.typography.titleSmall,
@@ -457,14 +443,11 @@ fun PrivateScreen(
                             viewModel.unloadPrivateItems()
                         },
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                     ) {
                         Row(
-                            Modifier
-                                .background(glassSheenBrush())
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -474,17 +457,14 @@ fun PrivateScreen(
                     }
                 }
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, glassBorderBrush()),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),
                 ) {
                     Row(
-                        Modifier
-                            .background(glassSheenBrush())
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -529,7 +509,7 @@ fun PrivateScreen(
                             onClick = { unhide(privateTracks) },
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                            border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                         ) {
                             Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -540,7 +520,7 @@ fun PrivateScreen(
                         onClick = { changingPin = true },
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                     ) {
                         Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -560,15 +540,12 @@ fun PrivateScreen(
                 }
                 if (privateTracks.isEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, glassBorderBrush()),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            Modifier
-                                .background(glassSheenBrush())
-                                .padding(horizontal = 24.dp, vertical = 28.dp),
+                            Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Surface(
@@ -656,22 +633,16 @@ private fun PinCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, glassBorderBrush()),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            Modifier
-                .background(glassSheenBrush())
-                .padding(18.dp),
-        ) {
+        Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                     contentColor = MaterialTheme.colorScheme.primary,
-                    border = BorderStroke(1.dp, glassBorderBrush(0.7f)),
                     modifier = Modifier.size(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {

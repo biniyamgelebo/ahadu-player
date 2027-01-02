@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -72,8 +71,6 @@ import com.ahadu.player.ui.components.FolderDestination
 import com.ahadu.player.ui.components.MoveToFolderSheet
 import com.ahadu.player.ui.components.PillChip
 import com.ahadu.player.ui.components.VideoThumbnail
-import com.ahadu.player.ui.theme.glassBorderBrush
-import com.ahadu.player.ui.theme.glassSheenBrush
 
 private enum class PrivateSort(val label: String) { Name("Name"), Newest("Newest"), Size("Size") }
 
@@ -165,16 +162,12 @@ fun PrivateFileManager(
 
         AnimatedVisibility(visible = chosen.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = colors.primary.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.34f)),
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
-                    Modifier
-                        .background(glassSheenBrush())
-                        .padding(12.dp),
-                ) {
+                Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "${chosen.size} selected",
@@ -221,14 +214,11 @@ fun PrivateFileManager(
             if (current != null) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = colors.surfaceContainerLow,
-                    border = BorderStroke(1.dp, glassBorderBrush()),
+                    color = colors.surfaceVariant.copy(alpha = 0.5f),
                     onClick = { folder = null; selected = emptySet() },
                 ) {
                     Row(
-                        Modifier
-                            .background(glassSheenBrush())
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -262,26 +252,23 @@ fun PrivateFileManager(
                         val items = tracksByFolder[name].orEmpty()
                         val totalBytes = items.sumOf { sizeById[it.id] ?: 0L }
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = colors.surfaceContainerLow,
-                            border = BorderStroke(1.dp, glassBorderBrush()),
+                            shape = RoundedCornerShape(20.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.12f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .combinedClickable(onClick = { folder = name; selected = emptySet() }),
                         ) {
                             Row(
-                                Modifier
-                                    .background(glassSheenBrush())
-                                    .padding(14.dp),
+                                Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     Modifier
                                         .size(44.dp)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(colors.primary.copy(alpha = 0.16f))
-                                        .border(1.dp, glassBorderBrush(0.6f), RoundedCornerShape(14.dp)),
+                                        .background(colors.primary.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -320,28 +307,22 @@ fun PrivateFileManager(
             items(shown, key = { it.id }, contentType = { "private_track" }) { track ->
                 val isSelected = track.id in selected
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (isSelected) colors.primary.copy(alpha = 0.12f) else colors.surfaceContainerLow,
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isSelected) colors.primary.copy(alpha = 0.12f) else colors.surface,
                     border = BorderStroke(
                         if (isSelected) 1.5.dp else 1.dp,
-                        if (isSelected) {
-                            androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.5f))
-                        } else {
-                            glassBorderBrush(0.85f)
-                        },
+                        if (isSelected) colors.primary else colors.outline.copy(alpha = 0.10f),
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .combinedClickable(
                             onClick = { if (selected.isEmpty()) viewModel.playNow(track) else toggle(track.id) },
                             onLongClick = { toggle(track.id) },
                         ),
                 ) {
                     Row(
-                        Modifier
-                            .background(glassSheenBrush())
-                            .padding(10.dp),
+                        Modifier.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (track.kind == MediaKind.Video) {
@@ -448,7 +429,6 @@ fun PrivateFileManager(
     AlertDialog(
         onDismissRequest = { dialog = null },
         shape = RoundedCornerShape(28.dp),
-        containerColor = colors.surfaceContainerLow,
         title = {
             Text(
                 when (open) {
@@ -528,20 +508,10 @@ private fun PrivateActionChip(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (destructive) colors.error.copy(alpha = 0.14f) else colors.surfaceContainerHigh,
-        border = BorderStroke(
-            1.dp,
-            if (destructive) {
-                androidx.compose.ui.graphics.SolidColor(colors.error.copy(alpha = 0.35f))
-            } else {
-                glassBorderBrush(0.85f)
-            },
-        ),
+        color = if (destructive) colors.error.copy(alpha = 0.12f) else colors.surface,
     ) {
         Row(
-            Modifier
-                .background(glassSheenBrush())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))

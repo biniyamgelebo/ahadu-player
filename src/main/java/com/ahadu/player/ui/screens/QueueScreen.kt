@@ -76,9 +76,6 @@ import com.ahadu.player.ui.components.Artwork
 import com.ahadu.player.ui.components.ModernDropdownMenu
 import com.ahadu.player.ui.components.PillChip
 import com.ahadu.player.ui.components.VideoThumbnail
-import com.ahadu.player.ui.theme.auroraTriBrush
-import com.ahadu.player.ui.theme.glassBorderBrush
-import com.ahadu.player.ui.theme.glassSheenBrush
 
 @Composable
 fun QueueScreen(
@@ -115,9 +112,9 @@ fun QueueScreen(
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(16.dp))
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerLow,
-            border = BorderStroke(1.dp, glassBorderBrush()),
+            shape = RoundedCornerShape(26.dp),
+            color = colors.surfaceContainerLow.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Box(
@@ -126,13 +123,12 @@ fun QueueScreen(
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                colors.primary.copy(alpha = 0.26f),
-                                colors.secondary.copy(alpha = 0.12f),
+                                colors.primary.copy(alpha = 0.24f),
+                                colors.secondary.copy(alpha = 0.10f),
                                 colors.surfaceContainerLow.copy(alpha = 0f),
                             )
                         )
                     )
-                    .background(glassSheenBrush())
                     .padding(horizontal = 16.dp, vertical = 15.dp),
             ) {
                 Column {
@@ -205,11 +201,9 @@ fun QueueScreen(
                                         listOf(
                                             MaterialTheme.colorScheme.primary,
                                             MaterialTheme.colorScheme.secondary,
-                                            MaterialTheme.colorScheme.tertiary,
                                         )
                                     )
                                 )
-                                .background(glassSheenBrush())
                                 .padding(14.dp),
                         ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -351,8 +345,8 @@ fun QueueScreen(
                     Surface(
                         onClick = onBrowseMusic,
                         shape = RoundedCornerShape(16.dp),
-                        color = colors.surfaceContainerLow,
-                        border = BorderStroke(1.dp, glassBorderBrush()),
+                        color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
                     ) {
                         Row(
                             Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -400,8 +394,8 @@ fun QueueScreen(
                     Surface(
                         onClick = { searchOpen = true },
                         shape = RoundedCornerShape(15.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
                         modifier = Modifier.size(42.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -460,19 +454,16 @@ private fun QueueRow(
 
     val rowColors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         color = if (isCurrent) {
-            rowColors.primary.copy(alpha = 0.10f)
+            rowColors.primary.copy(alpha = 0.08f)
         } else {
-            rowColors.surfaceContainerLow
+            rowColors.surfaceContainerLow.copy(alpha = 0.92f)
         },
         border = BorderStroke(
             1.dp,
-            if (isCurrent) {
-                androidx.compose.ui.graphics.SolidColor(rowColors.primary.copy(alpha = 0.38f))
-            } else {
-                glassBorderBrush(0.85f)
-            }
+            if (isCurrent) rowColors.primary.copy(alpha = 0.30f)
+            else rowColors.outline.copy(alpha = 0.10f)
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -498,11 +489,11 @@ private fun QueueRow(
                         if (isCurrent) {
                             Modifier.background(
                                 Brush.linearGradient(
-                                    listOf(rowColors.primary, rowColors.secondary, rowColors.tertiary)
+                                    listOf(rowColors.primary, rowColors.secondary)
                                 )
                             )
                         } else {
-                            Modifier.background(rowColors.surfaceContainerHigh)
+                            Modifier.background(rowColors.surfaceVariant.copy(alpha = 0.65f))
                         }
                     ),
                 contentAlignment = Alignment.Center,
@@ -556,7 +547,11 @@ private fun QueueRow(
                     Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(auroraTriBrush()),
+                        .background(
+                            Brush.linearGradient(
+                                listOf(rowColors.primary, rowColors.secondary)
+                            )
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

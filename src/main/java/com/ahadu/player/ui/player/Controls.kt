@@ -395,29 +395,16 @@ fun VideoControls(
                 Box(
                     modifier = Modifier
                         .size(72.dp)
-                        .shadow(
-                            elevation = 18.dp,
-                            shape = CircleShape,
-                            clip = false,
-                            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.36f),
-                        )
+                        .shadow(14.dp, CircleShape)
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
                                 listOf(
                                     MaterialTheme.colorScheme.primary,
                                     MaterialTheme.colorScheme.secondary,
-                                    MaterialTheme.colorScheme.tertiary,
                                 )
                             )
                         )
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.20f), Color.Transparent)
-                            )
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
                         .combinedClickable(
                             interactionSource = playInteraction,
                             indication = LocalIndication.current,
@@ -485,20 +472,12 @@ fun VideoControls(
         ) {
             Surface(
                 shape = RoundedCornerShape(30.dp),
-                color = Color.Black.copy(alpha = 0.48f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                shadowElevation = 14.dp,
+                color = glass,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                shadowElevation = 12.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
-                    Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)
-                            )
-                        )
-                        .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp),
-                ) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)) {
                     PlayerSeekBar(
                         positionMs = state.positionMs,
                         durationMs = state.durationMs,
@@ -782,8 +761,8 @@ private fun CircleControl(
                 scaleY = pressScale
             }
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.38f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .background(Color.Black.copy(alpha = 0.32f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -878,44 +857,37 @@ fun AudioTopBar(
     modifier: Modifier = Modifier,
 ) {
     val tint = MaterialTheme.colorScheme.onBackground
-    val colors = MaterialTheme.colorScheme
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun tick() = haptics.performHapticFeedback(
         androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
     )
-    val glassButton = Modifier
-        .size(42.dp)
-        .clip(CircleShape)
-        .background(colors.surfaceContainerHigh.copy(alpha = 0.52f))
-        .border(1.dp, colors.outline.copy(alpha = 0.22f), CircleShape)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        IconButton(onClick = { tick(); onBack() }, modifier = glassButton) {
+        IconButton(onClick = { tick(); onBack() }) {
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Back", tint = tint)
         }
         Spacer(Modifier.weight(1f))
         if (onLyrics != null) {
-            IconButton(onClick = { tick(); onLyrics() }, modifier = glassButton) {
+            IconButton(onClick = { tick(); onLyrics() }) {
                 Icon(Icons.Rounded.Lyrics, contentDescription = "Lyrics", tint = tint)
             }
         }
-        IconButton(onClick = { tick(); onMute() }, modifier = glassButton) {
+        IconButton(onClick = { tick(); onMute() }) {
             Icon(
                 if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = if (muted) "Unmute" else "Mute",
                 tint = tint,
             )
         }
-        IconButton(onClick = { tick(); onQueue() }, modifier = glassButton) {
+        IconButton(onClick = { tick(); onQueue() }) {
             Icon(Icons.AutoMirrored.Outlined.QueueMusic, contentDescription = "Playlist", tint = tint)
         }
-        IconButton(onClick = { tick(); onSettings() }, modifier = glassButton) {
+        IconButton(onClick = { tick(); onSettings() }) {
             Icon(Icons.Outlined.Tune, contentDescription = "Player settings", tint = tint)
         }
     }

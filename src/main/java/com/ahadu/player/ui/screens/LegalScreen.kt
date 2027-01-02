@@ -1,7 +1,5 @@
 package com.ahadu.player.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.ahadu.player.ui.theme.glassBorderBrush
-import com.ahadu.player.ui.theme.glassSheenBrush
 
 enum class LegalDocument(val title: String, val subtitle: String) {
     Privacy("Privacy policy", "What stays on your phone and what goes online"),
@@ -53,24 +49,17 @@ fun LegalScreen(
         Spacer(Modifier.height(12.dp))
         sections.forEach { section ->
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surfaceContainerLow,
-                border = BorderStroke(1.dp, glassBorderBrush()),
+                shape = RoundedCornerShape(22.dp),
+                color = colors.surface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp),
             ) {
                 Column(
-                    Modifier
-                        .background(glassSheenBrush())
-                        .padding(16.dp),
+                    Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        section.first,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    )
+                    Text(section.first, style = MaterialTheme.typography.titleMedium)
                     Text(
                         section.second,
                         style = MaterialTheme.typography.bodySmall,
@@ -97,7 +86,7 @@ private val privacySections = listOf(
     "Private folder" to
         "Files moved to Private are stored in Ahadu's app storage. Private is for hiding/organizing inside the app, not full encryption. If you uninstall the app, clear app data, or forget your PIN, private copies may be lost unless you unhide them first.",
     "Backup and restore" to
-        "You can export and restore selected app data (such as playlists and settings) to a plain JSON file you choose. Keep backup files somewhere safe. Private media files and PIN hashes are not included in backups.",
+        "You can export and restore selected app data (such as playlists/settings) to a file you choose. Optional password protection may apply to backups. Private media files and PIN hashes are not included in backups.",
     "Your control" to
         "You can unhide private files, clear app data in Android settings, or uninstall Ahadu at any time. Exported backup files you created will remain where you saved them.",
     "Contact" to

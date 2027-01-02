@@ -53,8 +53,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ahadu.player.ui.theme.glassBorderBrush
-import com.ahadu.player.ui.theme.glassSheenBrush
 
 data class FolderDestination(
     val id: String,
@@ -103,8 +101,8 @@ fun MoveToFolderSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        containerColor = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = colors.surface,
     ) {
         Column(
             Modifier
@@ -118,8 +116,7 @@ fun MoveToFolderSheet(
                     Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(colors.primary.copy(alpha = 0.16f))
-                        .background(glassSheenBrush()),
+                        .background(colors.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -148,9 +145,8 @@ fun MoveToFolderSheet(
             if (allowCopy) {
                 Spacer(Modifier.height(14.dp))
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceVariant.copy(alpha = 0.65f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -179,26 +175,18 @@ fun MoveToFolderSheet(
 
             // Inline new folder creator
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = if (creatingNew) colors.primary.copy(alpha = 0.10f) else colors.surfaceContainerLow,
-                border = if (creatingNew) {
-                    BorderStroke(1.dp, androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.45f)))
-                } else {
-                    BorderStroke(1.dp, glassBorderBrush())
-                },
+                shape = RoundedCornerShape(18.dp),
+                color = if (creatingNew) colors.primary.copy(alpha = 0.10f) else colors.surfaceVariant.copy(alpha = 0.45f),
+                border = if (creatingNew) BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)) else null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable {
                         creatingNew = !creatingNew
                         if (creatingNew) selectedId = null
                     },
             ) {
-                Column(
-                    Modifier
-                        .background(glassSheenBrush())
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
@@ -274,24 +262,21 @@ fun MoveToFolderSheet(
 
             if (onMoveToPrivate != null && !copyMode) {
                 Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                HorizontalDivider(color = colors.outline.copy(alpha = 0.16f))
                 Spacer(Modifier.height(10.dp))
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceContainerLow,
-                    border = BorderStroke(1.dp, glassBorderBrush()),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable {
                             onDismiss()
                             onMoveToPrivate()
                         },
                 ) {
                     Row(
-                        Modifier
-                            .background(glassSheenBrush())
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -363,9 +348,8 @@ private fun ModeSegment(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(13.dp),
-        color = if (selected) colors.surfaceContainerLowest else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, glassBorderBrush(0.7f)) else null,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) colors.surface else Color.Transparent,
         shadowElevation = if (selected) 2.dp else 0.dp,
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -402,25 +386,19 @@ private fun FolderOptionRow(
     val colors = MaterialTheme.colorScheme
     val alpha = if (disabled) 0.45f else 1f
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = when {
             selected -> colors.primary.copy(alpha = 0.12f)
-            else -> colors.surfaceContainerLow
+            else -> colors.surfaceVariant.copy(alpha = 0.35f)
         },
-        border = if (selected) {
-            BorderStroke(1.5.dp, androidx.compose.ui.graphics.SolidColor(colors.primary))
-        } else {
-            BorderStroke(1.dp, glassBorderBrush(0.85f))
-        },
+        border = if (selected) BorderStroke(1.5.dp, colors.primary) else null,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = !disabled, onClick = onClick),
     ) {
         Row(
-            Modifier
-                .background(glassSheenBrush())
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+            Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -429,7 +407,7 @@ private fun FolderOptionRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         if (selected) colors.primary.copy(alpha = 0.18f)
-                        else colors.surfaceContainerHighest
+                        else colors.surfaceVariant
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -462,7 +440,7 @@ private fun FolderOptionRow(
             if (folder.count > 0 && !selected) {
                 Surface(
                     shape = CircleShape,
-                    color = colors.surfaceContainerHighest,
+                    color = colors.surfaceVariant,
                 ) {
                     Text(
                         "${folder.count}",

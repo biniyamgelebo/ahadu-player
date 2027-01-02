@@ -54,16 +54,10 @@ fun VideoThumbnail(uri: String, modifier: Modifier = Modifier, corner: Dp = 14.d
     val bitmap by produceState<Bitmap?>(initialValue = videoThumbnailCache.get(cacheKey), cacheKey, uri, highQuality) {
         value = withContext(thumbnailDispatcher) { loadThumbnail(context, uri, highQuality) }
     }
-    val fallbackBrush = androidx.compose.ui.graphics.Brush.linearGradient(
-        listOf(
-            MaterialTheme.colorScheme.surfaceContainerHighest,
-            MaterialTheme.colorScheme.surfaceVariant,
-        )
-    )
     Box(
         modifier
             .clip(RoundedCornerShape(corner))
-            .background(fallbackBrush),
+            .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
         val frame = bitmap

@@ -9,20 +9,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Shared, softly rounded glass menu surface used by library, queue, and player actions. */
+/** Shared, softly rounded menu surface used by library, queue, and player actions. */
 @Composable
 fun ModernDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = 16.dp,
+    tonalElevation: Dp = 3.dp,
+    shadowElevation: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         containerColor = containerColor,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,

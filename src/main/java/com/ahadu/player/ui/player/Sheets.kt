@@ -96,8 +96,6 @@ import com.ahadu.player.ui.components.Artwork
 import com.ahadu.player.ui.components.PillChip
 import com.ahadu.player.ui.components.VideoThumbnail
 import com.ahadu.player.ui.screens.activeEqPreset
-import com.ahadu.player.ui.theme.glassBorderBrush
-import com.ahadu.player.ui.theme.glassSheenBrush
 import com.ahadu.player.util.formatSpeed
 import com.ahadu.player.util.formatTime
 import java.util.Locale
@@ -143,9 +141,9 @@ fun PlayerSettingsSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = colors.background,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = colors.outline.copy(alpha = 0.35f))
+            BottomSheetDefaults.DragHandle(color = colors.outline.copy(alpha = 0.45f))
         },
     ) {
         Column(
@@ -280,7 +278,7 @@ fun PlayerSettingsSheet(
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 8.dp),
                             thickness = 1.dp,
-                            color = colors.outlineVariant.copy(alpha = 0.5f),
+                            color = colors.outline.copy(alpha = 0.10f),
                         )
                         ChapterList(
                             chapters = chapters,
@@ -321,7 +319,7 @@ fun PlayerSettingsSheet(
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 14.dp),
                             thickness = 1.dp,
-                            color = colors.outlineVariant.copy(alpha = 0.5f),
+                            color = colors.outline.copy(alpha = 0.10f),
                         )
                     }
 
@@ -376,7 +374,7 @@ fun PlayerSettingsSheet(
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 14.dp),
                             thickness = 1.dp,
-                            color = colors.outlineVariant.copy(alpha = 0.5f),
+                            color = colors.outline.copy(alpha = 0.10f),
                         )
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -401,11 +399,10 @@ fun PlayerSettingsSheet(
                             Surface(
                                 shape = CircleShape,
                                 color = if (state.subtitleOffsetMs != 0L) {
-                                    colors.primary.copy(alpha = 0.14f)
+                                    colors.primary.copy(alpha = 0.12f)
                                 } else {
-                                    colors.surfaceContainerHigh
+                                    colors.surfaceVariant.copy(alpha = 0.6f)
                                 },
-                                border = BorderStroke(1.dp, glassBorderBrush(0.7f)),
                             ) {
                                 Text(
                                     formatOffset(state.subtitleOffsetMs),
@@ -487,12 +484,12 @@ fun PlayerSettingsSheet(
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 10.dp),
                         thickness = 1.dp,
-                        color = colors.outlineVariant.copy(alpha = 0.5f),
+                        color = colors.outline.copy(alpha = 0.10f),
                     )
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(onClickLabel = "Open equalizer") {
                                 tick()
                                 onOpenEqualizer()
@@ -666,7 +663,7 @@ fun PlayerSettingsSheet(
 private fun cleanSliderColors() = SliderDefaults.colors(
     thumbColor = MaterialTheme.colorScheme.primary,
     activeTrackColor = MaterialTheme.colorScheme.primary,
-    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
     activeTickColor = Color.Transparent,
     inactiveTickColor = Color.Transparent,
 )
@@ -698,17 +695,12 @@ private fun SettingsSection(
             )
         }
         Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = colors.surfaceContainerLow,
-            border = BorderStroke(1.dp, glassBorderBrush()),
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                Modifier
-                    .background(glassSheenBrush())
-                    .padding(16.dp),
-                content = content,
-            )
+            Column(Modifier.padding(16.dp), content = content)
         }
     }
 }
@@ -722,7 +714,7 @@ private fun VideoFitOption(
 ) {
     val colors = MaterialTheme.colorScheme
     val background by animateColorAsState(
-        targetValue = if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainerHigh,
+        targetValue = if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceVariant.copy(alpha = 0.45f),
         animationSpec = tween(180),
         label = "fitBg",
     )
@@ -737,14 +729,10 @@ private fun VideoFitOption(
         VideoScale.Fill -> Icons.Rounded.Fullscreen
     }
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = background,
         contentColor = contentColor,
-        border = if (selected) {
-            BorderStroke(1.dp, androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.45f)))
-        } else {
-            BorderStroke(1.dp, glassBorderBrush(0.85f))
-        },
+        border = if (selected) BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)) else null,
         modifier = modifier.selectable(
             selected = selected,
             role = Role.RadioButton,
@@ -777,11 +765,10 @@ private fun TimingButton(
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(10.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.55f),
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
-        modifier = modifier.height(38.dp),
+        modifier = modifier.height(36.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
@@ -799,7 +786,7 @@ private fun playerSwitchColors() = SwitchDefaults.colors(
     checkedTrackColor = MaterialTheme.colorScheme.primary,
     checkedBorderColor = Color.Transparent,
     uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
     uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
 )
 
@@ -837,15 +824,11 @@ private fun SheetHeader(
             Surface(
                 onClick = onClose,
                 shape = CircleShape,
-                color = colors.surfaceContainerHigh,
+                color = colors.surfaceVariant.copy(alpha = 0.65f),
                 contentColor = colors.onSurface,
-                border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                 modifier = Modifier.size(38.dp),
             ) {
-                Box(
-                    Modifier.background(glassSheenBrush()),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = "Close",
@@ -877,7 +860,7 @@ private fun ChapterList(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(
                     onClickLabel = if (expanded) "Hide chapters" else "Show chapters",
                 ) { expanded = !expanded }
@@ -957,8 +940,8 @@ fun QueueSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.outline.copy(alpha = 0.35f)) },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.outline.copy(alpha = 0.45f)) },
     ) {
         Column(
             Modifier
@@ -994,23 +977,22 @@ fun QueueSheet(
                     ) { index, track ->
                         val current = index == queue.index
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = if (current) {
                                 colors.primary.copy(alpha = 0.12f)
                             } else {
-                                colors.surfaceContainerLow
+                                colors.surface
                             },
                             border = if (current) {
-                                BorderStroke(1.dp, androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.45f)))
+                                BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f))
                             } else {
-                                BorderStroke(1.dp, glassBorderBrush(0.85f))
+                                null
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(glassSheenBrush())
                                     .clickable(onClickLabel = "Play ${track.title}") {
                                         viewModel.playQueueItem(index)
                                         onDismiss()

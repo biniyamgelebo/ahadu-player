@@ -128,7 +128,7 @@ fun GradientSlider(
         val thumbX = inset + fraction * usable
 
         drawRoundRect(
-            color = colors.surfaceContainerHighest,
+            color = colors.surfaceVariant.copy(alpha = 0.9f),
             topLeft = Offset(trackLeft, centerY - height / 2f),
             size = Size(usable, height),
             cornerRadius = radius,
@@ -148,24 +148,24 @@ fun GradientSlider(
         }
 
         drawCircle(
-            color = accent.copy(alpha = (if (dragging) 0.34f else 0.22f) * alpha),
-            radius = 17.dp.toPx() * thumbScale,
+            color = accent.copy(alpha = (if (dragging) 0.32f else 0.20f) * alpha),
+            radius = 16.dp.toPx() * thumbScale,
             center = Offset(thumbX, centerY),
         )
         drawCircle(
-            color = colors.surfaceBright,
-            radius = 9.5.dp.toPx() * thumbScale,
+            color = colors.surface,
+            radius = 9.dp.toPx() * thumbScale,
             center = Offset(thumbX, centerY),
         )
         drawCircle(
-            color = accent.copy(alpha = 0.95f * alpha),
-            radius = 9.5.dp.toPx() * thumbScale,
+            color = accent.copy(alpha = 0.9f * alpha),
+            radius = 9.dp.toPx() * thumbScale,
             center = Offset(thumbX, centerY),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
         )
         drawCircle(
             color = accent.copy(alpha = alpha),
-            radius = 4.6.dp.toPx() * thumbScale,
+            radius = 4.8.dp.toPx() * thumbScale,
             center = Offset(thumbX, centerY),
         )
     }
