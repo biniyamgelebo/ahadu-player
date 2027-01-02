@@ -192,7 +192,7 @@ fun AudioStage(
         }
         Surface(
             shape = RoundedCornerShape(50),
-            color = colors.surfaceContainerLow.copy(alpha = 0.72f),
+            color = colors.surfaceContainerLow,
             border = BorderStroke(1.dp, glassBorderBrush(0.8f)),
         ) {
             Row(
@@ -309,8 +309,8 @@ fun AudioStage(
                         elevation = 20.dp,
                         shape = CircleShape,
                         clip = false,
-                        ambientColor = colors.primary.copy(alpha = 0.65f),
-                        spotColor = colors.primary.copy(alpha = 0.55f),
+                        ambientColor = colors.primary.copy(alpha = 0.42f),
+                        spotColor = colors.primary.copy(alpha = 0.36f),
                     )
                     .clip(CircleShape)
                     .background(auroraTriBrush())
@@ -376,7 +376,7 @@ fun AudioStage(
             Spacer(Modifier.height(24.dp))
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.86f),
+                color = colors.surfaceContainerLow,
                 border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -455,7 +455,7 @@ private fun TonalControl(
                 containerColor = if (active) {
                     colors.primary.copy(alpha = 0.18f)
                 } else {
-                    colors.surfaceContainerHigh.copy(alpha = 0.72f)
+                    colors.surfaceContainerHigh
                 },
                 contentColor = if (active) colors.primary else colors.onSurfaceVariant,
             ),
@@ -487,7 +487,7 @@ private fun PillButton(
             onClick()
         },
         shape = RoundedCornerShape(50),
-        color = colors.surfaceContainerLow.copy(alpha = 0.86f),
+        color = colors.surfaceContainerLow,
         border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
         modifier = modifier.height(46.dp),
     ) {
@@ -520,7 +520,7 @@ private fun AudioSkipButton(icon: ImageVector, label: String, onClick: () -> Uni
             onClick()
         },
         shape = CircleShape,
-        color = colors.surfaceContainerHigh.copy(alpha = 0.78f),
+        color = colors.surfaceContainerHigh,
         contentColor = colors.onSurface,
         border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
         modifier = Modifier.size(50.dp),

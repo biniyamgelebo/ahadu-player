@@ -403,7 +403,7 @@ fun PlayerSettingsSheet(
                                 color = if (state.subtitleOffsetMs != 0L) {
                                     colors.primary.copy(alpha = 0.14f)
                                 } else {
-                                    colors.surfaceContainerHigh.copy(alpha = 0.72f)
+                                    colors.surfaceContainerHigh
                                 },
                                 border = BorderStroke(1.dp, glassBorderBrush(0.7f)),
                             ) {
@@ -699,7 +699,7 @@ private fun SettingsSection(
         }
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+            color = colors.surfaceContainerLow,
             border = BorderStroke(1.dp, glassBorderBrush()),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -722,7 +722,7 @@ private fun VideoFitOption(
 ) {
     val colors = MaterialTheme.colorScheme
     val background by animateColorAsState(
-        targetValue = if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainerHigh.copy(alpha = 0.72f),
+        targetValue = if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainerHigh,
         animationSpec = tween(180),
         label = "fitBg",
     )
@@ -778,7 +778,7 @@ private fun TimingButton(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = colors.surfaceContainerHigh.copy(alpha = 0.72f),
+        color = colors.surfaceContainerHigh,
         contentColor = colors.onSurface,
         border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
         modifier = modifier.height(38.dp),
@@ -837,7 +837,7 @@ private fun SheetHeader(
             Surface(
                 onClick = onClose,
                 shape = CircleShape,
-                color = colors.surfaceContainerHigh.copy(alpha = 0.78f),
+                color = colors.surfaceContainerHigh,
                 contentColor = colors.onSurface,
                 border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                 modifier = Modifier.size(38.dp),
@@ -998,7 +998,7 @@ fun QueueSheet(
                             color = if (current) {
                                 colors.primary.copy(alpha = 0.12f)
                             } else {
-                                colors.surfaceContainerLow.copy(alpha = 0.88f)
+                                colors.surfaceContainerLow
                             },
                             border = if (current) {
                                 BorderStroke(1.dp, androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.45f)))

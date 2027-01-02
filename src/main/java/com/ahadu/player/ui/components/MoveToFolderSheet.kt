@@ -149,7 +149,7 @@ fun MoveToFolderSheet(
                 Spacer(Modifier.height(14.dp))
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceContainerHigh.copy(alpha = 0.72f),
+                    color = colors.surfaceContainerHigh,
                     border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -180,7 +180,7 @@ fun MoveToFolderSheet(
             // Inline new folder creator
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = if (creatingNew) colors.primary.copy(alpha = 0.10f) else colors.surfaceContainerLow.copy(alpha = 0.86f),
+                color = if (creatingNew) colors.primary.copy(alpha = 0.10f) else colors.surfaceContainerLow,
                 border = if (creatingNew) {
                     BorderStroke(1.dp, androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.45f)))
                 } else {
@@ -278,7 +278,7 @@ fun MoveToFolderSheet(
                 Spacer(Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceContainerLow.copy(alpha = 0.86f),
+                    color = colors.surfaceContainerLow,
                     border = BorderStroke(1.dp, glassBorderBrush()),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -405,7 +405,7 @@ private fun FolderOptionRow(
         shape = RoundedCornerShape(18.dp),
         color = when {
             selected -> colors.primary.copy(alpha = 0.12f)
-            else -> colors.surfaceContainerLow.copy(alpha = 0.82f)
+            else -> colors.surfaceContainerLow
         },
         border = if (selected) {
             BorderStroke(1.5.dp, androidx.compose.ui.graphics.SolidColor(colors.primary))

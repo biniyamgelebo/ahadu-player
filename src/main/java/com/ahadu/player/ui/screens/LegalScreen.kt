@@ -54,7 +54,7 @@ fun LegalScreen(
         sections.forEach { section ->
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                color = colors.surfaceContainerLow,
                 border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier
                     .fillMaxWidth()

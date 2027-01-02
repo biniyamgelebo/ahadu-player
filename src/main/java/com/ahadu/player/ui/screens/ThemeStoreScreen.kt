@@ -78,7 +78,7 @@ fun ThemeStoreScreen(
             val secondary = parseHexColor(applied.secondary) ?: colors.secondary
             Surface(
                 shape = RoundedCornerShape(26.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                color = colors.surfaceContainerLow,
                 border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -125,7 +125,7 @@ fun ThemeStoreScreen(
 
             store.error != null -> Surface(
                 shape = RoundedCornerShape(26.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                color = colors.surfaceContainerLow,
                 border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -184,7 +184,7 @@ fun ThemeStoreScreen(
                 }
             },
             shape = RoundedCornerShape(20.dp),
-            color = colors.surfaceContainerLow.copy(alpha = 0.82f),
+            color = colors.surfaceContainerLow,
             border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -225,7 +225,7 @@ private fun ThemeCard(theme: OnlineTheme, applied: Boolean, onApply: () -> Unit)
     val secondary = parseHexColor(theme.secondary) ?: colors.secondary
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = if (applied) colors.primary.copy(alpha = 0.10f) else colors.surfaceContainerLow.copy(alpha = 0.88f),
+        color = if (applied) colors.primary.copy(alpha = 0.10f) else colors.surfaceContainerLow,
         border = BorderStroke(
             1.dp,
             if (applied) {

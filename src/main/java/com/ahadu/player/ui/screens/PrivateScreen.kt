@@ -214,7 +214,7 @@ fun PrivateScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 20.dp),
         ) {
             SubScreenHeader(
@@ -241,7 +241,7 @@ fun PrivateScreen(
 
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = androidx.compose.foundation.BorderStroke(1.dp, glassBorderBrush()),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -407,7 +407,7 @@ fun PrivateScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !mediaManagementEnabled) {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, glassBorderBrush()),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                     ) {
@@ -457,7 +457,7 @@ fun PrivateScreen(
                             viewModel.unloadPrivateItems()
                         },
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                     ) {
@@ -475,7 +475,7 @@ fun PrivateScreen(
                 }
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, glassBorderBrush()),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -561,7 +561,7 @@ fun PrivateScreen(
                 if (privateTracks.isEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, glassBorderBrush()),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -657,7 +657,7 @@ private fun PinCard(
 ) {
     Surface(
         shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {

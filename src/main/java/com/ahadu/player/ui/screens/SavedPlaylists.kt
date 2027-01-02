@@ -295,7 +295,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                     if (playlists.isEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(26.dp),
-                            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                            color = colors.surfaceContainerLow,
                             border = BorderStroke(1.dp, glassBorderBrush()),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -337,7 +337,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                             items(visiblePlaylists.entries.toList(), key = { it.key }) { (title, tracks) ->
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
-                                    color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                                    color = colors.surfaceContainerLow,
                                     border = BorderStroke(1.dp, glassBorderBrush()),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -396,7 +396,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                             color = if (tracks.isNotEmpty()) {
                                                 colors.primary.copy(alpha = 0.15f)
                                             } else {
-                                                colors.surfaceContainerHigh.copy(alpha = 0.72f)
+                                                colors.surfaceContainerHigh
                                             },
                                             border = BorderStroke(1.dp, glassBorderBrush(0.6f)),
                                             modifier = Modifier.size(40.dp),
@@ -449,7 +449,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                         Surface(
                             onClick = { editingPlaylist = null },
                             shape = CircleShape,
-                            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                            color = colors.surfaceContainerLow,
                             border = BorderStroke(1.dp, glassBorderBrush()),
                             modifier = Modifier.size(42.dp),
                         ) {
@@ -565,7 +565,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                     if (tracks.isEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(26.dp),
-                            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                            color = colors.surfaceContainerLow,
                             border = BorderStroke(1.dp, glassBorderBrush()),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -613,7 +613,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                     color = when {
                                         isDragging -> colors.primary.copy(alpha = 0.14f)
                                         isSelected -> colors.primary.copy(alpha = 0.10f)
-                                        else -> colors.surfaceContainerLow.copy(alpha = 0.88f)
+                                        else -> colors.surfaceContainerLow
                                     },
                                     border = BorderStroke(
                                         1.dp,
@@ -889,8 +889,8 @@ private fun LibraryTrackPickerDialog(
                                 shape = RoundedCornerShape(16.dp),
                                 color = when {
                                     checked -> colors.primary.copy(alpha = 0.10f)
-                                    alreadyIn -> colors.surfaceContainerHigh.copy(alpha = 0.72f)
-                                    else -> colors.surfaceContainerLow.copy(alpha = 0.88f)
+                                    alreadyIn -> colors.surfaceContainerHigh
+                                    else -> colors.surfaceContainerLow
                                 },
                                 border = BorderStroke(
                                     1.dp,
@@ -1033,7 +1033,7 @@ fun AddToPlaylistDialog(
             Column(Modifier.fillMaxWidth()) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                    color = colors.surfaceContainerLow,
                     border = BorderStroke(1.dp, glassBorderBrush()),
                 ) {
                     Row(
@@ -1103,7 +1103,7 @@ fun AddToPlaylistDialog(
                         items(visiblePlaylists.entries.toList(), key = { it.key }) { (title, tracks) ->
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
-                                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                                color = colors.surfaceContainerLow,
                                 border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                                 modifier = Modifier
                                     .fillMaxWidth()

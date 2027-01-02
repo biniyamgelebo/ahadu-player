@@ -15,9 +15,9 @@ fun isDarkTheme(): Boolean = MaterialTheme.colorScheme.background.luminance() < 
 fun glassBorderBrush(strength: Float = 1f): Brush {
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < 0.5f
-    val top = if (dark) Color.White.copy(alpha = 0.22f * strength) else Color.White.copy(alpha = 0.95f * strength)
-    val mid = if (dark) colors.outline.copy(alpha = 0.42f * strength) else colors.outline.copy(alpha = 0.55f * strength)
-    val tail = if (dark) colors.primary.copy(alpha = 0.24f * strength) else colors.primary.copy(alpha = 0.22f * strength)
+    val top = if (dark) Color.White.copy(alpha = 0.18f * strength) else Color.White.copy(alpha = 0.85f * strength)
+    val mid = if (dark) colors.outline.copy(alpha = 0.45f * strength) else colors.outline.copy(alpha = 0.72f * strength)
+    val tail = if (dark) colors.primary.copy(alpha = 0.22f * strength) else colors.primary.copy(alpha = 0.24f * strength)
     return Brush.linearGradient(listOf(top, mid, tail))
 }
 
@@ -27,8 +27,8 @@ fun glassSheenBrush(): Brush {
     val dark = isDarkTheme()
     return Brush.verticalGradient(
         listOf(
-            Color.White.copy(alpha = if (dark) 0.075f else 0.55f),
-            Color.White.copy(alpha = if (dark) 0.015f else 0.10f),
+            Color.White.copy(alpha = if (dark) 0.045f else 0.26f),
+            Color.White.copy(alpha = if (dark) 0.01f else 0.05f),
             Color.Transparent,
         )
     )
@@ -41,9 +41,9 @@ fun accentPanelBrush(): Brush {
     val dark = isDarkTheme()
     return Brush.linearGradient(
         listOf(
-            colors.primary.copy(alpha = if (dark) 0.30f else 0.16f),
-            colors.secondary.copy(alpha = if (dark) 0.13f else 0.10f),
-            colors.surfaceContainerLow.copy(alpha = if (dark) 0.35f else 0.55f),
+            colors.primary.copy(alpha = if (dark) 0.22f else 0.10f),
+            colors.secondary.copy(alpha = if (dark) 0.08f else 0.05f),
+            colors.surfaceContainerLow,
         )
     )
 }

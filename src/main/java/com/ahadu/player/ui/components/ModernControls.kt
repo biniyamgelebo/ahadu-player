@@ -128,7 +128,7 @@ fun GradientSlider(
         val thumbX = inset + fraction * usable
 
         drawRoundRect(
-            color = colors.surfaceContainerHighest.copy(alpha = 0.95f),
+            color = colors.surfaceContainerHighest,
             topLeft = Offset(trackLeft, centerY - height / 2f),
             size = Size(usable, height),
             cornerRadius = radius,

@@ -27,9 +27,9 @@ fun AppBackground(
 ) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < 0.5f
-    val primaryAlpha = if (dark) 0.36f else 0.22f
-    val secondaryAlpha = if (dark) 0.20f else 0.13f
-    val tertiaryAlpha = if (dark) 0.15f else 0.09f
+    val primaryAlpha = if (dark) 0.18f else 0.09f
+    val secondaryAlpha = if (dark) 0.10f else 0.05f
+    val tertiaryAlpha = if (dark) 0.08f else 0.035f
 
     Box(modifier.fillMaxSize().background(colors.background)) {
         if (!UiPerf.liteMode) {
@@ -79,7 +79,7 @@ fun AppBackground(
                 // Faint dot lattice for a tactile, print-like texture.
                 val spacing = 28.dp.toPx()
                 val dotRadius = 0.75.dp.toPx()
-                val dotColor = if (dark) Color.White.copy(alpha = 0.045f) else colors.onBackground.copy(alpha = 0.035f)
+                val dotColor = if (dark) Color.White.copy(alpha = 0.03f) else colors.onBackground.copy(alpha = 0.022f)
                 var y = spacing
                 while (y < size.height * 0.78f) {
                     var x = spacing
@@ -93,11 +93,11 @@ fun AppBackground(
                 drawRect(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (dark) 0.045f else 0.45f),
+                            Color.White.copy(alpha = if (dark) 0.025f else 0.16f),
                             Color.Transparent,
                         ),
                         startY = 0f,
-                        endY = size.height * 0.22f,
+                        endY = size.height * 0.16f,
                     )
                 )
             }

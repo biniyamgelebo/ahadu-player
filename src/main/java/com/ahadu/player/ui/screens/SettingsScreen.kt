@@ -151,7 +151,7 @@ fun SettingsScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(colors.background.copy(alpha = 0.94f))
+                .background(colors.background)
                 .padding(horizontal = 20.dp),
         ) {
             if (onBack != null) {
@@ -780,7 +780,7 @@ private fun SettingsCard(
         }
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+            color = colors.surfaceContainerLow,
             border = BorderStroke(1.dp, com.ahadu.player.ui.theme.glassBorderBrush()),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -944,7 +944,7 @@ private fun DeveloperFooter() {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(26.dp),
-        color = colors.surfaceContainerLow.copy(alpha = 0.9f),
+        color = colors.surfaceContainerLow,
         border = BorderStroke(1.dp, com.ahadu.player.ui.theme.glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1038,7 +1038,7 @@ private fun <T> ChoiceDialog(
                         targetValue = if (isSelected) {
                             colors.primary.copy(alpha = 0.12f)
                         } else {
-                            colors.surfaceContainerHigh.copy(alpha = 0.72f)
+                            colors.surfaceContainerHigh
                         },
                         label = "choiceRow",
                     )

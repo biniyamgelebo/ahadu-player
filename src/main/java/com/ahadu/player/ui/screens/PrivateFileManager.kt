@@ -221,7 +221,7 @@ fun PrivateFileManager(
             if (current != null) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = colors.surfaceContainerLow.copy(alpha = 0.86f),
+                    color = colors.surfaceContainerLow,
                     border = BorderStroke(1.dp, glassBorderBrush()),
                     onClick = { folder = null; selected = emptySet() },
                 ) {
@@ -263,7 +263,7 @@ fun PrivateFileManager(
                         val totalBytes = items.sumOf { sizeById[it.id] ?: 0L }
                         Surface(
                             shape = RoundedCornerShape(22.dp),
-                            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                            color = colors.surfaceContainerLow,
                             border = BorderStroke(1.dp, glassBorderBrush()),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -321,7 +321,7 @@ fun PrivateFileManager(
                 val isSelected = track.id in selected
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isSelected) colors.primary.copy(alpha = 0.12f) else colors.surfaceContainerLow.copy(alpha = 0.88f),
+                    color = if (isSelected) colors.primary.copy(alpha = 0.12f) else colors.surfaceContainerLow,
                     border = BorderStroke(
                         if (isSelected) 1.5.dp else 1.dp,
                         if (isSelected) {
@@ -528,7 +528,7 @@ private fun PrivateActionChip(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (destructive) colors.error.copy(alpha = 0.14f) else colors.surfaceContainerHigh.copy(alpha = 0.78f),
+        color = if (destructive) colors.error.copy(alpha = 0.14f) else colors.surfaceContainerHigh,
         border = BorderStroke(
             1.dp,
             if (destructive) {

@@ -94,8 +94,8 @@ private fun darkScheme(primary: Color, secondary: Color, tertiary: Color) = dark
     background = Color(0xFF070810),
     onBackground = Color(0xFFF4F2FF),
     surface = Color(0xFF0F111B),
-    onSurface = Color(0xFFF4F2FF),
-    surfaceVariant = Color(0xFF1B1E30),
+    onSurface = Color(0xFFF7F5FF),
+    surfaceVariant = Color(0xFF1D2134),
     onSurfaceVariant = Color(0xFFA9AFCB),
     surfaceTint = primary,
     inverseSurface = Color(0xFFEDEBFA),
@@ -108,13 +108,13 @@ private fun darkScheme(primary: Color, secondary: Color, tertiary: Color) = dark
     outline = Color(0xFF474E72),
     outlineVariant = Color(0xFF272C44),
     scrim = Color.Black,
-    surfaceBright = Color(0xFF2E3354),
+    surfaceBright = Color(0xFF313657),
     surfaceDim = Color(0xFF0A0B14),
     surfaceContainerLowest = Color(0xFF090A12),
-    surfaceContainerLow = Color(0xD9131624),
-    surfaceContainer = Color(0xE6161A2B),
-    surfaceContainerHigh = Color(0xF01C2136),
-    surfaceContainerHighest = Color(0xF7252B45),
+    surfaceContainerLow = Color(0xFF131624),
+    surfaceContainer = Color(0xFF181C2D),
+    surfaceContainerHigh = Color(0xFF1D2235),
+    surfaceContainerHighest = Color(0xFF272D48),
 )
 
 private fun lightScheme(primary: Color, secondary: Color, tertiary: Color) = lightColorScheme(
@@ -135,7 +135,7 @@ private fun lightScheme(primary: Color, secondary: Color, tertiary: Color) = lig
     surface = Color.White,
     onSurface = Color(0xFF14121F),
     surfaceVariant = Color(0xFFEAE8F6),
-    onSurfaceVariant = Color(0xFF5B5974),
+    onSurfaceVariant = Color(0xFF565470),
     surfaceTint = primary,
     inverseSurface = Color(0xFF1B1B28),
     inverseOnSurface = Color(0xFFF5F3FF),
@@ -150,10 +150,10 @@ private fun lightScheme(primary: Color, secondary: Color, tertiary: Color) = lig
     surfaceBright = Color.White,
     surfaceDim = Color(0xFFE5E1F2),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xD9FFFFFF),
-    surfaceContainer = Color(0xE6FFFFFF),
-    surfaceContainerHigh = Color(0xF2FFFFFF),
-    surfaceContainerHighest = Color(0xFAFFFFFF),
+    surfaceContainerLow = Color(0xFFFCFBFF),
+    surfaceContainer = Color(0xFFF8F7FE),
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFEFEDF8),
 )
 
 /** Rounded shape scale for the 2027 look. */

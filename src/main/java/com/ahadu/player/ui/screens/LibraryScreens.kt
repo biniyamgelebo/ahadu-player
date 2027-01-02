@@ -610,8 +610,8 @@ private fun HeroCard(
                         elevation = 18.dp,
                         shape = heroShape,
                         clip = false,
-                        ambientColor = colors.primary.copy(alpha = 0.42f),
-                        spotColor = colors.primary.copy(alpha = 0.32f),
+                        ambientColor = colors.primary.copy(alpha = 0.27f),
+                        spotColor = colors.primary.copy(alpha = 0.21f),
                     )
                 }
             )
@@ -810,7 +810,7 @@ private fun VideoCard(
         color = when {
             selected -> videoColors.primary.copy(alpha = 0.15f)
             isCurrent -> videoColors.primary.copy(alpha = 0.10f)
-            else -> videoColors.surfaceContainerLow.copy(alpha = 0.90f)
+            else -> videoColors.surfaceContainerLow
         },
         contentColor = videoColors.onSurface,
         border = BorderStroke(
@@ -1383,7 +1383,7 @@ fun MusicLibraryScreen(
                         items(albums, key = { it.name }, contentType = { "album_card" }) { album ->
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, glassBorderBrush(0.9f)),
                                 modifier = Modifier
                                     .width(126.dp)
@@ -1494,7 +1494,7 @@ private fun MusicRow(
         color = when {
             selected -> rowColors.primary.copy(alpha = 0.14f)
             isCurrent -> rowColors.primary.copy(alpha = 0.09f)
-            else -> rowColors.surfaceContainerLow.copy(alpha = 0.88f)
+            else -> rowColors.surfaceContainerLow
         },
         border = BorderStroke(
             1.dp,
@@ -2033,7 +2033,7 @@ private fun RecentlyPlayed(
                 Box {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                         modifier = Modifier.combinedClickable(
                             onClickLabel = "Play ${track.title}",
@@ -2127,7 +2127,7 @@ private fun MediaFilterRow(
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(26.dp),
-        color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+        color = colors.surfaceContainerLow,
         border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2220,7 +2220,7 @@ fun LibrarySearchField(
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
             focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
@@ -2237,7 +2237,7 @@ private fun SortMenu(sort: MediaSort, onSort: (MediaSort) -> Unit) {
         Surface(
             onClick = { open = true },
             shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
             modifier = Modifier.size(50.dp),
@@ -2279,7 +2279,7 @@ private fun ListHeader(label: String, icon: ImageVector = Icons.Rounded.Tune) {
 private fun LibraryLoadingHint(label: String) {
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2313,7 +2313,7 @@ private fun PermissionCard(onGrant: () -> Unit) {
     val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2371,7 +2371,7 @@ private fun EmptyHint(
 ) {
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2483,7 +2483,7 @@ private fun SelectionBar(
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = colors.surfaceContainerLow.copy(alpha = 0.95f),
+        color = colors.surfaceContainerLow,
         border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2497,7 +2497,7 @@ private fun SelectionBar(
                     Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(colors.surfaceContainerHigh.copy(alpha = 0.8f))
+                        .background(colors.surfaceContainerHigh)
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {

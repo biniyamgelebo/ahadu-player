@@ -152,7 +152,7 @@ fun EqualizerScreen(
                 Surface(
                     onClick = onBack,
                     shape = CircleShape,
-                    color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                    color = colors.surfaceContainerLow,
                     border = BorderStroke(1.dp, glassBorderBrush()),
                     modifier = Modifier.size(44.dp),
                 ) {
@@ -196,7 +196,7 @@ fun EqualizerScreen(
             // ---------- Sound profile card with live curve ----------
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                color = colors.surfaceContainerLow,
                 border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -294,7 +294,7 @@ fun EqualizerScreen(
             EqSectionLabel("5-band equalizer")
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                color = colors.surfaceContainerLow,
                 border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -375,7 +375,7 @@ fun EqualizerScreen(
             )
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                color = colors.surfaceContainerLow,
                 border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -579,7 +579,7 @@ private fun PresetChip(
             .background(glassSheenBrush(), shape)
     } else {
         Modifier
-            .background(colors.surfaceContainerLow.copy(alpha = 0.82f), shape)
+            .background(colors.surfaceContainerLow, shape)
             .border(1.dp, glassBorderBrush(0.85f), shape)
     }
     Box(
@@ -685,7 +685,7 @@ private fun EqBandSlider(
 
                 // Track
                 drawRoundRect(
-                    color = colors.surfaceContainerHighest.copy(alpha = 0.95f),
+                    color = colors.surfaceContainerHighest,
                     topLeft = Offset(centerX - trackWidth / 2f, pad),
                     size = Size(trackWidth, usable),
                     cornerRadius = radius,

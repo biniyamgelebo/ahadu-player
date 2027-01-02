@@ -62,8 +62,8 @@ fun MiniPlayer(
             elevation = 14.dp,
             shape = shape,
             clip = false,
-            ambientColor = colors.primary.copy(alpha = 0.36f),
-            spotColor = colors.primary.copy(alpha = 0.28f),
+            ambientColor = colors.primary.copy(alpha = 0.23f),
+            spotColor = colors.primary.copy(alpha = 0.18f),
         )
     }
 
@@ -161,8 +161,8 @@ fun MiniPlayer(
                                 elevation = 8.dp,
                                 shape = playShape,
                                 clip = false,
-                                ambientColor = colors.primary.copy(alpha = 0.6f),
-                                spotColor = colors.primary.copy(alpha = 0.55f),
+                                ambientColor = colors.primary.copy(alpha = 0.39f),
+                                spotColor = colors.primary.copy(alpha = 0.36f),
                             )
                         }
                     )

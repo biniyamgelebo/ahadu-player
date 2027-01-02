@@ -399,8 +399,8 @@ fun VideoControls(
                             elevation = 18.dp,
                             shape = CircleShape,
                             clip = false,
-                            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.36f),
                         )
                         .clip(CircleShape)
                         .background(

@@ -62,7 +62,7 @@ fun FavoriteIconButton(
                             .background(Color.Black.copy(alpha = 0.52f), shape)
                             .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
                         else -> Modifier
-                            .background(colors.surfaceContainerHigh.copy(alpha = 0.78f), shape)
+                            .background(colors.surfaceContainerHigh, shape)
                             .border(1.dp, glassBorderBrush(0.8f), shape)
                     }
                 ),

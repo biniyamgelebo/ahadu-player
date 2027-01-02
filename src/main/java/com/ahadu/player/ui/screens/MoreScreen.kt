@@ -147,7 +147,7 @@ fun MoreScreen(
         Spacer(Modifier.height(10.dp))
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, glassBorderBrush()),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -248,7 +248,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 )
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = colors.surfaceContainerLow.copy(alpha = 0.86f),
+                    color = colors.surfaceContainerLow,
                     border = BorderStroke(1.dp, com.ahadu.player.ui.theme.glassBorderBrush()),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -885,7 +885,7 @@ private fun StatsDialog(
 private fun StatTile(label: String, value: Int, accent: Color, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)),
         modifier = modifier,
     ) {
@@ -972,8 +972,8 @@ fun Wordmark(subtitle: String? = null, modifier: Modifier = Modifier) {
                                 elevation = 10.dp,
                                 shape = RoundedCornerShape(10.dp),
                                 clip = false,
-                                ambientColor = colors.primary.copy(alpha = 0.7f),
-                                spotColor = colors.primary.copy(alpha = 0.6f),
+                                ambientColor = colors.primary.copy(alpha = 0.45f),
+                                spotColor = colors.primary.copy(alpha = 0.39f),
                             )
                         }
                     )
@@ -1025,7 +1025,7 @@ fun SubScreenHeader(title: String, onBack: () -> Unit, subtitle: String? = null)
         Surface(
             onClick = onBack,
             shape = CircleShape,
-            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+            color = colors.surfaceContainerLow,
             border = BorderStroke(1.dp, glassBorderBrush()),
             modifier = Modifier.size(44.dp),
         ) {
@@ -1073,8 +1073,8 @@ private fun FeatureCard(
             elevation = 12.dp,
             shape = shape,
             clip = false,
-            ambientColor = colors.first().copy(alpha = 0.55f),
-            spotColor = colors.first().copy(alpha = 0.45f),
+            ambientColor = colors.first().copy(alpha = 0.36f),
+            spotColor = colors.first().copy(alpha = 0.29f),
         )
     }
     Box(

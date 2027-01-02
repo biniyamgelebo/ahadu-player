@@ -116,7 +116,7 @@ fun QueueScreen(
         Spacer(Modifier.height(16.dp))
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+            color = colors.surfaceContainerLow,
             border = BorderStroke(1.dp, glassBorderBrush()),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -351,7 +351,7 @@ fun QueueScreen(
                     Surface(
                         onClick = onBrowseMusic,
                         shape = RoundedCornerShape(16.dp),
-                        color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                        color = colors.surfaceContainerLow,
                         border = BorderStroke(1.dp, glassBorderBrush()),
                     ) {
                         Row(
@@ -400,7 +400,7 @@ fun QueueScreen(
                     Surface(
                         onClick = { searchOpen = true },
                         shape = RoundedCornerShape(15.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                         modifier = Modifier.size(42.dp),
                     ) {
@@ -464,7 +464,7 @@ private fun QueueRow(
         color = if (isCurrent) {
             rowColors.primary.copy(alpha = 0.10f)
         } else {
-            rowColors.surfaceContainerLow.copy(alpha = 0.88f)
+            rowColors.surfaceContainerLow
         },
         border = BorderStroke(
             1.dp,
@@ -502,7 +502,7 @@ private fun QueueRow(
                                 )
                             )
                         } else {
-                            Modifier.background(rowColors.surfaceContainerHigh.copy(alpha = 0.72f))
+                            Modifier.background(rowColors.surfaceContainerHigh)
                         }
                     ),
                 contentAlignment = Alignment.Center,

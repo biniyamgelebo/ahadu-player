@@ -426,11 +426,11 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
                     elevation = 18.dp,
                     shape = dockShape,
                     clip = false,
-                    ambientColor = colors.primary.copy(alpha = 0.38f),
-                    spotColor = colors.primary.copy(alpha = 0.30f),
+                    ambientColor = colors.primary.copy(alpha = 0.25f),
+                    spotColor = colors.primary.copy(alpha = 0.2f),
                 )
                 .clip(dockShape)
-                .background(colors.surfaceContainerLow.copy(alpha = 0.92f))
+                .background(colors.surfaceContainerLow)
                 .background(glassSheenBrush())
                 .border(1.dp, glassBorderBrush(), dockShape)
                 .padding(6.dp),
@@ -522,8 +522,8 @@ private fun AhaduSnackbarHost(hostState: SnackbarHostState, modifier: Modifier =
                     elevation = 12.dp,
                     shape = shape,
                     clip = false,
-                    ambientColor = colors.primary.copy(alpha = 0.35f),
-                    spotColor = colors.primary.copy(alpha = 0.30f),
+                    ambientColor = colors.primary.copy(alpha = 0.23f),
+                    spotColor = colors.primary.copy(alpha = 0.2f),
                 )
                 .clip(shape)
                 .background(colors.inverseSurface)

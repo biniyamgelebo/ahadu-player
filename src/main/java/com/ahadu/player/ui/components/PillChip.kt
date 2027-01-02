@@ -47,15 +47,15 @@ fun PillChip(
             elevation = 8.dp,
             shape = shape,
             clip = false,
-            ambientColor = colors.primary.copy(alpha = 0.55f),
-            spotColor = colors.primary.copy(alpha = 0.45f),
+            ambientColor = colors.primary.copy(alpha = 0.36f),
+            spotColor = colors.primary.copy(alpha = 0.29f),
         )
     } else {
         Modifier
     }
     Surface(
         shape = shape,
-        color = if (selected) Color.Transparent else colors.surfaceContainerLow.copy(alpha = 0.82f),
+        color = if (selected) Color.Transparent else colors.surfaceContainerLow,
         contentColor = when {
             selected -> Color.White
             else -> colors.onSurfaceVariant

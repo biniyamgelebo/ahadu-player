@@ -128,7 +128,7 @@ fun LyricsSheet(
                 Surface(
                     onClick = onDismiss,
                     shape = CircleShape,
-                    color = colors.surfaceContainerHigh.copy(alpha = 0.78f),
+                    color = colors.surfaceContainerHigh,
                     border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                     modifier = Modifier.size(38.dp),
                 ) {

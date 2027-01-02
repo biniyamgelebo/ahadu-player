@@ -56,8 +56,8 @@ internal fun GradientIconTile(
             elevation = 10.dp,
             shape = shape,
             clip = false,
-            ambientColor = colors.primary.copy(alpha = 0.55f),
-            spotColor = colors.primary.copy(alpha = 0.45f),
+            ambientColor = colors.primary.copy(alpha = 0.36f),
+            spotColor = colors.primary.copy(alpha = 0.29f),
         )
     } else {
         Modifier
@@ -162,8 +162,8 @@ internal fun GradientActionButton(
             elevation = 12.dp,
             shape = shape,
             clip = false,
-            ambientColor = colors.primary.copy(alpha = 0.55f),
-            spotColor = colors.primary.copy(alpha = 0.45f),
+            ambientColor = colors.primary.copy(alpha = 0.36f),
+            spotColor = colors.primary.copy(alpha = 0.29f),
         )
     } else {
         Modifier
