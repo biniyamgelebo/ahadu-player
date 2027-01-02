@@ -4,20 +4,20 @@
         <item name="android:windowBackground">@drawable/splash_window_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
     </style>
 
     <style name="Theme.AhaduPlayer.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FAFAFC</item>
+        <item name="windowSplashScreenBackground">#0A0B14</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="windowSplashScreenAnimationDuration">0</item>
-        <item name="windowSplashScreenIconBackgroundColor">#FAFAFC</item>
+        <item name="windowSplashScreenIconBackgroundColor">#0A0B14</item>
         <item name="postSplashScreenTheme">@style/Theme.AhaduPlayer</item>
         <item name="android:windowBackground">@drawable/splash_window_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

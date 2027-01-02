@@ -17,6 +17,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,10 +39,14 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -59,13 +65,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -78,6 +87,10 @@ import com.ahadu.player.PrivateMoveRequest
 import com.ahadu.player.data.MediaKind
 import com.ahadu.player.ui.components.AppBackground
 import com.ahadu.player.ui.components.MiniPlayer
+import com.ahadu.player.ui.theme.auroraBrush
+import com.ahadu.player.ui.theme.auroraTriBrush
+import com.ahadu.player.ui.theme.glassBorderBrush
+import com.ahadu.player.ui.theme.glassSheenBrush
 import com.ahadu.player.ui.player.PlayerScreen
 import com.ahadu.player.ui.screens.EqualizerScreen
 import com.ahadu.player.ui.screens.MoreScreen
@@ -90,11 +103,11 @@ import com.ahadu.player.ui.screens.SettingsScreen
 import com.ahadu.player.ui.screens.ThemeStoreScreen
 import com.ahadu.player.ui.screens.VideoLibraryScreen
 
-enum class Tab(val label: String, val icon: ImageVector) {
-    Videos("Videos", Icons.Outlined.VideoLibrary),
-    Music("Music", Icons.Outlined.LibraryMusic),
-    Queue("Playlist", Icons.AutoMirrored.Outlined.QueueMusic),
-    More("More", Icons.Outlined.Apps),
+enum class Tab(val label: String, val icon: ImageVector, val activeIcon: ImageVector) {
+    Videos("Videos", Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary),
+    Music("Music", Icons.Outlined.LibraryMusic, Icons.Rounded.LibraryMusic),
+    Queue("Playlist", Icons.AutoMirrored.Outlined.QueueMusic, Icons.AutoMirrored.Rounded.QueueMusic),
+    More("More", Icons.Outlined.Apps, Icons.Rounded.Apps),
 }
 
 private enum class Overlay { Settings, Appearance, Equalizer, Private, ThemeStore, Privacy, Terms }
@@ -398,94 +411,98 @@ fun AhaduPlayerRoot(viewModel: PlayerViewModel, inPip: Boolean = false) {
 @Composable
 private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val colors = MaterialTheme.colorScheme
+    val dockShape = RoundedCornerShape(30.dp)
     Box(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.14f),
-            ),
-            tonalElevation = 4.dp,
-            shadowElevation = 10.dp,
-            modifier = Modifier.fillMaxWidth(),
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 18.dp,
+                    shape = dockShape,
+                    clip = false,
+                    ambientColor = colors.primary.copy(alpha = 0.38f),
+                    spotColor = colors.primary.copy(alpha = 0.30f),
+                )
+                .clip(dockShape)
+                .background(colors.surfaceContainerLow.copy(alpha = 0.92f))
+                .background(glassSheenBrush())
+                .border(1.dp, glassBorderBrush(), dockShape)
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Tab.entries.forEach { tab ->
-                    val active = tab == selected
-                    val containerColor by animateColorAsState(
-                        targetValue = if (active) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = tween(220),
-                        label = "navContainer",
-                    )
-                    val contentColor by animateColorAsState(
-                        targetValue = if (active) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = tween(220),
-                        label = "navContent",
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = containerColor,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
-                            .selectable(
-                                selected = active,
-                                role = Role.Tab,
-                                onClick = {
-                                    haptics.performHapticFeedback(
-                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
-                                    )
-                                    onSelect(tab)
-                                },
-                            ),
-                    ) {
-                        Column(
-                            Modifier.padding(vertical = 7.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            val iconScale by androidx.compose.animation.core.animateFloatAsState(
-                                targetValue = if (active) 1.1f else 1f,
-                                animationSpec = androidx.compose.animation.core.tween(60),
-                                label = "navIconScale",
-                            )
-                            Icon(
-                                tab.icon,
-                                contentDescription = tab.label,
-                                tint = contentColor,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    },
-                            )
-                            Text(
-                                tab.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = contentColor,
-                                maxLines = 1,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
+            Tab.entries.forEach { tab ->
+                val active = tab == selected
+                val activeFraction by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (active) 1f else 0f,
+                    animationSpec = tween(220),
+                    label = "navActive",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (active) {
+                        Color.White
+                    } else {
+                        colors.onSurfaceVariant
+                    },
+                    animationSpec = tween(220),
+                    label = "navContent",
+                )
+                val iconScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (active) 1.06f else 1f,
+                    animationSpec = tween(120),
+                    label = "navIconScale",
+                )
+                val itemShape = RoundedCornerShape(24.dp)
+                val navBrush = auroraBrush()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(itemShape)
+                        .drawBehind {
+                            if (activeFraction > 0f) {
+                                drawRect(brush = navBrush, alpha = activeFraction)
+                            }
                         }
+                        .selectable(
+                            selected = active,
+                            role = Role.Tab,
+                            onClick = {
+                                haptics.performHapticFeedback(
+                                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                                )
+                                onSelect(tab)
+                            },
+                        )
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            if (active) tab.activeIcon else tab.icon,
+                            contentDescription = tab.label,
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
+                        )
+                        Text(
+                            tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = contentColor,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
                     }
                 }
             }
@@ -495,27 +512,39 @@ private fun FloatingNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
 
 @Composable
 private fun AhaduSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
     SnackbarHost(hostState, modifier) { data ->
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            shadowElevation = 8.dp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
+        Row(
+            Modifier
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .shadow(
+                    elevation = 12.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = colors.primary.copy(alpha = 0.35f),
+                    spotColor = colors.primary.copy(alpha = 0.30f),
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(data.visuals.message, style = MaterialTheme.typography.bodyMedium)
-            }
+                .clip(shape)
+                .background(colors.inverseSurface)
+                .background(glassSheenBrush())
+                .border(1.dp, glassBorderBrush(), shape)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = colors.inversePrimary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                data.visuals.message,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.inverseOnSurface,
+            )
         }
     }
 }

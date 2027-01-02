@@ -1,8 +1,8 @@
 package com.ahadu.player.ui.components
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -13,20 +13,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ahadu.player.ui.theme.glassBorderBrush
 
 /**
- * Fully rounded chip used everywhere instead of the rectangular Material chip.
+ * Fully rounded glass chip used everywhere instead of the rectangular Material chip.
  * Mirrors the parameter names of Material3's FilterChip so call sites stay terse.
  */
 @Composable
@@ -40,29 +41,38 @@ fun PillChip(
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(50)
+    val lite = UiPerf.liteMode
+    val selectedGlow = if (selected && !lite) {
+        Modifier.shadow(
+            elevation = 8.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = colors.primary.copy(alpha = 0.55f),
+            spotColor = colors.primary.copy(alpha = 0.45f),
+        )
+    } else {
+        Modifier
+    }
     Surface(
         shape = shape,
-        color = if (selected) Color.Transparent else colors.surfaceContainerLow.copy(alpha = 0.9f),
+        color = if (selected) Color.Transparent else colors.surfaceContainerLow.copy(alpha = 0.82f),
         contentColor = when {
             selected -> Color.White
             else -> colors.onSurfaceVariant
         },
-        border = if (selected) {
-            null
-        } else {
-            BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f))
-        },
         modifier = modifier
             .alpha(if (enabled) 1f else 0.5f)
+            .then(selectedGlow)
             .clip(shape)
             .then(
                 if (selected) {
-                    Modifier.background(
-                        Brush.linearGradient(listOf(colors.primary, colors.secondary)),
-                        shape,
-                    )
-                } else {
                     Modifier
+                        .background(
+                            Brush.linearGradient(listOf(colors.primary, colors.secondary)),
+                            shape,
+                        )
+                } else {
+                    Modifier.border(1.dp, glassBorderBrush(0.85f), shape)
                 }
             )
             .selectable(
@@ -73,7 +83,7 @@ fun PillChip(
             ),
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (leadingIcon != null) {
@@ -83,9 +93,9 @@ fun PillChip(
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.labelMedium.copy(
                     fontWeight = if (selected) {
-                        androidx.compose.ui.text.font.FontWeight.SemiBold
+                        FontWeight.Bold
                     } else {
-                        androidx.compose.ui.text.font.FontWeight.Medium
+                        FontWeight.Medium
                     }
                 )
             ) {

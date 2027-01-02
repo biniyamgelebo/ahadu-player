@@ -540,8 +540,9 @@ private fun SpeedPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        title = { Text("Playback speed") },
+        shape = RoundedCornerShape(30.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        title = { Text("Playback speed", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
         text = {
             Column {
                 Row(
@@ -654,7 +655,11 @@ private fun ErrorCard(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.error.copy(alpha = 0.25f),
+        ),
         modifier = modifier,
     ) {
         Column(Modifier.padding(20.dp)) {

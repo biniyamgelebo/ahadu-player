@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahadu.player.PlayerViewModel
 import com.ahadu.player.data.OnlineTheme
+import com.ahadu.player.ui.theme.glassBorderBrush
+import com.ahadu.player.ui.theme.glassSheenBrush
 import com.ahadu.player.ui.theme.parseHexColor
 
 /** Downloads accent themes from the catalog published with the project. */
@@ -75,13 +77,15 @@ fun ThemeStoreScreen(
             val primary = parseHexColor(applied.primary) ?: colors.primary
             val secondary = parseHexColor(applied.secondary) ?: colors.secondary
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
+                shape = RoundedCornerShape(26.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    Modifier.padding(14.dp),
+                    Modifier
+                        .background(glassSheenBrush())
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -89,6 +93,7 @@ fun ThemeStoreScreen(
                             .size(46.dp)
                             .clip(RoundedCornerShape(15.dp))
                             .background(Brush.linearGradient(listOf(primary, secondary)))
+                            .background(glassSheenBrush())
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -119,13 +124,15 @@ fun ThemeStoreScreen(
             }
 
             store.error != null -> Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.14f)),
+                shape = RoundedCornerShape(26.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    Modifier.padding(20.dp),
+                    Modifier
+                        .background(glassSheenBrush())
+                        .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
@@ -176,12 +183,15 @@ fun ThemeStoreScreen(
                     )
                 }
             },
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surfaceVariant.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(20.dp),
+            color = colors.surfaceContainerLow.copy(alpha = 0.82f),
+            border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                Modifier.padding(12.dp),
+                Modifier
+                    .background(glassSheenBrush())
+                    .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -214,20 +224,30 @@ private fun ThemeCard(theme: OnlineTheme, applied: Boolean, onApply: () -> Unit)
     val primary = parseHexColor(theme.primary) ?: colors.primary
     val secondary = parseHexColor(theme.secondary) ?: colors.secondary
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = if (applied) colors.primary.copy(alpha = 0.08f) else colors.surfaceContainerLow.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, if (applied) colors.primary.copy(alpha = 0.24f) else colors.outline.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(24.dp),
+        color = if (applied) colors.primary.copy(alpha = 0.10f) else colors.surfaceContainerLow.copy(alpha = 0.88f),
+        border = BorderStroke(
+            1.dp,
+            if (applied) {
+                androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.35f))
+            } else {
+                glassBorderBrush()
+            }
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(12.dp),
+            Modifier
+                .background(glassSheenBrush())
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 Modifier
                     .size(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(17.dp))
                     .background(Brush.linearGradient(listOf(primary, secondary)))
+                    .background(glassSheenBrush())
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

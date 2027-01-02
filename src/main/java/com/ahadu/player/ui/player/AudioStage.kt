@@ -77,6 +77,10 @@ import com.ahadu.player.ui.components.Artwork
 import com.ahadu.player.ui.components.EqualizerBars
 import com.ahadu.player.ui.components.FavoriteIconButton
 import com.ahadu.player.ui.components.rememberReducedMotion
+import com.ahadu.player.ui.theme.auroraBrush
+import com.ahadu.player.ui.theme.auroraTriBrush
+import com.ahadu.player.ui.theme.glassBorderBrush
+import com.ahadu.player.ui.theme.glassSheenBrush
 import com.ahadu.player.ui.theme.rememberArtworkPalette
 import com.ahadu.player.util.formatSpeed
 import com.ahadu.player.util.formatTime
@@ -188,8 +192,8 @@ fun AudioStage(
         }
         Surface(
             shape = RoundedCornerShape(50),
-            color = colors.surface.copy(alpha = 0.85f),
-            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
+            color = colors.surfaceContainerLow.copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, glassBorderBrush(0.8f)),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -301,9 +305,17 @@ fun AudioStage(
             Box(
                 modifier = Modifier
                     .size(82.dp)
-                    .shadow(16.dp, CircleShape)
+                    .shadow(
+                        elevation = 20.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = colors.primary.copy(alpha = 0.65f),
+                        spotColor = colors.primary.copy(alpha = 0.55f),
+                    )
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(colors.primary, colors.secondary)))
+                    .background(auroraTriBrush())
+                    .background(glassSheenBrush())
+                    .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape)
                     .clickable(
                         onClickLabel = if (state.isPlaying) "Pause" else "Play",
                         onClick = {
@@ -364,12 +376,17 @@ fun AudioStage(
             Spacer(Modifier.height(24.dp))
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.12f)),
+                color = colors.surfaceContainerLow.copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text("Up next", style = MaterialTheme.typography.titleMedium)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(glassSheenBrush())
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text("Up next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 queue.upNext.take(4).forEachIndexed { offset, track ->
                     val index = queue.index + 1 + offset
@@ -436,9 +453,9 @@ private fun TonalControl(
             shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = if (active) {
-                    colors.primary.copy(alpha = 0.16f)
+                    colors.primary.copy(alpha = 0.18f)
                 } else {
-                    colors.surfaceVariant.copy(alpha = 0.55f)
+                    colors.surfaceContainerHigh.copy(alpha = 0.72f)
                 },
                 contentColor = if (active) colors.primary else colors.onSurfaceVariant,
             ),
@@ -470,14 +487,16 @@ private fun PillButton(
             onClick()
         },
         shape = RoundedCornerShape(50),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f)),
+        color = colors.surfaceContainerLow.copy(alpha = 0.86f),
+        border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
         modifier = modifier.height(46.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(glassSheenBrush()),
         ) {
             Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -501,8 +520,9 @@ private fun AudioSkipButton(icon: ImageVector, label: String, onClick: () -> Uni
             onClick()
         },
         shape = CircleShape,
-        color = colors.surfaceVariant.copy(alpha = 0.55f),
+        color = colors.surfaceContainerHigh.copy(alpha = 0.78f),
         contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
         modifier = Modifier.size(50.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {

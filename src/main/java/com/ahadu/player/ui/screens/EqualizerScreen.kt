@@ -75,6 +75,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ahadu.player.PlayerViewModel
 import com.ahadu.player.ui.components.GradientSlider
+import com.ahadu.player.ui.theme.auroraTriBrush
+import com.ahadu.player.ui.theme.glassBorderBrush
+import com.ahadu.player.ui.theme.glassSheenBrush
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -149,10 +152,14 @@ fun EqualizerScreen(
                 Surface(
                     onClick = onBack,
                     shape = CircleShape,
-                    color = colors.surfaceVariant.copy(alpha = 0.75f),
+                    color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, glassBorderBrush()),
                     modifier = Modifier.size(44.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.background(glassSheenBrush()),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
@@ -189,8 +196,8 @@ fun EqualizerScreen(
             // ---------- Sound profile card with live curve ----------
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.18f)),
+                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(
@@ -199,12 +206,13 @@ fun EqualizerScreen(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    colors.primary.copy(alpha = 0.26f),
-                                    colors.secondary.copy(alpha = 0.12f),
+                                    colors.primary.copy(alpha = 0.28f),
+                                    colors.secondary.copy(alpha = 0.14f),
                                     colors.surfaceContainerLow.copy(alpha = 0f),
                                 )
                             )
-                        ),
+                        )
+                        .background(glassSheenBrush()),
                 ) {
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -285,14 +293,15 @@ fun EqualizerScreen(
             // ---------- 5-band equalizer ----------
             EqSectionLabel("5-band equalizer")
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+                shape = RoundedCornerShape(28.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .background(glassSheenBrush())
                         .alpha(contentAlpha)
                         .padding(horizontal = 8.dp, vertical = 16.dp),
                 ) {
@@ -365,14 +374,15 @@ fun EqualizerScreen(
                 },
             )
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = colors.surfaceContainerLow.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+                shape = RoundedCornerShape(28.dp),
+                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .background(glassSheenBrush())
                         .alpha(contentAlpha)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -528,7 +538,7 @@ private fun EqCurveVisual(
         )
         drawPath(
             path = linePath,
-            brush = Brush.horizontalGradient(listOf(colors.primary, colors.secondary)),
+            brush = Brush.horizontalGradient(listOf(colors.primary, colors.secondary, colors.tertiary)),
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
 
@@ -540,9 +550,13 @@ private fun EqCurveVisual(
                 end = Offset(point.x, size.height),
                 strokeWidth = 1.dp.toPx(),
             )
-            drawCircle(color = colors.surface, radius = 5.5.dp.toPx(), center = point)
+            drawCircle(color = colors.surfaceBright, radius = 5.5.dp.toPx(), center = point)
             drawCircle(
-                color = if (index % 2 == 0) colors.primary else colors.secondary,
+                color = when (index % 3) {
+                    0 -> colors.primary
+                    1 -> colors.secondary
+                    else -> colors.tertiary
+                },
                 radius = 3.5.dp.toPx(),
                 center = point,
             )
@@ -560,11 +574,13 @@ private fun PresetChip(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(50)
     val background = if (selected) {
-        Modifier.background(Brush.horizontalGradient(listOf(colors.primary, colors.secondary)), shape)
+        Modifier
+            .background(Brush.horizontalGradient(listOf(colors.primary, colors.secondary)), shape)
+            .background(glassSheenBrush(), shape)
     } else {
         Modifier
-            .background(colors.surfaceVariant.copy(alpha = 0.6f), shape)
-            .border(1.dp, colors.outline.copy(alpha = 0.10f), shape)
+            .background(colors.surfaceContainerLow.copy(alpha = 0.82f), shape)
+            .border(1.dp, glassBorderBrush(0.85f), shape)
     }
     Box(
         Modifier
@@ -669,7 +685,7 @@ private fun EqBandSlider(
 
                 // Track
                 drawRoundRect(
-                    color = colors.surfaceVariant.copy(alpha = 0.85f),
+                    color = colors.surfaceContainerHighest.copy(alpha = 0.95f),
                     topLeft = Offset(centerX - trackWidth / 2f, pad),
                     size = Size(trackWidth, usable),
                     cornerRadius = radius,
@@ -681,7 +697,7 @@ private fun EqBandSlider(
                 if (fillHeight > 1f) {
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(colors.secondary, colors.primary),
+                            colors = listOf(colors.tertiary, colors.secondary, colors.primary),
                             startY = pad,
                             endY = size.height - pad,
                         ),
@@ -707,7 +723,7 @@ private fun EqBandSlider(
                     center = Offset(centerX, thumbY),
                 )
                 drawCircle(
-                    color = colors.surface,
+                    color = colors.surfaceBright,
                     radius = 10.dp.toPx(),
                     center = Offset(centerX, thumbY),
                 )
@@ -753,11 +769,12 @@ private fun EnhancementRow(
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            colors.primary.copy(alpha = 0.24f),
-                            colors.secondary.copy(alpha = 0.14f),
+                            colors.primary.copy(alpha = 0.28f),
+                            colors.secondary.copy(alpha = 0.16f),
                         )
                     )
-                ),
+                )
+                .border(1.dp, glassBorderBrush(0.6f), RoundedCornerShape(13.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -804,6 +821,6 @@ private fun eqSwitchColors() = SwitchDefaults.colors(
     checkedTrackColor = MaterialTheme.colorScheme.primary,
     checkedBorderColor = Color.Transparent,
     uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
 )

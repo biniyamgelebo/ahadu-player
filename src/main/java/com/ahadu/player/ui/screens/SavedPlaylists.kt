@@ -78,6 +78,8 @@ import com.ahadu.player.PlayerViewModel
 import com.ahadu.player.data.MediaKind
 import com.ahadu.player.data.MediaTrack
 import com.ahadu.player.data.cleanTag
+import com.ahadu.player.ui.theme.glassBorderBrush
+import com.ahadu.player.ui.theme.glassSheenBrush
 import com.ahadu.player.ui.components.Artwork
 import com.ahadu.player.ui.components.ModernDropdownMenu
 import com.ahadu.player.ui.components.PillChip
@@ -245,7 +247,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
             sheetState = sheetState,
             containerColor = colors.background,
             shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.outline.copy(alpha = 0.45f)) },
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.outline.copy(alpha = 0.35f)) },
         ) {
             val activeName = editingPlaylist
             if (activeName == null) {
@@ -293,12 +295,14 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                     if (playlists.isEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(26.dp),
-                            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
-                            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+                            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, glassBorderBrush()),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                Modifier.padding(28.dp),
+                                Modifier
+                                    .background(glassSheenBrush())
+                                    .padding(28.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 GradientIconTile(
@@ -332,15 +336,17 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                         ) {
                             items(visiblePlaylists.entries.toList(), key = { it.key }) { (title, tracks) ->
                                 Surface(
-                                    shape = RoundedCornerShape(22.dp),
-                                    color = colors.surfaceContainerLow.copy(alpha = 0.92f),
-                                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                                    border = BorderStroke(1.dp, glassBorderBrush()),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { editingPlaylist = title },
                                 ) {
                                     Row(
-                                        Modifier.padding(start = 11.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+                                        Modifier
+                                            .background(glassSheenBrush())
+                                            .padding(start = 11.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Box(
@@ -350,11 +356,12 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                                 .background(
                                                     Brush.linearGradient(
                                                         listOf(
-                                                            colors.primary.copy(alpha = 0.24f),
-                                                            colors.secondary.copy(alpha = 0.14f),
+                                                            colors.primary.copy(alpha = 0.26f),
+                                                            colors.secondary.copy(alpha = 0.16f),
                                                         )
                                                     )
-                                                ),
+                                                )
+                                                .border(1.dp, glassBorderBrush(0.6f), RoundedCornerShape(14.dp)),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
@@ -387,10 +394,11 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                             enabled = tracks.isNotEmpty(),
                                             shape = CircleShape,
                                             color = if (tracks.isNotEmpty()) {
-                                                colors.primary.copy(alpha = 0.13f)
+                                                colors.primary.copy(alpha = 0.15f)
                                             } else {
-                                                colors.surfaceVariant.copy(alpha = 0.5f)
+                                                colors.surfaceContainerHigh.copy(alpha = 0.72f)
                                             },
+                                            border = BorderStroke(1.dp, glassBorderBrush(0.6f)),
                                             modifier = Modifier.size(40.dp),
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -441,10 +449,14 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                         Surface(
                             onClick = { editingPlaylist = null },
                             shape = CircleShape,
-                            color = colors.surfaceVariant.copy(alpha = 0.75f),
+                            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, glassBorderBrush()),
                             modifier = Modifier.size(42.dp),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.background(glassSheenBrush()),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Back to playlists",
@@ -552,13 +564,15 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                     Spacer(Modifier.height(12.dp))
                     if (tracks.isEmpty()) {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = colors.surfaceContainerLow.copy(alpha = 0.92f),
-                            border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+                            shape = RoundedCornerShape(26.dp),
+                            color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, glassBorderBrush()),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                Modifier.padding(26.dp),
+                                Modifier
+                                    .background(glassSheenBrush())
+                                    .padding(26.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 GradientIconTile(
@@ -599,12 +613,15 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                     color = when {
                                         isDragging -> colors.primary.copy(alpha = 0.14f)
                                         isSelected -> colors.primary.copy(alpha = 0.10f)
-                                        else -> colors.surfaceContainerLow.copy(alpha = 0.92f)
+                                        else -> colors.surfaceContainerLow.copy(alpha = 0.88f)
                                     },
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isDragging || isSelected) colors.primary.copy(alpha = 0.28f)
-                                        else colors.outline.copy(alpha = 0.08f),
+                                        if (isDragging || isSelected) {
+                                            androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.38f))
+                                        } else {
+                                            glassBorderBrush(0.85f)
+                                        },
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -666,7 +683,7 @@ fun SavedPlaylists(viewModel: PlayerViewModel, canSave: Boolean) {
                                                         if (isSelected) {
                                                             Modifier.background(
                                                                 Brush.linearGradient(
-                                                                    listOf(colors.primary, colors.secondary)
+                                                                    listOf(colors.primary, colors.secondary, colors.tertiary)
                                                                 ),
                                                                 CircleShape,
                                                             )
@@ -833,7 +850,7 @@ private fun LibraryTrackPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = colors.surface,
+        containerColor = colors.surfaceContainerHigh,
         title = {
             Text(
                 "Add to \"$playlistName\"",
@@ -872,13 +889,16 @@ private fun LibraryTrackPickerDialog(
                                 shape = RoundedCornerShape(16.dp),
                                 color = when {
                                     checked -> colors.primary.copy(alpha = 0.10f)
-                                    alreadyIn -> colors.surfaceVariant.copy(alpha = 0.45f)
-                                    else -> colors.surfaceContainerLow.copy(alpha = 0.9f)
+                                    alreadyIn -> colors.surfaceContainerHigh.copy(alpha = 0.72f)
+                                    else -> colors.surfaceContainerLow.copy(alpha = 0.88f)
                                 },
                                 border = BorderStroke(
                                     1.dp,
-                                    if (checked) colors.primary.copy(alpha = 0.28f)
-                                    else colors.outline.copy(alpha = 0.08f),
+                                    if (checked) {
+                                        androidx.compose.ui.graphics.SolidColor(colors.primary.copy(alpha = 0.38f))
+                                    } else {
+                                        glassBorderBrush(0.85f)
+                                    },
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -940,7 +960,7 @@ private fun LibraryTrackPickerDialog(
                                                 if (checked) {
                                                     Modifier.background(
                                                         Brush.linearGradient(
-                                                            listOf(colors.primary, colors.secondary)
+                                                            listOf(colors.primary, colors.secondary, colors.tertiary)
                                                         ),
                                                         CircleShape,
                                                     )
@@ -1000,7 +1020,7 @@ fun AddToPlaylistDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = colors.surface,
+        containerColor = colors.surfaceContainerHigh,
         title = {
             Text(
                 "Add to playlist",
@@ -1012,12 +1032,14 @@ fun AddToPlaylistDialog(
         text = {
             Column(Modifier.fillMaxWidth()) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.surfaceContainerLow.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, glassBorderBrush()),
                 ) {
                     Row(
-                        Modifier.padding(8.dp),
+                        Modifier
+                            .background(glassSheenBrush())
+                            .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (track.kind == MediaKind.Video) {
@@ -1080,9 +1102,9 @@ fun AddToPlaylistDialog(
                     ) {
                         items(visiblePlaylists.entries.toList(), key = { it.key }) { (title, tracks) ->
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = colors.surfaceContainerLow.copy(alpha = 0.9f),
-                                border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.08f)),
+                                shape = RoundedCornerShape(18.dp),
+                                color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+                                border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {

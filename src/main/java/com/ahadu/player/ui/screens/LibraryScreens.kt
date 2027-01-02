@@ -116,6 +116,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -146,7 +147,12 @@ import com.ahadu.player.ui.PlayerUiState
 import com.ahadu.player.ui.components.Artwork
 import com.ahadu.player.ui.components.ModernDropdownMenu
 import com.ahadu.player.ui.components.PillChip
+import com.ahadu.player.ui.components.UiPerf
 import com.ahadu.player.ui.components.VideoThumbnail
+import com.ahadu.player.ui.theme.auroraBrush
+import com.ahadu.player.ui.theme.auroraTriBrush
+import com.ahadu.player.ui.theme.glassBorderBrush
+import com.ahadu.player.ui.theme.glassSheenBrush
 import com.ahadu.player.util.formatTime
 
 private enum class MediaSort(val label: String) {
@@ -591,11 +597,26 @@ private fun HeroCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+    val colors = MaterialTheme.colorScheme
+    val heroShape = RoundedCornerShape(28.dp)
     Box(
         Modifier
             .fillMaxWidth()
+            .then(
+                if (UiPerf.liteMode) {
+                    Modifier
+                } else {
+                    Modifier.shadow(
+                        elevation = 18.dp,
+                        shape = heroShape,
+                        clip = false,
+                        ambientColor = colors.primary.copy(alpha = 0.42f),
+                        spotColor = colors.primary.copy(alpha = 0.32f),
+                    )
+                }
+            )
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(heroShape)
             .combinedClickable(
                 onClickLabel = if (selectionMode) "Select ${track.title}" else "Play ${track.title}",
                 onLongClickLabel = "Select ${track.title}",
@@ -611,14 +632,14 @@ private fun HeroCard(
                 uri = track.artworkUri,
                 title = track.title,
                 modifier = Modifier.fillMaxSize(),
-                corner = 24.dp,
+                corner = 28.dp,
                 isVideo = true,
             )
         } else {
             VideoThumbnail(
                 uri = track.uri,
                 modifier = Modifier.fillMaxSize(),
-                corner = 24.dp,
+                corner = 28.dp,
             )
         }
         Box(
@@ -626,11 +647,25 @@ private fun HeroCard(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color.Transparent,
-                            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.82f),
-                        )
+                        0f to Color.Transparent,
+                        0.5f to Color.Black.copy(alpha = 0.18f),
+                        1f to Color.Black.copy(alpha = 0.88f),
                     )
+                )
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.38f),
+                            Color.White.copy(alpha = 0.05f),
+                            colors.primary.copy(alpha = 0.35f),
+                        )
+                    ),
+                    heroShape,
                 )
         )
         if (selectionMode) {
@@ -714,6 +749,7 @@ private fun HeroCard(
                 Text(
                     track.title,
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -721,21 +757,24 @@ private fun HeroCard(
                 Text(
                     listOfNotNull(track.folder, track.durationMs?.let(::formatTime)).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = Color.White.copy(alpha = 0.82f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 4.dp,
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(auroraBrush())
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(10.dp).size(26.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp),
                 )
             }
         }
@@ -765,20 +804,24 @@ private fun VideoCard(
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
+    val videoColors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = when {
-            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-            isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-            else -> MaterialTheme.colorScheme.surface
+            selected -> videoColors.primary.copy(alpha = 0.15f)
+            isCurrent -> videoColors.primary.copy(alpha = 0.10f)
+            else -> videoColors.surfaceContainerLow.copy(alpha = 0.90f)
         },
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = videoColors.onSurface,
         border = BorderStroke(
             1.dp,
-            if (selected || isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+            if (selected || isCurrent) {
+                androidx.compose.ui.graphics.SolidColor(videoColors.primary.copy(alpha = 0.35f))
+            } else {
+                glassBorderBrush()
+            }
         ),
-        tonalElevation = 1.dp,
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -972,20 +1015,26 @@ private fun Badge(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
 ) {
-    val content = if (highlighted) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        Color.White
-    }
+    val badgeColors = MaterialTheme.colorScheme
+    val content = Color.White
+    val shape = RoundedCornerShape(50)
     Surface(
-        shape = RoundedCornerShape(50),
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            Color.Black.copy(alpha = 0.55f)
-        },
-        border = BorderStroke(1.dp, content.copy(alpha = 0.20f)),
-        modifier = modifier,
+        shape = shape,
+        color = if (highlighted) Color.Transparent else Color.Black.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, content.copy(alpha = if (highlighted) 0.35f else 0.20f)),
+        modifier = modifier
+            .then(
+                if (highlighted) {
+                    Modifier
+                        .clip(shape)
+                        .background(
+                            Brush.linearGradient(listOf(badgeColors.primary, badgeColors.secondary)),
+                            shape,
+                        )
+                } else {
+                    Modifier
+                }
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1333,11 +1382,11 @@ fun MusicLibraryScreen(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(albums, key = { it.name }, contentType = { "album_card" }) { album ->
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                                border = BorderStroke(1.dp, glassBorderBrush(0.9f)),
                                 modifier = Modifier
-                                    .width(124.dp)
+                                    .width(126.dp)
                                     .clickable(onClickLabel = "Play ${album.name}") {
                                         viewModel.playAll(album.tracks)
                                     },
@@ -1441,17 +1490,21 @@ private fun MusicRow(
     val context = LocalContext.current
     val rowColors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = when {
-            selected -> rowColors.primary.copy(alpha = 0.13f)
-            isCurrent -> rowColors.primary.copy(alpha = 0.07f)
-            else -> rowColors.surfaceContainerLow.copy(alpha = 0.92f)
+            selected -> rowColors.primary.copy(alpha = 0.14f)
+            isCurrent -> rowColors.primary.copy(alpha = 0.09f)
+            else -> rowColors.surfaceContainerLow.copy(alpha = 0.88f)
         },
         border = BorderStroke(
             1.dp,
-            if (selected || isCurrent) rowColors.primary.copy(alpha = 0.30f)
-            else rowColors.outline.copy(alpha = 0.10f)
+            if (selected || isCurrent) {
+                androidx.compose.ui.graphics.SolidColor(rowColors.primary.copy(alpha = 0.38f))
+            } else {
+                glassBorderBrush(0.85f)
+            }
         ),
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1979,9 +2032,9 @@ private fun RecentlyPlayed(
             items(tracks, key = { it.id }, contentType = { "recent_item" }) { track ->
                 Box {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
                         modifier = Modifier.combinedClickable(
                             onClickLabel = "Play ${track.title}",
                             onLongClickLabel = "Options for ${track.title}",
@@ -2073,12 +2126,16 @@ private fun MediaFilterRow(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceContainerLow.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(26.dp),
+        color = colors.surfaceContainerLow.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+        Column(
+            Modifier
+                .background(glassSheenBrush())
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+        ) {
                 SectionLabel(
                     title = "Browse",
                     icon = Icons.Rounded.FilterList,
@@ -2142,7 +2199,14 @@ fun LibrarySearchField(
         value = query,
         onValueChange = onQueryChange,
         placeholder = { Text(placeholder, style = MaterialTheme.typography.bodySmall) },
-        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        leadingIcon = {
+            Icon(
+                Icons.Rounded.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(19.dp),
+            )
+        },
         trailingIcon = if (query.isNotEmpty()) {
             {
                 IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
@@ -2152,17 +2216,17 @@ fun LibrarySearchField(
         } else {
             null
         },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f),
-            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
             cursorColor = MaterialTheme.colorScheme.primary,
         ),
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.heightIn(min = 50.dp),
     )
 }
 
@@ -2172,11 +2236,11 @@ private fun SortMenu(sort: MediaSort, onSort: (MediaSort) -> Unit) {
     Box {
         Surface(
             onClick = { open = true },
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
-            modifier = Modifier.size(48.dp),
+            border = BorderStroke(1.dp, glassBorderBrush(0.85f)),
+            modifier = Modifier.size(50.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -2214,13 +2278,15 @@ private fun ListHeader(label: String, icon: ImageVector = Icons.Rounded.Tune) {
 @Composable
 private fun LibraryLoadingHint(label: String) {
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+            Modifier
+                .background(glassSheenBrush())
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GradientIconTile(
@@ -2246,12 +2312,16 @@ private fun LibraryLoadingHint(label: String) {
 private fun PermissionCard(onGrant: () -> Unit) {
     val context = LocalContext.current
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(20.dp)) {
+        Column(
+            Modifier
+                .background(glassSheenBrush())
+                .padding(20.dp),
+        ) {
             GradientIconTile(
                 icon = Icons.Rounded.FolderOpen,
                 size = 54.dp,
@@ -2300,13 +2370,15 @@ private fun EmptyHint(
     onAction: (() -> Unit)? = null,
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
+            Modifier
+                .background(glassSheenBrush())
+                .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             GradientIconTile(
@@ -2410,18 +2482,22 @@ private fun SelectionBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = colors.surfaceContainerLow.copy(alpha = 0.97f),
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.22f)),
+        shape = RoundedCornerShape(28.dp),
+        color = colors.surfaceContainerLow.copy(alpha = 0.95f),
+        border = BorderStroke(1.dp, glassBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(10.dp)) {
+        Column(
+            Modifier
+                .background(glassSheenBrush())
+                .padding(10.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(colors.surfaceVariant.copy(alpha = 0.7f))
+                        .background(colors.surfaceContainerHigh.copy(alpha = 0.8f))
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {

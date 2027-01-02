@@ -60,7 +60,7 @@ fun Artwork(
                     listOf(
                         MaterialTheme.colorScheme.primary,
                         MaterialTheme.colorScheme.secondary,
-                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.tertiary,
                     )
                 )
             ),

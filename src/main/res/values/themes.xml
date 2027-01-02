@@ -10,10 +10,10 @@
     </style>
 
     <style name="Theme.AhaduPlayer.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FAFAFC</item>
+        <item name="windowSplashScreenBackground">#F4F1FF</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="windowSplashScreenAnimationDuration">0</item>
-        <item name="windowSplashScreenIconBackgroundColor">#FAFAFC</item>
+        <item name="windowSplashScreenIconBackgroundColor">#F4F1FF</item>
         <item name="postSplashScreenTheme">@style/Theme.AhaduPlayer</item>
         <item name="android:windowBackground">@drawable/splash_window_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
